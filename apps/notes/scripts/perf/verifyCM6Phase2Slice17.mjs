@@ -93,7 +93,7 @@ async function main() {
 
     // Drive the exact 26px -> 27px transition (default font size 16, default
     // spacing 1.6 -> two 0.05 steps lands at 1.7, i.e. round(16*1.7) = 27).
-    await page.click('[aria-label="View options"]')
+    await page.click('[aria-label="Options"]')
     await page.waitForTimeout(300)
     // The options sections are accordions that start collapsed, and a slider
     // inside a closed <details> cannot take focus.

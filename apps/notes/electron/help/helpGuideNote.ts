@@ -1,8 +1,8 @@
 import { createHash } from 'node:crypto';
 import { sanitizeDocumentText } from '@thockdown/visualizer/shared/textSanitization';
 import type { DatabaseService } from '../databaseService';
-import type { NoteLifecycleService } from '../noteLifecycleService';
-import { isAutoAssignedId } from '../../src/shared/assignedIds';
+import type { NoteLifecycleService } from '@thockdown/notes/store/noteLifecycleService';
+import { isAutoAssignedId } from '@thockdown/notes/store/assignedIds';
 import {
   HELP_GUIDE_ROOT_ID,
   HELP_GUIDE_AUTO_TOC_ID,
@@ -40,7 +40,7 @@ function computeHelpGuideContentHash(): string {
 // helpNote.ts -- purely so the two sort adjacently if anything ever needs a
 // date-based tiebreak between this app's two system notes. Never shown to
 // the user (the guide never appears in Date/Category/Archive/Trash/Find --
-// see the exclusion in App.tsx's searchedNotes).
+// see sidebar/noteLists.ts's unlistedNoteIds).
 const HELP_GUIDE_TIME_MS = new Date(2026, 6, 4, 0, 1, 0, 0).getTime();
 
 function deriveTitle(text: string): string {
@@ -161,12 +161,9 @@ export async function ensureHelpGuide(db: DatabaseService, noteLifecycle: NoteLi
   // which (correctly, for a real edit) stamps the real current time --
   // confirmed live: on a fresh install this made the auto-TOC chapter sort
   // as the single most-recently-updated note in the whole database, ahead
-  // of even the Welcome note. App.tsx's refreshNotes fallback now excludes
-  // the whole guide family from ever being selected as the default note
-  // regardless, but re-pinning this note's own timestamp back to the
-  // guide's fixed seed time (rather than leaving it drifting to "now" on
-  // every restart that happens to touch its content) keeps its DB row
-  // honest: it was never really "edited," just regenerated.
+  // of even the Welcome note. Re-pinning its timestamp to the guide's fixed
+  // seed time keeps its DB row honest: it was never really "edited," just
+  // regenerated.
   const { created: tocDoc } = await noteLifecycle.regenerateAutoTocChapter(HELP_GUIDE_ROOT_ID);
   db.upsertNoteContent({
     id: HELP_GUIDE_AUTO_TOC_ID,

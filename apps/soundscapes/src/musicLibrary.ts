@@ -60,7 +60,26 @@ export type CatalogSong = Omit<MusicSongEntry, 'due'> & {
   /** The `AUDIO_TAGS_VERSION` its tags were read by; absent, read before tags were versioned. */
   tagsVersion?: number;
   embeddedTags?: EmbeddedTags;
+  /** Its file name, kept only where `filePath` does not carry one (`namedSong`). */
+  fileName?: string;
 };
+
+/**
+ * `song`, described from a file named `name`. A provider's document ids need
+ * not be paths (the system's Audio, Downloads and Recent views and Drive
+ * name a file by number or key), so its path says neither what format it is
+ * nor what it is called: the name is kept with it, and stands in for a
+ * missing title. A song whose path ends in its file name is left as it is.
+ */
+export function namedSong<Song extends { filePath: string; fileName?: string; title: string }>(song: Song, name: string): Song {
+  if (isAudioFilePath(song.filePath) || name === '') return song;
+  return { ...song, fileName: name, title: song.title || name.replace(/\.[^.]*$/, '') };
+}
+
+/** Whether a song's file is of a format the phone plays, by its path or else the name kept with it. */
+function isPlayable(song: { filePath: string; fileName?: string }): boolean {
+  return isAudioFilePath(song.filePath) || (typeof song.fileName === 'string' && isAudioFilePath(song.fileName));
+}
 
 export function matchesTags(song: CatalogSong, filters: readonly TagFilter[]): boolean {
   return carriesPoolTags(song, filters);
@@ -182,11 +201,6 @@ export function withPoolTag(catalog: MusicCatalog, tag: PoolTag): MusicCatalog {
   return { ...catalog, tagFilters: added };
 }
 
-/** The pool without any tag narrowing it, of any kind (the car's genres too); the sets, the library choice and the filter stay. */
-export function withoutPoolTags(catalog: MusicCatalog): MusicCatalog {
-  return catalog.tagFilters ? { ...catalog, tagFilters: undefined } : catalog;
-}
-
 /** The catalog with song `id` carrying exactly `tags` (cleaned, `sanitizeTags`). */
 export function withSongTags(catalog: MusicCatalog, id: number, tags: readonly string[]): MusicCatalog {
   const customTags = sanitizeTags(tags);
@@ -231,6 +245,43 @@ export function withSelection(catalog: MusicCatalog, selection: unknown): MusicC
     libraryChoice: chosen.libraryChoice,
     playMode: chosen.playMode,
   };
+}
+
+/**
+ * WHAT CHANGED between two states of the catalog, for the native side, which
+ * holds the one before (mobileMusicPlayer.ts's writeCatalog): a set, a filter
+ * or a like is a few hundred bytes where the catalog of a large library is
+ * megabytes, stringified, sent, parsed and checked. Applied by
+ * CatalogDocument.java's `change` and by `withCatalogChange`.
+ */
+export interface CatalogChange {
+  /** The fields whose value differs, without `songs`. */
+  fields: Partial<Omit<MusicCatalog, 'songs'>>;
+  /** The fields there no longer are. */
+  without: Array<keyof MusicCatalog>;
+  /** The songs that differ, each with the id it had. */
+  songs: CatalogSong[];
+}
+
+/** The change from `from` to `to`, or null when songs were added, removed or moved: that is a new catalog, sent whole. */
+export function catalogChange(from: MusicCatalog, to: MusicCatalog): CatalogChange | null {
+  if (from.songs.length !== to.songs.length || from.songs.some((song, at) => song.id !== to.songs[at].id)) return null;
+  const change: CatalogChange = { fields: {}, without: [], songs: to.songs.filter((song, at) => song !== from.songs[at]) };
+  for (const key of new Set([...Object.keys(from), ...Object.keys(to)]) as Set<keyof MusicCatalog>) {
+    if (key === 'songs' || from[key] === to[key]) continue;
+    if (to[key] === undefined) change.without.push(key);
+    else if (JSON.stringify(from[key]) !== JSON.stringify(to[key])) Object.assign(change.fields, { [key]: to[key] });
+  }
+  return change;
+}
+
+export function withCatalogChange(catalog: MusicCatalog, change: CatalogChange): MusicCatalog {
+  const next = { ...catalog, ...change.fields };
+  // Only an optional field is ever absent.
+  for (const key of change.without) delete (next as Partial<MusicCatalog>)[key];
+  if (change.songs.length === 0) return next;
+  const changed = new Map(change.songs.map((song) => [song.id, song]));
+  return { ...next, songs: catalog.songs.map((song) => changed.get(song.id) ?? song) };
 }
 
 /** Each song's place in the mix. */
@@ -307,7 +358,7 @@ export function sanitizeCatalog(input: unknown): MusicCatalog {
   const stored = (input && typeof input === 'object' ? input : {}) as Partial<MusicCatalog>;
   return {
     // A song of a format the phone cannot decode (added before formats were checked) is dropped.
-    songs: Array.isArray(stored.songs) ? sharedLikes(oneEntryPerFile(stored.songs.filter((song) => isAudioFilePath(song.filePath)).map(sanitizeSong))) : [],
+    songs: Array.isArray(stored.songs) ? sharedLikes(oneEntryPerFile(stored.songs.filter(isPlayable).map(sanitizeSong))) : [],
     sets: Array.isArray(stored.sets) ? stored.sets : [],
     folders: Array.isArray(stored.folders) ? stored.folders : [],
     activeSetIds: Array.isArray(stored.activeSetIds) ? stored.activeSetIds : [],
@@ -361,98 +412,229 @@ export function moveSet(catalog: MusicCatalog, dragged: PlaylistSlot, target: Pl
   return { ...catalog, sets };
 }
 
-/** `songIds` taken out of `slot`; a song left in no set leaves the library. */
-export function removeFromSet(catalog: MusicCatalog, slot: PlaylistSlot, songIds: readonly number[]): MusicCatalog {
+/**
+ * `songIds` taken out of `slot`; a song left in no set leaves the library. A
+ * folder or file none of the set's songs left is read from goes with them, and
+ * is released once no set holds it: its permission is one of the few the
+ * system keeps (`MusicPlugin.keepSources`). `readable`: see `mergeSources`.
+ */
+export function removeFromSet(catalog: MusicCatalog, slot: PlaylistSlot, songIds: readonly number[], readable: readonly string[]): { catalog: MusicCatalog; released: string[] } {
   const removed = new Set(songIds);
   const songs = catalog.songs
     .map((song) => (removed.has(song.id) ? { ...song, setIds: song.setIds.filter((id) => id !== slot) } : song))
     .filter((song) => song.setIds.length > 0);
-  return { ...catalog, songs };
+  const reads = readsAnyOf(songs.filter((song) => song.setIds.includes(slot)));
+  return withSources({ ...catalog, songs }, catalog.folders.filter((folder) => folder.setId !== slot || reads(folder.uri)), readable);
 }
 
-/** Every song and folder taken out of `slot`, the set kept; and the folders no set holds any more, to release. */
-export function purgeSet(catalog: MusicCatalog, slot: PlaylistSlot): { catalog: MusicCatalog; released: string[] } {
-  const emptied = removeFromSet(catalog, slot, catalog.songs.map((song) => song.id));
-  const folders = catalog.folders.filter((folder) => folder.setId !== slot);
-  const kept = new Set(folders.map((folder) => folder.uri));
-  const released = [...new Set(catalog.folders.filter((folder) => !kept.has(folder.uri)).map((folder) => folder.uri))];
-  // An emptied set cannot play: it leaves the pool (another stays when it was not the only one).
-  const activeSetIds = emptied.activeSetIds.filter((id) => id !== slot);
-  const songs = released.length === 0 ? emptied.songs : emptied.songs.map((song) => rehomed(song, released, [...kept]));
-  return { catalog: { ...emptied, songs, folders, libraryChoice: undefined, tagFilters: undefined, activeSetIds }, released };
-}
-
-/** Whether `path` was reached through the source `uri` (its tree, or the file itself). */
-function reachedThrough(path: string, uri: string): boolean {
-  return path === uri || path.startsWith(`${uri}/`);
+/** The sources `uris` recorded for `slot`: a set's, so that they are given back with it. */
+export function holdSources(catalog: MusicCatalog, slot: PlaylistSlot, uris: readonly string[]): MusicCatalog {
+  const known = new Set(catalog.folders.filter((folder) => folder.setId === slot).map((folder) => folder.uri));
+  const added = [...new Set(uris)].filter((uri) => !known.has(uri));
+  return added.length === 0 ? catalog : { ...catalog, folders: [...catalog.folders, ...added.map((uri) => ({ uri, setId: slot }))] };
 }
 
 /**
- * The song's path under a source still held, when the source its path was
- * reached through is released: a song stays in another set that reached the
- * same file another way (another folder, or the file picked on its own), and
- * a path under a released grant could no longer be read. The file picked on
- * its own is its own path; a tree reaches a document whose id lies inside the
- * tree's (the external storage provider's ids are paths: `primary:Music` holds
- * `primary:Music/a.mp3`). Left as it was when no held source reaches it.
+ * The catalog with every source that lies inside one of `readable` read
+ * through that one: a whole folder added after songs or subfolders of it
+ * gives their permissions back. And those no longer held, to release.
+ * `readable` are the library's sources whose permission still stands: one
+ * the system has dropped takes over nothing, and is itself taken over by a
+ * folder around it.
  */
-function rehomed(song: CatalogSong, released: readonly string[], held: readonly string[]): CatalogSong {
-  if (!released.some((uri) => reachedThrough(song.filePath, uri))) return song;
-  const key = fileKeyOf(song.filePath);
-  const file = held.find((uri) => fileKeyOf(uri) === key);
-  if (file !== undefined) return { ...song, filePath: file };
-  const bar = key.indexOf('|');
-  if (bar < 0) return song;
-  const authority = key.slice(0, bar);
-  const documentId = key.slice(bar + 1);
-  for (const uri of held) {
-    const tree = /^content:\/\/([^/]+)\/tree\/([^/?#]+)$/.exec(uri);
-    if (!tree || tree[1] !== authority) continue;
-    const treeId = decodeURIComponent(tree[2]!);
-    if (documentId.startsWith(treeId.endsWith(':') ? treeId : `${treeId}/`)) {
-      return { ...song, filePath: `${uri}/document/${encodeURIComponent(documentId)}` };
-    }
+export function mergeSources(catalog: MusicCatalog, readable: readonly string[]): { catalog: MusicCatalog; released: string[] } {
+  const index = indexSources(readable);
+  return withSources(catalog, catalog.folders.map(({ uri, setId }) => ({ uri: reachPick(index, uri).source, setId })), readable);
+}
+
+/**
+ * The catalog holding only the sources in `folders`; and those it held that
+ * no set does any more, to release. A song whose own source is given up, was
+ * never recorded, or cannot be read (`readable`) is read through a recorded
+ * one that can be (`rehomed`). Where none reaches it, its own source stays,
+ * held by the song's sets, unless that is lost already.
+ */
+function withSources(catalog: MusicCatalog, folders: readonly CatalogFolder[], readable: readonly string[]): { catalog: MusicCatalog; released: string[] } {
+  const canBeRead = new Set(readable);
+  const kept = new Set(folders.map((folder) => folder.uri));
+  const held = new Set([...catalog.folders.map((folder) => folder.uri), ...readable]);
+  const index = indexSources([...kept].filter((uri) => canBeRead.has(uri)));
+  const entries = new Map(folders.map((folder) => [`${folder.setId}|${folder.uri}`, folder]));
+  let moves = false;
+  const songs = catalog.songs.map((song) => {
+    const own = sourceOf(song.filePath);
+    if (kept.has(own) && canBeRead.has(own)) return song;
+    const moved = rehomed(song, index);
+    if (moved !== song) moves = true;
+    else if (held.has(own)) for (const setId of song.setIds) entries.set(`${setId}|${own}`, { uri: own, setId });
+    return moved;
+  });
+  const recorded = [...entries.values()];
+  const inUse = new Set(recorded.map((folder) => folder.uri));
+  const released = [...new Set(catalog.folders.map((folder) => folder.uri))].filter((uri) => !inUse.has(uri));
+  const same = !moves && recorded.length === catalog.folders.length && catalog.folders.every(({ uri, setId }) => entries.has(`${setId}|${uri}`));
+  return { catalog: same ? catalog : { ...catalog, songs, folders: recorded }, released };
+}
+
+/** Every song and folder taken out of `slot`, the set kept; and the folders no set holds any more, to release. */
+export function purgeSet(catalog: MusicCatalog, slot: PlaylistSlot, readable: readonly string[]): { catalog: MusicCatalog; released: string[] } {
+  const songs = catalog.songs
+    .map((song) => ({ ...song, setIds: song.setIds.filter((id) => id !== slot) }))
+    .filter((song) => song.setIds.length > 0);
+  const emptied = withSources({ ...catalog, songs }, catalog.folders.filter((folder) => folder.setId !== slot), readable);
+  // An emptied set cannot play: it leaves the pool (another stays when it was not the only one).
+  const activeSetIds = catalog.activeSetIds.filter((id) => id !== slot);
+  return { catalog: { ...emptied.catalog, libraryChoice: undefined, tagFilters: undefined, activeSetIds }, released: emptied.released };
+}
+
+/** The one provider (the phone's storage and its cards) whose document ids are paths: `primary:Music` holds `primary:Music/a.mp3`. */
+const PATH_IDS_AUTHORITY = 'com.android.externalstorage.documents';
+
+/** What a picked folder names: its provider and its document id. Null for anything else. */
+function treeOf(uri: string): { authority: string; id: string } | null {
+  const match = /^content:\/\/([^/]+)\/tree\/([^/?#]+)$/.exec(uri);
+  return match ? { authority: match[1]!, id: decodeURIComponent(match[2]!) } : null;
+}
+
+/** Whether the folder holds the document `id` of `authority` (or is it), at any depth. */
+function treeHolds(tree: { authority: string; id: string }, authority: string, id: string): boolean {
+  if (tree.authority !== authority) return false;
+  if (tree.id === id) return true;
+  return authority === PATH_IDS_AUTHORITY && id.startsWith(tree.id.endsWith(':') ? tree.id : `${tree.id}/`);
+}
+
+/** Sources made ready for looking up what reaches a file: a library may hold hundreds of them and thousands of songs. */
+export interface SourceIndex {
+  /** Outermost first. */
+  trees: Array<{ uri: string; authority: string; id: string }>;
+  /** The files picked on their own, by the file each names (`fileKeyOf`). */
+  files: Map<string, string>;
+}
+
+export function indexSources(uris: readonly string[]): SourceIndex {
+  const trees: SourceIndex['trees'] = [];
+  const files: SourceIndex['files'] = new Map();
+  for (const uri of new Set(uris)) {
+    const tree = treeOf(uri);
+    if (tree) trees.push({ uri, ...tree });
+    else files.set(fileKeyOf(uri), uri);
   }
-  return song;
+  return { trees: trees.sort((one, other) => one.id.length - other.id.length), files };
+}
+
+/** The outermost of the folders held that holds the document. */
+function outermostHolding(held: SourceIndex, authority: string, id: string): string | undefined {
+  return held.trees.find((tree) => treeHolds(tree, authority, id))?.uri;
+}
+
+/** A picked folder or file, and how it is reached: `source` is the one whose permission it is read by. */
+export interface PickedSource {
+  source: string;
+  /** The picked file's path as a song's (`fileKeyOf`), or the picked folder's document id within `source`. */
+  path: string;
+  folder: string | null;
+}
+
+/**
+ * HOW A PICK IS REACHED. The reader's permission for a folder covers all of
+ * it, so a file or folder picked inside one the app may already read needs no
+ * permission of its own: it is read through that one, whichever set it was
+ * picked for. That matters because the system keeps few of them
+ * (`MusicPlugin.keepSources`). `held` are the sources held; a pick none of
+ * them holds is its own source.
+ */
+export function reachPick(held: SourceIndex, uri: string): PickedSource {
+  const tree = treeOf(uri);
+  if (tree) return { source: outermostHolding(held, tree.authority, tree.id) ?? uri, path: uri, folder: tree.id };
+  const [authority, id] = splitKey(fileKeyOf(uri));
+  const source = id === undefined ? undefined : outermostHolding(held, authority, id);
+  return source === undefined ? { source: uri, path: uri, folder: null } : { source, path: documentWithin(source, id!), folder: null };
+}
+
+/** `fileKeyOf`'s authority and document id; no id for a path of any other shape. */
+function splitKey(key: string): [string, string | undefined] {
+  const bar = key.indexOf('|');
+  return bar < 0 ? [key, undefined] : [key.slice(0, bar), key.slice(bar + 1)];
+}
+
+/** A document's path through the folder `tree`, as `MusicFolders.java`'s `buildDocumentUriUsingTree` writes it. */
+function documentWithin(tree: string, id: string): string {
+  return `${tree}/document/${encodeURIComponent(id)}`;
+}
+
+/** The source a song's path was reached through: its tree, or the file itself. */
+function sourceOf(path: string): string {
+  return /^content:\/\/[^/]+\/tree\/[^/]+(?=\/document\/)/.exec(path)?.[0] ?? path;
+}
+
+/** Whether a source can read any of `songs`, by whichever source each was found. */
+function readsAnyOf(songs: readonly CatalogSong[]): (uri: string) => boolean {
+  const sources = new Set(songs.map((song) => sourceOf(song.filePath)));
+  const keys = new Set(songs.map((song) => fileKeyOf(song.filePath)));
+  const documents = [...keys].map(splitKey);
+  return (uri) => {
+    if (sources.has(uri) || keys.has(fileKeyOf(uri))) return true;
+    const tree = treeOf(uri);
+    return tree !== null && documents.some(([authority, id]) => id !== undefined && treeHolds(tree, authority, id));
+  };
+}
+
+/** The song's path under one of the sources `held`, once its own is given up; as it was when none of them reaches it. */
+function rehomed(song: CatalogSong, held: SourceIndex): CatalogSong {
+  const key = fileKeyOf(song.filePath);
+  const [authority, id] = splitKey(key);
+  const tree = id === undefined ? undefined : outermostHolding(held, authority, id);
+  const filePath = tree !== undefined ? documentWithin(tree, id!) : held.files.get(key);
+  return filePath === undefined ? song : { ...song, filePath };
 }
 
 /** A set deleted with its songs and folders. */
-export function deleteSet(catalog: MusicCatalog, slot: PlaylistSlot): { catalog: MusicCatalog; released: string[] } {
-  const purged = purgeSet(catalog, slot);
+export function deleteSet(catalog: MusicCatalog, slot: PlaylistSlot, readable: readonly string[]): { catalog: MusicCatalog; released: string[] } {
+  const purged = purgeSet(catalog, slot, readable);
   return { catalog: { ...purged.catalog, sets: purged.catalog.sets.filter((set) => set.slot !== slot) }, released: purged.released };
 }
 
 /**
- * A folder's scan joined to `slot`: songs already in the library join the
- * set, new ones are added with fresh ids, and the folder is recorded.
+ * Songs read through `sources` (a folder, or files each their own source)
+ * joined to `slot`: songs already in the library join the set and take the
+ * path they were just found at (the one they had may run through a folder
+ * whose permission is gone), new ones are added with fresh ids, and the
+ * sources are recorded. Walks the whole catalog, whatever is added, so songs
+ * are joined many at a time.
  */
 export function addScanToSet(
   catalog: MusicCatalog,
   slot: PlaylistSlot,
-  uri: string,
+  sources: readonly string[],
   paths: readonly string[],
   added: ReadonlyArray<Omit<CatalogSong, 'id' | 'setIds' | 'likes'>>,
 ): MusicCatalog {
-  const inFolder = new Set(paths.map(fileKeyOf));
+  const inFolder = new Map(paths.map((path) => [fileKeyOf(path), path]));
   let nextId = Math.max(0, ...catalog.songs.map((song) => song.id)) + 1;
-  const songs = catalog.songs.map((song) =>
-    inFolder.has(fileKeyOf(song.filePath)) && !song.setIds.includes(slot) ? { ...song, setIds: [...song.setIds, slot] } : song,
-  );
+  const songs = catalog.songs.map((song) => {
+    const filePath = inFolder.size === 0 ? undefined : inFolder.get(fileKeyOf(song.filePath));
+    if (filePath === undefined) return song;
+    const joins = !song.setIds.includes(slot);
+    return joins || filePath !== song.filePath ? { ...song, filePath, setIds: joins ? [...song.setIds, slot] : song.setIds } : song;
+  });
+  if (added.length === 0) return holdSources({ ...catalog, songs }, slot, sources);
   const known = new Set(songs.map((song) => fileKeyOf(song.filePath)));
+  // Each recording's likes, as its first copy has them: a copy added shares them (`likeSong`).
+  const likesOf = new Map<string, number>();
+  for (const song of songs) {
+    const twin = twinKeyOf(song);
+    if (twin !== null && !likesOf.has(twin)) likesOf.set(twin, song.likes);
+  }
   for (const song of added) {
     const key = fileKeyOf(song.filePath);
     if (known.has(key)) continue;
     known.add(key);
-    // A copy of a recording the library holds shares its likes (`likeSong`).
     const twin = twinKeyOf(song);
-    const likes = twin === null ? 0 : (songs.find((entry) => twinKeyOf(entry) === twin)?.likes ?? 0);
+    const likes = twin === null ? 0 : likesOf.get(twin) ?? 0;
     songs.push({ ...song, id: nextId, setIds: [slot], likes });
     nextId += 1;
   }
-  const folders = catalog.folders.some((folder) => folder.uri === uri && folder.setId === slot)
-    ? catalog.folders
-    : [...catalog.folders, { uri, setId: slot }];
-  return { ...catalog, songs, folders };
+  return holdSources({ ...catalog, songs }, slot, sources);
 }
 
 /** How many songs each set holds. */
@@ -503,17 +685,43 @@ function sharedLikes(songs: CatalogSong[]): CatalogSong[] {
 }
 
 /** `songId` as the pool holds it: a copy left out of the pool stands as the copy that is in. */
-function pooledId(pool: readonly MusicSongEntry[], catalog: MusicCatalog, songId: number | null): number | null {
+export function pooledId(pool: readonly MusicSongEntry[], catalog: MusicCatalog, songId: number | null): number | null {
   if (songId === null || pool.some((song) => song.id === songId)) return songId;
   const song = catalog.songs.find((entry) => entry.id === songId);
   const key = song ? twinKeyOf(song) : null;
   return (key !== null && pool.find((entry) => twinKeyOf(entry) === key)?.id) || songId;
 }
 
-/** Every catalog song with its place in the mix; a song not placed yet comes last. */
-export function libraryOf(catalog: MusicCatalog, rotation: MusicRotation): MusicSongEntry[] {
+/** `songs` with their places in the mix; a song not placed yet comes last. */
+export function libraryOf(songs: readonly CatalogSong[], rotation: MusicRotation): MusicSongEntry[] {
   const dues = new Map(rotation.map((entry) => [entry.id, entry.due]));
-  return catalog.songs.map((song) => ({ ...song, due: dues.get(song.id) ?? Number.POSITIVE_INFINITY }));
+  return songs.map((song) => ({ ...song, due: dues.get(song.id) ?? Number.POSITIVE_INFINITY }));
+}
+
+/** Whether the active sets, the filter, the tags and the library choice admit a song. */
+function admits(catalog: MusicCatalog): (song: CatalogSong) => boolean {
+  const inPool = createPoolMatcher({ slots: catalog.activeSetIds, filter: catalog.filter });
+  const choice = catalog.libraryChoice;
+  return song => {
+    if (!inPool(song) || (catalog.tagFilters?.length && !matchesTags(song, catalog.tagFilters))) return false;
+    return !choice || matchesLibraryChoice(song, choice);
+  };
+}
+
+/** Every song the active sets, the filter, the tags and the library choice admit. */
+function admittedBy(catalog: MusicCatalog): CatalogSong[] {
+  return catalog.songs.filter(admits(catalog));
+}
+
+/**
+ * Whether `songId` may go on playing: the pool admits that file. Not whether
+ * `poolOf` lists it, since outside folder order the list names one copy of a
+ * recording for all of them, and WHICH one depends on the filter: a copy
+ * playing under a filter would leave the list as the filter is removed.
+ */
+export function poolAdmits(catalog: MusicCatalog, songId: number): boolean {
+  const song = catalog.songs.find((entry) => entry.id === songId);
+  return song !== undefined && admits(catalog)(song);
 }
 
 /**
@@ -528,12 +736,7 @@ const poolMembers = new WeakMap<MusicCatalog, CatalogSong[]>();
 function membersOf(catalog: MusicCatalog): CatalogSong[] {
   const cached = poolMembers.get(catalog);
   if (cached) return cached;
-  const inPool = createPoolMatcher({ slots: catalog.activeSetIds, filter: catalog.filter });
-  const choice = catalog.libraryChoice;
-  const matches = catalog.songs.filter(song => {
-    if (!inPool(song) || (catalog.tagFilters?.length && !matchesTags(song, catalog.tagFilters))) return false;
-    return !choice || matchesLibraryChoice(song, choice);
-  });
+  const matches = admittedBy(catalog);
   const members = catalog.playMode === 'folder' ? matches : oneEntryPerRecording(matches);
   poolMembers.set(catalog, members);
   return members;
@@ -545,10 +748,14 @@ let lastPool: { catalog: MusicCatalog; rotation: MusicRotation; pool: MusicSongE
 /** The pool in queue order: the active sets' songs that pass the filter, as the play mode orders them. */
 export function poolOf(catalog: MusicCatalog, rotation: MusicRotation): MusicSongEntry[] {
   if (lastPool && lastPool.catalog === catalog && lastPool.rotation === rotation) return lastPool.pool;
-  const dues = new Map(rotation.map((entry) => [entry.id, entry.due]));
-  const pool = queueOrder(membersOf(catalog).map((song) => ({ ...song, due: dues.get(song.id) ?? Number.POSITIVE_INFINITY })), catalog.playMode);
+  const pool = queueOrder(libraryOf(membersOf(catalog), rotation), catalog.playMode);
   lastPool = { catalog, rotation, pool };
   return pool;
+}
+
+/** The pool as `poolOf` orders it, with every copy of a recording (`MusicPoolQuery.everyCopy`). */
+export function poolWithEveryCopy(catalog: MusicCatalog, rotation: MusicRotation): MusicSongEntry[] {
+  return queueOrder(libraryOf(admittedBy(catalog), rotation), catalog.playMode);
 }
 
 /**
@@ -612,7 +819,7 @@ export function adjacentGroup(catalog: MusicCatalog, rotation: MusicRotation, cu
 export function chooseSong(catalog: MusicCatalog, rotation: MusicRotation, currentId: number | null, songId: number): RotationMove {
   const pool = poolOf(catalog, rotation);
   const move = applied(choose(pool, catalog.playMode, pooledId(pool, catalog, currentId), pooledId(pool, catalog, songId)!), rotation);
-  return move.song ? move : { ...move, song: libraryOf(catalog, rotation).find((song) => song.id === songId) ?? null };
+  return move.song ? move : { ...move, song: libraryOf(catalog.songs.filter((song) => song.id === songId), rotation)[0] ?? null };
 }
 
 /** PREVIOUS: the rotation once `currentId` was interrupted to go back to `previousId` (`musicPool.ts`'s `stepBack`). */

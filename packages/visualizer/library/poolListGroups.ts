@@ -1,5 +1,5 @@
 import type { LibraryChoice } from '@thockdown/visualizer/shared/poolSources'
-import { songAlbumText, songArtistText, songPathParts, type MusicSongEntry } from '@thockdown/visualizer/shared/audioPlayer'
+import { songAlbumText, songArtistText, songPathParts, type ListedSong } from '@thockdown/visualizer/shared/audioPlayer'
 import { comparePaths, type PlayMode } from '@thockdown/visualizer/shared/musicPool'
 
 /**
@@ -38,7 +38,7 @@ export interface PoolListGroups {
 }
 
 /** One pass over the list, run when the list changes (never while scrolling). */
-export function poolListGroups(songs: readonly MusicSongEntry[], mode: PlayMode = 'artist', choice: LibraryChoice | null = null): PoolListGroups {
+export function poolListGroups(songs: readonly ListedSong[], mode: PlayMode = 'artist', choice: LibraryChoice | null = null): PoolListGroups {
   const count = songs.length
   const kinds = new Uint8Array(count)
   const artistCounts = new Uint32Array(count)
@@ -81,11 +81,11 @@ export function poolListGroups(songs: readonly MusicSongEntry[], mode: PlayMode 
   return { kinds, artistCounts, albumCounts, folderDepth }
 }
 
-export function poolSectionText(song: MusicSongEntry, mode: PlayMode, folderDepth: number): string {
+export function poolSectionText(song: ListedSong, mode: PlayMode, folderDepth: number): string {
   return mode === 'folder' ? folderLabels(song, folderDepth)[0] : songArtistText(song)
 }
 
-export function poolSubsectionText(song: MusicSongEntry, mode: PlayMode, folderDepth: number): string {
+export function poolSubsectionText(song: ListedSong, mode: PlayMode, folderDepth: number): string {
   return mode === 'folder' ? folderLabels(song, folderDepth)[1] : songAlbumText(song)
 }
 
@@ -95,25 +95,25 @@ export function poolSubsectionText(song: MusicSongEntry, mode: PlayMode, folderD
  * where the heading names no folder of the song's own (a song above the
  * headings' depth), since that folder would hold more than the heading.
  */
-export function poolSectionChoice(song: MusicSongEntry, mode: PlayMode, folderDepth: number): LibraryChoice | null {
+export function poolSectionChoice(song: ListedSong, mode: PlayMode, folderDepth: number): LibraryChoice | null {
   if (mode !== 'folder') return ['artist', songArtistText(song)]
   const directories = songPathParts(song.filePath).slice(0, -1)
   return directories.length > folderDepth ? ['folder', directories.slice(0, folderDepth + 1).join('/')] : null
 }
 
 /** The same for its subsection label: the artist's album, or the next folder down. */
-export function poolSubsectionChoice(song: MusicSongEntry, mode: PlayMode, folderDepth: number): LibraryChoice | null {
+export function poolSubsectionChoice(song: ListedSong, mode: PlayMode, folderDepth: number): LibraryChoice | null {
   if (mode !== 'folder') return ['artist', songArtistText(song), songAlbumText(song)]
   const directories = songPathParts(song.filePath).slice(0, -1)
   return directories.length > folderDepth + 1 ? ['folder', directories.slice(0, folderDepth + 2).join('/')] : null
 }
 
-function folderLabels(song: MusicSongEntry, depth: number): [string, string] {
+function folderLabels(song: ListedSong, depth: number): [string, string] {
   const directories = songPathParts(song.filePath).slice(0, -1)
   return [directories[depth] ?? directories[depth - 1] ?? 'Music', directories[depth + 1] ?? '']
 }
 
-function firstDivergentFolder(songs: readonly MusicSongEntry[]): number {
+function firstDivergentFolder(songs: readonly ListedSong[]): number {
   if (songs.length === 0) return 0
   const paths = songs.map((song) => songPathParts(song.filePath).slice(0, -1))
   let shortest = Number.POSITIVE_INFINITY

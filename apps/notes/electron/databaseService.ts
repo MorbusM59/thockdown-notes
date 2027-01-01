@@ -1,18 +1,22 @@
 // verify: reads-temp (scripts/verify.mjs, "what a module reads from disk")
-import { buildObjectDiff, formatPresetLine, formatPresetScalar, parsePresetLines, stableStringify } from '@thockdown/soundscape/presetFile';
+import { applyObjectDiff, buildObjectDiff, formatPresetLine, formatPresetScalar, parsePresetLines, stableStringify } from '@thockdown/soundscape/presetFile';
 import { createHash, randomUUID } from 'node:crypto';
-import { promises as fs } from 'node:fs';
+import { constants as fsConstants, promises as fs } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
-import { sanitizeDocumentText, sanitizedFirstLine, truncateTitle } from '@thockdown/visualizer/shared/textSanitization';
-import { buildNextAutoAssignedId, buildNextAutoChapterId, isAutoAssignedChapterId, isAutoAssignedId, isValidUserAssignedId, normalizeAssignedIdInput } from '../src/shared/assignedIds';
+import { fileURLToPath } from 'node:url';
+import { NoteStore, withProtectedTagsFirst, normalizeTagName, type NoteRecord } from '@thockdown/notes/store/noteStore';
+import { normalizeText, titleFromText } from '@thockdown/notes/store/noteText';
+import { sanitizeForeignText } from '@thockdown/visualizer/shared/textSanitization';
 import { SEALED_ROOT_NOTE_IDS } from '../src/shared/helpGuide';
 import { DEFAULT_EDITOR_SECTION_ID, type EditorSectionEntry } from '../src/shared/sections';
 import type { NoteTabEntry } from '../src/shared/tabs';
-import type { ChapterEntry } from '../src/shared/chapters';
+import type { ChapterListChange } from '@thockdown/notes/store/chapters';
 import { ensureHelpNote } from './help/helpNote';
+import { isFileGone } from './fileGone';
+import { notePlatform } from './notePlatform';
 import { shouldVacuumForBloat } from './databaseSanitationPolicy';
-import type { TextureCacheHit, TextureCachePurgeRequest, TextureCacheRequest } from '../src/shared/textures';
+import type { TextureCacheHit, TextureCacheRequest } from '../src/shared/textures';
 import type {
   UiLayoutLoadout,
   UiLoadoutEntry,
@@ -24,7 +28,6 @@ import {
   idMode,
   modeSign,
   LOADOUT_FACTORY_PRESET_COUNT,
-  LOADOUT_RETIRED_PENDING_ID_ABS,
   LOADOUT_FIRST_CUSTOM_ID_ABS,
   LOADOUT_MAX_CUSTOM_SLOTS,
   FALLBACK_SPELL_CHECK_COLOR,
@@ -73,12 +76,11 @@ import type {
   IndexedMusicFile,
   MusicPoolQuery,
   MusicSet,
+  ListedSong,
   MusicSongEntry,
   PlaylistSlot,
   PlaylistCountsResult,
 } from '@thockdown/visualizer/shared/audioPlayer';
-import { buildNextAutoImageId, IMAGE_REFERENCE_SCANNER_VERSION, normalizeImageId, imageReferencesIn, MAX_STORED_IMAGE_BYTES, type ImageImportRequest, type ImageImportResult, type ImageRenameResult, type StoredImageSummary, renameImageReferences } from '../src/shared/images';
-import { sniffImage } from './imageSniff';
 import { carriesPoolTags, sanitizeFileTags, sanitizePoolTags, sanitizeTags } from '@thockdown/visualizer/shared/songTags';
 
 /** A stored `customTags` column as the song entry's field: absent when the song has none. */
@@ -89,6 +91,9 @@ function songTagsOf(stored: unknown): { customTags?: string[] } {
   const customTags = sanitizeTags(parsed);
   return customTags.length ? { customTags } : {};
 }
+
+/** A row of `music_songs`, its tags still as stored. */
+type PoolRow = Omit<ListedSong, 'customTags' | 'embeddedTags'> & Record<string, unknown>
 
 /** A stored `embeddedTags` column (the file's genre, subgenre, mood and grouping) as the song entry's field: absent when it has none. */
 function fileTagsOf(stored: unknown): { embeddedTags?: MusicSongEntry['embeddedTags'] } {
@@ -103,7 +108,6 @@ function fileTagsOf(stored: unknown): { embeddedTags?: MusicSongEntry['embeddedT
 function storedFileTags(tags: unknown): string {
   return JSON.stringify(sanitizeFileTags(tags) ?? {});
 }
-import type { ReviewFlagEntry, ReviewFlagWrite, ReviewFlagRemap } from '../src/shared/reviewFlags';
 import {
   advance,
   choose,
@@ -149,32 +153,26 @@ const DB_FILE_NAME = 'thockdown-notes.db';
 // The folder every note was also written to as a `.md` file, until
 // retireNotesFolder; it is read once more, then never again.
 const LEGACY_NOTES_DIR_NAME = 'notes';
-const IMAGE_REFS_SCANNER_KEY = 'imageRefsScannerVersion';
-
-// How many notes use the image in the enclosing query's `images` row, by its
-// name or by any name it used to have: a frozen note keeps an old name for
-// good, and an open note a rename could not reach until it is next edited.
-// Both still show the image (through its alias), so both still use it.
-const IMAGE_USE_COUNT = `
-  SELECT COUNT(DISTINCT image_refs.noteId) FROM image_refs
-  WHERE image_refs.imageId = images.id
-     OR image_refs.imageId IN (SELECT oldId FROM image_aliases WHERE image_aliases.imageId = images.id)
-`;
-// An image is in the trash when it carries the protected 'deleted' tag: the
-// same rule as a note (getTrashNoteIds), so the trash is one tag everywhere.
-const IMAGE_TRASHED = `
-  EXISTS (SELECT 1 FROM image_tags JOIN tags ON tags.id = image_tags.tagId
-          WHERE image_tags.imageId = images.id AND tags.name = 'deleted')
-`;
 const NOTES_FOLDER_RETIRED_KEY = 'notesFolderRetiredAt';
 const BACKUPS_DIR_NAME = 'backups';
 const LAUNCH_BACKUP_COUNT = 3;
-const EXTERNAL_TAG = 'EXTERNAL';
-const PROTECTED_TAGS = ['deleted', 'archived', EXTERNAL_TAG] as const;
+/** app_meta: the build that last opened the database (`thisBuild`). */
+const OPENED_BY_BUILD_KEY = 'openedByBuild';
+
+/**
+ * Names the build this code runs in by its own content, so that a changed
+ * migration is a new build during development too, where the version stays.
+ */
+async function thisBuild(): Promise<string> {
+  return createHash('sha256').update(await fs.readFile(fileURLToPath(import.meta.url))).digest('hex');
+}
 const META_PREFIX = '<!-- thockdown-meta:';
 const META_SUFFIX = '-->';
-const TEXTURE_CACHE_DEFAULT_MAX_ENTRIES = 96;
-const TEXTURE_CACHE_DEFAULT_MAX_AGE_MS = 1000 * 60 * 60 * 24 * 14;
+const HOUR_MS = 1000 * 60 * 60;
+const DAY_MS = 24 * HOUR_MS;
+/** The rendered textures kept: the most recently used, and none unused for two weeks. */
+const TEXTURE_CACHE_MAX_ENTRIES = 96;
+const TEXTURE_CACHE_MAX_AGE_MS = 14 * DAY_MS;
 
 const DEFAULT_UI_LAYOUT_LOADOUT: UiLayoutLoadout = {
   borderRadiusRegularPx: 6,
@@ -268,122 +266,11 @@ type NoteSyncRow = {
   updatedAtMs: number;
 };
 
-type NoteRecordRow = {
-  id: string;
-  title: string;
-  createdAt: string;
-  updatedAt: string;
-  contentChecksum: string | null;
-  isTemp: number;
-  externalPath: string | null;
-  hasUnsavedChanges: number;
-  syncMode: number;
-  assignedId: string | null;
-  previewBlockCache: string | null;
-  chapterOnly: number;
-  isAutoToc: number;
-  isAutoOpenItems: number;
-  isTimeless: number;
-  chapterParentId: string | null;
-  chapterId: string | null;
-  detachedChapterParentId: string | null;
-};
-
-export type NoteRecord = {
-  id: string;
-  title: string;
-  createdAtMs: number;
-  updatedAtMs: number;
-  contentChecksum: string | null;
-  isTemp: boolean;
-  externalPath: string | null;
-  hasUnsavedChanges: boolean;
-  syncMode: boolean;
-  assignedId: string | null;
-  previewBlockCache: string | null;
-  chapterOnly: boolean;
-  /** True for the one chapter (if any) that's the auto-generated table of contents for its parent's whole chapter family -- see the `isAutoToc` column doc comment in ensureSchema(). */
-  isAutoToc: boolean;
-  /** True for the one chapter (if any) that's the auto-generated Open Items chapter for its parent's whole chapter family -- see the `isAutoOpenItems` column doc comment in ensureSchema(). */
-  isAutoOpenItems: boolean;
-  /** True once this note has been frozen in time -- see freezeNoteFamily/the `isTimeless` column doc comment in ensureSchema(). Stamped on every member of a chapter family together (root, every real chapter, the auto-TOC chapter), not cascade-derived from a parent lookup. */
-  isTimeless: boolean;
-  /** The single note this note is a chapter of, or null when it isn't (any) chapter. DB-derived (see getChapterParent), not navigation state. */
-  chapterParentId: string | null;
-  /** This chapter's own user-assignable id (the `chapters.chapterId` column -- distinct from `assignedId`/`notes.assignedId`, which is a different, note-level `$id` field a chapterOnly note's own tag bar never exposes a way to set). Null when unset (or when this note isn't a chapter at all). See tabLabels.ts's resolveIdentityLabel for how this resolves to a display label alongside a derived-from-content fallback. */
-  chapterId: string | null;
-  /** See detachChapter's own doc comment: where a detached chapter was detached FROM, while it's sitting outside the `chapters` table (Trash or an Archive fold-out). `chapterParentId` above is null for a detached chapter (it has no `chapters` row any more), so this is the only way to recover its parent while it's there. Null except during that detached window. */
-  detachedChapterParentId: string | null;
-};
-
-export type ExternalSyncState = {
-  isExternal: boolean;
-  hasUnsavedChanges: boolean;
-  isInSync: boolean;
-};
-
 type ParsedLegacyNote = {
   tags: string[];
   bodyText: string;
   hasLegacyHeader: boolean;
 };
-
-function normalizeTagName(rawTag: string): string {
-  const normalized = rawTag.trim().toLowerCase().replace(/\s+/g, '-');
-  if (normalized === 'external') {
-    return EXTERNAL_TAG;
-  }
-  return normalized;
-}
-
-function uniqueNormalizedTags(tags: string[]): string[] {
-  return Array.from(new Set(tags.map(normalizeTagName).filter((tag) => tag.length > 0)));
-}
-
-function ensureProtectedTagConstraints(tags: string[]): string[] {
-  const normalized = uniqueNormalizedTags(tags);
-  const archived = normalized.includes('archived');
-  const deleted = normalized.includes('deleted');
-
-  if (archived && deleted) {
-    return normalized.filter((tag) => tag !== 'archived');
-  }
-
-  return normalized;
-}
-
-function withProtectedTagsFirst(tags: string[]): string[] {
-  const normalized = ensureProtectedTagConstraints(tags);
-  const protectedTags = normalized.filter((tag) => PROTECTED_TAGS.includes(tag as typeof PROTECTED_TAGS[number]));
-  const regularTags = normalized.filter((tag) => !PROTECTED_TAGS.includes(tag as typeof PROTECTED_TAGS[number]));
-  return [...protectedTags, ...regularTags];
-}
-
-function hasExternalTag(tags: string[]): boolean {
-  return tags.includes(EXTERNAL_TAG);
-}
-
-function normalizeText(text: string): string {
-  return sanitizeDocumentText(text);
-}
-
-function checksumText(text: string): string {
-  return createHash('sha256').update(text, 'utf8').digest('hex');
-}
-
-function titleFromText(text: string): string {
-  const firstLine = sanitizedFirstLine(text);
-  if (firstLine.startsWith('# ')) {
-    return truncateTitle(firstLine.slice(2).trim());
-  }
-
-  return 'Missing title';
-}
-
-function parseIsoToMs(value: string): number {
-  const parsed = Date.parse(value);
-  return Number.isFinite(parsed) ? parsed : Date.now();
-}
 
 function parseLegacyMetadata(rawText: string): ParsedLegacyNote {
   const normalized = normalizeText(rawText);
@@ -451,19 +338,6 @@ function normalizeTextureCacheRequest(request: TextureCacheRequest): NormalizedT
     vSteps: Math.max(1, Math.round(request.vSteps)),
     algorithmVersion: Math.max(1, Math.round(request.algorithmVersion)),
   };
-}
-
-function textureCacheCompositeKey(request: NormalizedTextureCacheRequest): string {
-  return [
-    request.surface,
-    request.width,
-    request.height,
-    request.seed,
-    request.textureStrength,
-    request.granularity,
-    request.vSteps,
-    request.algorithmVersion,
-  ].join('|');
 }
 
 function clampNumber(value: unknown, min: number, max: number, fallback: number): number {
@@ -701,37 +575,29 @@ function buildNeutralBaseDiff(payload: Record<string, unknown>): string[] {
 /**
  * What a song row's `tagsRead` counts: which facts read from the file it
  * holds. 1 is its tags; 2 its tags and its duration (@thockdown/visualizer/shared/audioDuration.ts);
- * 3 also the file's genre, subgenre, mood and grouping (`embeddedTags`).
+ * 3 also the file's genre, subgenre, mood and grouping (`embeddedTags`);
+ * 4 the tags of an Ogg or Opus file behind a large cover, and the duration of
+ * a WAV that was cut off.
  * A row below this is read again at start-up (`songsWithUnreadTags`).
  */
-const MUSIC_FILE_FACTS_VERSION = 3
+const MUSIC_FILE_FACTS_VERSION = 4
 
-export class DatabaseService {
+/** The desktop's database: the notes (NoteStore), and with them its music, layouts, windows and textures. */
+export class DatabaseService extends NoteStore<SqliteDatabase> {
   private readonly dataRoot: string;
   private readonly dbPath: string;
-  private db: SqliteDatabase | null = null;
+  /** Whether this launch has nothing left to back up (backUpAfterLaunch). */
+  private isLaunchBackedUp = false;
 
   constructor(dataRoot: string) {
+    super(notePlatform);
     this.dataRoot = dataRoot;
     this.dbPath = path.join(dataRoot, DB_FILE_NAME);
   }
 
-  /** Generic app-level key/value read -- see app_meta's own schema comment. Null when the key has never been set. */
-  getAppMeta(key: string): string | null {
-    const db = this.requireDb();
-    const row = db.prepare('SELECT value FROM app_meta WHERE key = ?').get(key) as { value: string } | undefined;
-    return row?.value ?? null;
-  }
-
-  /** Generic app-level key/value write -- see app_meta's own schema comment. Upsert (INSERT..ON CONFLICT UPDATE), so safe to call whether or not the key already exists. */
-  setAppMeta(key: string, value: string): void {
-    const db = this.requireDb();
-    db.prepare('INSERT INTO app_meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').run(key, value);
-  }
-
   async initialize(): Promise<void> {
     await fs.mkdir(this.dataRoot, { recursive: true });
-    await this.keepLaunchBackup();
+    const isNewDatabase = !(await fs.stat(this.dbPath).then(() => true, () => false));
 
     const db = new BetterSqlite3(this.dbPath);
     db.pragma('journal_mode = WAL');
@@ -743,14 +609,27 @@ export class DatabaseService {
     db.pragma('synchronous = FULL');
 
     this.db = db;
+    const build = await thisBuild();
+    const isOpenedByNewBuild = this.readOpenedByBuild() !== build;
+    // Only another build can migrate it, and the copy is of before that.
+    const hasLaunchCopy = isOpenedByNewBuild && !isNewDatabase && await this.copyForLaunchBackup();
+
     const reset = await this.resetIncompatibleTables();
     if (!reset) this.ensureSchema();
-    this.ensureImageReferenceIndex();
-    this.ensureProtectedTags();
     await ensureHelpNote(this);
     // Before seeding, which rewrites every row through the normalizer and so drops it.
     this.legacyVisualizerByMode = this.readActiveLegacyVisualizers();
     this.ensureLoadoutsSeeded();
+    this.trackNoteChanges();
+    if (isOpenedByNewBuild) this.setAppMeta(OPENED_BY_BUILD_KEY, build);
+    if (hasLaunchCopy) await this.keepLaunchBackup();
+    this.isLaunchBackedUp = isNewDatabase || hasLaunchCopy;
+  }
+
+  /** The build that last opened this database, read before its tables are known to exist. */
+  private readOpenedByBuild(): string | null {
+    const hasMeta = this.requireDb().prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'app_meta'").get();
+    return hasMeta ? this.getAppMeta(OPENED_BY_BUILD_KEY) : null;
   }
 
   private async resetIncompatibleTables(): Promise<boolean> {
@@ -780,35 +659,92 @@ export class DatabaseService {
 
   /**
    * The database is the only store of every note, so it is the thing backed
-   * up. Before it is opened on each launch -- and so before any migration
-   * that launch runs -- the file is copied into `backups/`, keeping the last
-   * LAUNCH_BACKUP_COUNT launches (`launch-1.db` the newest). Copying the
-   * closed file is consistent: the last close checkpointed the write-ahead
-   * log, and a log left by a crash is copied beside it, which is how SQLite
-   * itself recovers one.
+   * up: once a launch, into `backups/`, where the last LAUNCH_BACKUP_COUNT
+   * copies are kept (`launch-1.db` the newest, `keepLaunchBackup`).
+   *
+   * A launch of ANOTHER BUILD than the one that last opened the database may
+   * migrate it, so the copy is taken first, in `initialize`, and joins the
+   * kept ones only once the migrations are through: a database that no longer
+   * opens must not push out the copies of one that did, a launch at a time.
+   * Any other launch has nothing to be copied ahead of, so it is copied here,
+   * once the window is up, and the reader never waits for it.
    */
+  async backUpAfterLaunch(): Promise<void> {
+    if (this.isLaunchBackedUp) return;
+    this.isLaunchBackedUp = true;
+    if (await this.copyForLaunchBackup()) await this.keepLaunchBackup();
+  }
+
+  /**
+   * Copies the open database file to `launch-pending.db`. False when there is
+   * no copy to keep: the newest kept one already holds this very state (a
+   * copy carries the modified time of the file it was taken from), the
+   * database was closed meanwhile, or it could not be made (a full disk),
+   * which is no reason to keep the reader from their notes.
+   *
+   * The file is copied off the main thread while the app goes on writing.
+   * That is consistent because writes go to the write-ahead log and reach the
+   * file only at a checkpoint: one is made first, and none until the copy is
+   * done. Closing makes one, so a copy it interrupted is not kept.
+   */
+  private async copyForLaunchBackup(): Promise<boolean> {
+    const db = this.requireDb();
+    const copy = this.launchBackupPath('pending');
+    try {
+      const [{ busy }] = db.pragma('wal_checkpoint(TRUNCATE)') as Array<{ busy: number }>;
+      if (busy) throw new Error('another program is using the database');
+      const source = await fs.stat(this.dbPath);
+      const newest = await fs.stat(this.launchBackupPath(1)).catch(() => null);
+      if (newest && newest.size === source.size && Math.abs(newest.mtimeMs - source.mtimeMs) < 1) return false;
+
+      await fs.mkdir(path.dirname(copy), { recursive: true });
+      await fs.rm(`${copy}-wal`, { force: true });
+      return await this.withoutCheckpoints(db, async () => {
+        await fs.copyFile(this.dbPath, copy, fsConstants.COPYFILE_FICLONE);
+        if (this.db !== db) return false;
+        await fs.utimes(copy, source.atime, source.mtime);
+        return true;
+      });
+    } catch (error) {
+      console.error('[db] could not back up the database', error);
+      await fs.rm(copy, { force: true }).catch(() => undefined);
+      return false;
+    }
+  }
+
+  /** Runs `work` while nothing is moved from the write-ahead log into the database file. */
+  private async withoutCheckpoints<T>(db: SqliteDatabase, work: () => Promise<T>): Promise<T> {
+    const [{ wal_autocheckpoint: usual }] = db.pragma('wal_autocheckpoint') as Array<{ wal_autocheckpoint: number }>;
+    db.pragma('wal_autocheckpoint = 0');
+    try {
+      return await work();
+    } finally {
+      if (this.db === db) db.pragma(`wal_autocheckpoint = ${usual}`);
+    }
+  }
+
+  private launchBackupPath(which: number | 'pending'): string {
+    return path.join(this.dataRoot, BACKUPS_DIR_NAME, `launch-${which}.db`);
+  }
+
   private async keepLaunchBackup(): Promise<void> {
-    if (!(await fs.stat(this.dbPath).then(() => true, () => false))) return;
-    const backupsDir = path.join(this.dataRoot, BACKUPS_DIR_NAME);
-    await fs.mkdir(backupsDir, { recursive: true });
-    const launchBackup = (n: number) => path.join(backupsDir, `launch-${n}.db`);
     const moveIfPresent = async (from: string, to: string) => {
       await fs.rename(from, to).catch((error: unknown) => {
         if ((error as NodeJS.ErrnoException | null)?.code !== 'ENOENT') throw error;
       });
     };
-    for (let n = LAUNCH_BACKUP_COUNT - 1; n >= 1; n -= 1) {
-      // A log belongs to the copy it was taken with: one left beside the
-      // older copy being replaced would be replayed into the wrong database.
-      await fs.rm(`${launchBackup(n + 1)}-wal`, { force: true });
-      await moveIfPresent(launchBackup(n), launchBackup(n + 1));
-      await moveIfPresent(`${launchBackup(n)}-wal`, `${launchBackup(n + 1)}-wal`);
-    }
-    await fs.rm(`${launchBackup(1)}-wal`, { force: true });
-    await fs.copyFile(this.dbPath, launchBackup(1));
-    const wal = `${this.dbPath}-wal`;
-    if (await fs.stat(wal).then((stat) => stat.size > 0, () => false)) {
-      await fs.copyFile(wal, `${launchBackup(1)}-wal`);
+    try {
+      for (let n = LAUNCH_BACKUP_COUNT; n >= 1; n -= 1) {
+        const from = this.launchBackupPath(n > 1 ? n - 1 : 'pending');
+        // A copy taken by a build before 2026-12-25 may have its log beside
+        // it, and a log belongs to its own copy: one left beside the copy
+        // being replaced would be replayed into the wrong database.
+        await fs.rm(`${this.launchBackupPath(n)}-wal`, { force: true });
+        await moveIfPresent(from, this.launchBackupPath(n));
+        await moveIfPresent(`${from}-wal`, `${this.launchBackupPath(n)}-wal`);
+      }
+    } catch (error) {
+      console.error('[db] could not keep the launch backup', error);
     }
   }
 
@@ -929,32 +865,17 @@ export class DatabaseService {
   }
 
   /**
-   * Startup self-healing pass, run once per launch after
-   * retireNotesFolder() (see main.ts). Two independent fixes, each
-   * safe by construction and unable to lose real user data:
-   *
-   * 1. Drop stored content whose note no longer exists. Every deletion
-   *    path removes it (removeStoredContent), so an orphan is a leftover
-   *    from an older build or a future regression; note_content is only ever
-   *    a copy of a note that exists, so this cannot lose a live note's text.
-   * 2. Conditionally VACUUM (see shouldVacuumForBloat's own doc comment for
-   *    the threshold reasoning): SQLite never shrinks its file after
-   *    deletes on its own, so a database that once had this same
-   *    duplicate-row bug can be carrying a large amount of dead space.
-   *    VACUUM doesn't touch any row's content -- it only repacks how the
-   *    existing, already-correct rows are laid out on disk.
+   * Repairs run once per launch, after retireNotesFolder() (see main.ts):
+   * the notes' own (NoteStore.sanitizeNotes), the User Guide's seal, and a
+   * VACUUM where there is enough dead space for one (shouldVacuumForBloat).
+   * SQLite never shrinks its file after deletes on its own, and a VACUUM only
+   * repacks how the rows are laid out on disk.
    */
   sanitizeDatabase(): { orphanedContentRows: number; backfilledNoteIds: number; backfilledChapterIds: number; repairedNoteIds: number; resealedFamilies: number; vacuumed: boolean; reclaimedBytes: number } {
     const db = this.requireDb();
 
     const resealedFamilies = this.resealSealedFamilies();
-    const repairedNoteIds = this.repairUnlinkableNoteAssignedIds();
-    const backfilledNoteIds = this.backfillMissingNoteAssignedIds();
-    const backfilledChapterIds = this.backfillMissingChapterIds();
-
-    const orphanedContentRows = db.prepare(`
-      DELETE FROM note_content WHERE noteId NOT IN (SELECT id FROM notes)
-    `).run().changes;
+    const repaired = this.sanitizeNotes();
 
     const pageCount = db.pragma('page_count', { simple: true }) as number;
     const freelistCount = db.pragma('freelist_count', { simple: true }) as number;
@@ -970,100 +891,7 @@ export class DatabaseService {
       vacuumed = true;
     }
 
-    return { orphanedContentRows, backfilledNoteIds, backfilledChapterIds, repairedNoteIds, resealedFamilies, vacuumed, reclaimedBytes };
-  }
-
-  /**
-   * Replaces note ids that the link grammar cannot express with provisional
-   * ones.
-   *
-   * Two kinds exist in older databases: ids beginning with a digit (the old
-   * title-derivation could produce them from a title like "2024 Budget"), and
-   * the previous auto format. Both are unreachable now -- a link starting
-   * `$2024...` reads as an auto id and finds nothing -- so leaving them alone
-   * means silently broken links rather than a tidy migration.
-   *
-   * The name is lost in the digit-leading case, which is why this is limited
-   * to ids that genuinely cannot be linked to: anything the grammar can still
-   * express is left exactly as the user left it.
-   */
-  private repairUnlinkableNoteAssignedIds(): number {
-    const db = this.requireDb();
-    const rows = db.prepare('SELECT id, assignedId FROM notes WHERE assignedId IS NOT NULL')
-      .all() as Array<{ id: string; assignedId: string }>;
-    const broken = rows.filter((row) => {
-      const value = row.assignedId.trim();
-      if (value.length === 0) return true;
-      if (isAutoAssignedId(value)) return false;
-      return !isValidUserAssignedId(value);
-    });
-    if (broken.length === 0) return 0;
-
-    const taken = this.listUsedAssignedIds();
-    for (const row of broken) taken.delete(row.assignedId.trim());
-    const update = db.prepare('UPDATE notes SET assignedId = ? WHERE id = ?');
-    const tx = db.transaction(() => {
-      for (const row of broken) {
-        const replacement = buildNextAutoAssignedId(taken);
-        update.run(replacement, row.id);
-        taken.add(replacement);
-        console.warn('[db] replaced a note id the link grammar cannot express', { noteId: row.id, was: row.assignedId, now: replacement });
-      }
-    });
-    tx();
-    return broken.length;
-  }
-
-  /**
-   * Gives every chapter that still has no id a provisional one, numbered per
-   * parent.
-   *
-   * Same reason as the note-side counterpart: ids are assigned at birth now,
-   * so only chapters created BEFORE that shipped are id-less. Until they are
-   * backfilled, chapter pills and the auto-TOC still fall back to a
-   * content-derived snippet for them -- the last path that renders an unnamed
-   * thing in italics for a reason unrelated to being provisional.
-   *
-   * A frozen (timeless) family is skipped rather than repaired: writing to one
-   * is rejected outright (assertNotTimeless), and the sealed User Guide sets
-   * its own chapter ids explicitly anyway.
-   */
-  private backfillMissingChapterIds(): number {
-    const db = this.requireDb();
-    const rows = db.prepare([
-      'SELECT c.parentNoteId AS parentNoteId, c.chapterNoteId AS chapterNoteId',
-      '  FROM chapters c',
-      '  JOIN notes n ON n.id = c.parentNoteId',
-      '  JOIN notes cn ON cn.id = c.chapterNoteId',
-      ' WHERE c.chapterId IS NULL',
-      '   AND COALESCE(n.isTimeless, 0) = 0',
-      // The auto-TOC and Open Items chapters never get a number -- see
-      // addChapter. Backfilling them would take §1 from the first real chapter
-      // on every existing note, which is the same bug one launch later.
-      '   AND COALESCE(cn.isAutoToc, 0) = 0',
-      '   AND COALESCE(cn.isAutoOpenItems, 0) = 0',
-      ' ORDER BY c.parentNoteId ASC, c.position ASC',
-    ].join('\n')).all() as Array<{ parentNoteId: string; chapterNoteId: string }>;
-    if (rows.length === 0) return 0;
-
-    const takenByParent = new Map<string, Set<string>>();
-    const update = db.prepare('UPDATE chapters SET chapterId = ? WHERE parentNoteId = ? AND chapterNoteId = ?');
-    const tx = db.transaction(() => {
-      for (const row of rows) {
-        let taken = takenByParent.get(row.parentNoteId);
-        if (!taken) {
-          // Read once per parent, then fed forward: the ids written in this
-          // loop are not in the snapshot the query above returned.
-          taken = this.listUsedChapterIds(row.parentNoteId);
-          takenByParent.set(row.parentNoteId, taken);
-        }
-        const provisional = buildNextAutoChapterId(taken);
-        update.run(provisional, row.parentNoteId, row.chapterNoteId);
-        taken.add(provisional);
-      }
-    });
-    tx();
-    return rows.length;
+    return { ...repaired, resealedFamilies, vacuumed, reclaimedBytes };
   }
 
   /**
@@ -1089,397 +917,6 @@ export class DatabaseService {
       console.warn('[db] re-sealed a document that was left unfrozen', { rootNoteId });
     }
     return resealed;
-  }
-
-  /**
-   * Gives every real note that still has no id a provisional `NOTE-#n`.
-   *
-   * Notes created before ids were assigned at birth have `assignedId: NULL`,
-   * and the UI used to paper over that by displaying a live-derived snippet of
-   * the note's first line in italics. That fallback now collides visually with
-   * the provisional-id styling (both italic, for different reasons), and more
-   * importantly it means the invariant "no note is without some form of id"
-   * would only hold for notes created after the feature shipped.
-   *
-   * Lives in sanitizeDatabase rather than a one-shot migration so it also
-   * repairs databases that arrive from anywhere else (a restore, a copy from
-   * an older install, a file synced in) instead of only the local upgrade
-   * path. Idempotent: once every note has an id it selects nothing.
-   *
-   * Chapter-only notes are excluded -- a chapter has no tab identity of its
-   * own and must not consume NOTE-#n numbers (see NoteLifecycleService's
-   * skipProvisionalId).
-   */
-  private backfillMissingNoteAssignedIds(): number {
-    const db = this.requireDb();
-    const rows = db.prepare(`
-      SELECT id FROM notes
-      WHERE assignedId IS NULL
-        AND COALESCE(chapterOnly, 0) = 0
-      ORDER BY createdAt ASC
-    `).all() as Array<{ id: string }>;
-    if (rows.length === 0) return 0;
-
-    const taken = this.listUsedAssignedIds();
-    const update = db.prepare('UPDATE notes SET assignedId = ? WHERE id = ?');
-    const tx = db.transaction(() => {
-      for (const row of rows) {
-        const provisional = buildNextAutoAssignedId(taken);
-        update.run(provisional, row.id);
-        // Feed each new id straight back in, so the next iteration sees it --
-        // listUsedAssignedIds was read once, before any of these writes.
-        taken.add(provisional);
-      }
-    });
-    tx();
-    return rows.length;
-  }
-
-  runSanityChecks(): {
-    normalizedTagOrderCount: number;
-    orphanedTagRows: number;
-  } {
-    const db = this.requireDb();
-
-    const orphanedTagRows = Number((db.prepare(`
-      SELECT COUNT(*) AS c
-      FROM note_tags nt
-      LEFT JOIN notes n ON n.id = nt.noteId
-      LEFT JOIN tags t ON t.id = nt.tagId
-      WHERE n.id IS NULL OR t.id IS NULL
-    `).get() as { c: number }).c);
-
-    const normalizedTagOrderCount = this.normalizeAllTagPositions();
-
-    return {
-      normalizedTagOrderCount,
-      orphanedTagRows,
-    };
-  }
-
-  /**
-   * Throws if `noteId` is currently timeless -- the single guard called at
-   * the top of every method that alters an existing note's content, tags,
-   * chapters, id, or snapshots (see the `isTimeless` column doc comment
-   * above). `freezeNoteFamily`/`unfreezeNoteFamily` themselves are the one
-   * exempt path; clearing the flag is the only permitted alteration while
-   * timeless. Real database-layer protection, not just a renderer-side
-   * disabled affordance -- a bypassed or forgotten UI guard still can't get
-   * a mutation through.
-   */
-  private assertNotTimeless(noteId: string): void {
-    const record = this.getNoteRecord(noteId);
-    if (record?.isTimeless) {
-      throw new Error(`Note ${noteId} is timeless and cannot be altered until it's unfrozen`);
-    }
-  }
-
-  upsertNoteContent(input: {
-    id: string;
-    title: string;
-    text: string;
-    createdAtMs: number;
-    updatedAtMs: number;
-    isTemp?: boolean;
-    externalPath?: string | null;
-    hasUnsavedChanges?: boolean;
-    syncMode?: boolean;
-    // Piggybacked onto this same write (no extra query) whenever the caller
-    // already has a fresh cursor/scroll position on hand -- e.g. the
-    // debounced note-text save queue, which already fires ~350ms after
-    // typing pauses regardless. Optional and left null by every other
-    // caller (createNote, external sync, snapshot branching, ...), which
-    // must NOT clobber whatever position is already persisted -- the
-    // ON CONFLICT clause below COALESCEs against the existing row for
-    // exactly that reason. See docs/cm6-parity-hardening-plan.md's
-    // "Cursor/scroll persistence redesign" section. Scroll position itself
-    // (anchorBlockIndex) is NOT piggybacked here -- per the scroll-sync
-    // rewrite's policy, it's written only at explicit leave-editor
-    // checkpoints (saveNoteUiState), never on every debounced text save.
-    cursorPos?: number | null;
-    // Persisted preview-block cache piggybacked onto the same text write.
-    // Stored as a JSON blob keyed by the note text's contentChecksum; the
-    // renderer validates the checksum/hash before trusting the cache.
-    previewBlockCache?: string | null;
-  }): void {
-    this.assertNotTimeless(input.id);
-    const db = this.requireDb();
-    const createdAtIso = new Date(input.createdAtMs).toISOString();
-    const updatedAtIso = new Date(input.updatedAtMs).toISOString();
-    const normalizedText = normalizeText(input.text);
-    const contentChecksum = checksumText(normalizedText);
-    const isTemp = input.isTemp ? 1 : 0;
-    const hasUnsavedChanges = input.hasUnsavedChanges ? 1 : 0;
-    const syncMode = input.syncMode ? 1 : 0;
-    const cursorPos = Number.isFinite(input.cursorPos) ? Math.max(0, Math.round(input.cursorPos as number)) : null;
-
-    db.prepare(`
-      INSERT INTO notes (
-        id,
-        title,
-        createdAt,
-        updatedAt,
-        lastEdited,
-        contentChecksum,
-        isTemp,
-        externalPath,
-        hasUnsavedChanges,
-        syncMode,
-        cursorPos,
-        previewBlockCache
-      )
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-      ON CONFLICT(id) DO UPDATE SET
-        title = excluded.title,
-        createdAt = excluded.createdAt,
-        updatedAt = excluded.updatedAt,
-        lastEdited = excluded.lastEdited,
-        contentChecksum = excluded.contentChecksum,
-        isTemp = excluded.isTemp,
-        externalPath = excluded.externalPath,
-        hasUnsavedChanges = excluded.hasUnsavedChanges,
-        syncMode = excluded.syncMode,
-        cursorPos = COALESCE(excluded.cursorPos, notes.cursorPos),
-        previewBlockCache = COALESCE(excluded.previewBlockCache, notes.previewBlockCache)
-    `).run(
-      input.id,
-      input.title,
-      createdAtIso,
-      updatedAtIso,
-      updatedAtIso,
-      contentChecksum,
-      isTemp,
-      input.externalPath ?? null,
-      hasUnsavedChanges,
-      syncMode,
-      cursorPos,
-      input.previewBlockCache ?? null,
-    );
-
-    this.writeStoredContent(input.id, input.title, normalizedText);
-  }
-
-  listNoteRecords(): NoteRecord[] {
-    const db = this.requireDb();
-    const rows = db.prepare(`
-      SELECT n.id, n.title, n.createdAt, n.updatedAt, n.contentChecksum, n.isTemp, n.externalPath, n.hasUnsavedChanges, n.syncMode, n.assignedId, n.previewBlockCache, n.chapterOnly, n.isAutoToc, n.isAutoOpenItems, n.isTimeless, c.parentNoteId AS chapterParentId, c.chapterId AS chapterId, n.detachedChapterParentId AS detachedChapterParentId
-      FROM notes n
-      LEFT JOIN chapters c ON c.chapterNoteId = n.id
-      ORDER BY datetime(n.updatedAt) DESC
-    `).all() as NoteRecordRow[];
-
-    return rows.map((row) => ({
-      id: row.id,
-      title: row.title,
-      createdAtMs: parseIsoToMs(row.createdAt),
-      updatedAtMs: parseIsoToMs(row.updatedAt),
-      contentChecksum: row.contentChecksum,
-      isTemp: Boolean(row.isTemp),
-      externalPath: row.externalPath,
-      hasUnsavedChanges: Boolean(row.hasUnsavedChanges),
-      syncMode: Boolean(row.syncMode),
-      assignedId: row.assignedId,
-      previewBlockCache: row.previewBlockCache,
-      chapterOnly: Boolean(row.chapterOnly),
-      isAutoToc: Boolean(row.isAutoToc),
-      isAutoOpenItems: Boolean(row.isAutoOpenItems),
-      isTimeless: Boolean(row.isTimeless),
-      chapterParentId: row.chapterParentId,
-      chapterId: row.chapterId,
-      detachedChapterParentId: row.detachedChapterParentId,
-    }));
-  }
-
-  getNoteRecord(noteId: string): NoteRecord | null {
-    const db = this.requireDb();
-    const row = db.prepare(`
-      SELECT n.id, n.title, n.createdAt, n.updatedAt, n.contentChecksum, n.isTemp, n.externalPath, n.hasUnsavedChanges, n.syncMode, n.assignedId, n.previewBlockCache, n.chapterOnly, n.isAutoToc, n.isAutoOpenItems, n.isTimeless, c.parentNoteId AS chapterParentId, c.chapterId AS chapterId, n.detachedChapterParentId AS detachedChapterParentId
-      FROM notes n
-      LEFT JOIN chapters c ON c.chapterNoteId = n.id
-      WHERE n.id = ?
-      LIMIT 1
-    `).get(noteId) as NoteRecordRow | undefined;
-
-    if (!row) {
-      return null;
-    }
-
-    return {
-      id: row.id,
-      title: row.title,
-      createdAtMs: parseIsoToMs(row.createdAt),
-      updatedAtMs: parseIsoToMs(row.updatedAt),
-      contentChecksum: row.contentChecksum,
-      isTemp: Boolean(row.isTemp),
-      externalPath: row.externalPath,
-      hasUnsavedChanges: Boolean(row.hasUnsavedChanges),
-      syncMode: Boolean(row.syncMode),
-      assignedId: row.assignedId,
-      previewBlockCache: row.previewBlockCache,
-      chapterOnly: Boolean(row.chapterOnly),
-      isAutoToc: Boolean(row.isAutoToc),
-      isAutoOpenItems: Boolean(row.isAutoOpenItems),
-      isTimeless: Boolean(row.isTimeless),
-      chapterParentId: row.chapterParentId,
-      chapterId: row.chapterId,
-      detachedChapterParentId: row.detachedChapterParentId,
-    };
-  }
-
-  /** Marks (or unmarks) a note as existing only to be shown as a chapter -- see the `chapterOnly` column doc comment in ensureSchema(). */
-  setNoteChapterOnly(noteId: string, value: boolean): void {
-    const db = this.requireDb();
-    db.prepare('UPDATE notes SET chapterOnly = ? WHERE id = ?').run(value ? 1 : 0, noteId);
-  }
-
-  /** Marks (or unmarks) a note as the auto-generated table-of-contents chapter -- see the `isAutoToc` column doc comment in ensureSchema(). */
-  setNoteAutoToc(noteId: string, value: boolean): void {
-    const db = this.requireDb();
-    db.prepare('UPDATE notes SET isAutoToc = ? WHERE id = ?').run(value ? 1 : 0, noteId);
-  }
-
-  /** The parent's current auto-TOC chapter, if it has one, or null. Scans its own chapters rather than a global lookup -- isAutoToc is only ever meaningful in the context of one parent's family. */
-  getAutoTocChapterNoteId(parentNoteId: string): string | null {
-    const db = this.requireDb();
-    const row = db.prepare(`
-      SELECT c.chapterNoteId AS chapterNoteId
-      FROM chapters c
-      JOIN notes n ON n.id = c.chapterNoteId
-      WHERE c.parentNoteId = ? AND n.isAutoToc = 1
-      LIMIT 1
-    `).get(parentNoteId) as { chapterNoteId: string } | undefined;
-    return row?.chapterNoteId ?? null;
-  }
-
-  /** Marks (or unmarks) a note as the auto-generated Open Items chapter -- see the `isAutoOpenItems` column doc comment in ensureSchema(). */
-  setNoteAutoOpenItems(noteId: string, value: boolean): void {
-    const db = this.requireDb();
-    db.prepare('UPDATE notes SET isAutoOpenItems = ? WHERE id = ?').run(value ? 1 : 0, noteId);
-  }
-
-  /** The parent's current auto-Open-Items chapter, if it has one, or null. Mirrors getAutoTocChapterNoteId. */
-  getAutoOpenItemsChapterNoteId(parentNoteId: string): string | null {
-    const db = this.requireDb();
-    const row = db.prepare(`
-      SELECT c.chapterNoteId AS chapterNoteId
-      FROM chapters c
-      JOIN notes n ON n.id = c.chapterNoteId
-      WHERE c.parentNoteId = ? AND n.isAutoOpenItems = 1
-      LIMIT 1
-    `).get(parentNoteId) as { chapterNoteId: string } | undefined;
-    return row?.chapterNoteId ?? null;
-  }
-
-  /**
-   * Freezes `rootNoteId` and its whole chapter family (every row
-   * `listChaptersForNote` currently returns, which already includes the
-   * auto-TOC/auto-Open-Items chapters if present -- they're ordinary
-   * `chapters` rows like any other) in one transaction: stamps `isTimeless`
-   * on each member and permanently clears each member's own snapshot
-   * history. Deliberately re-reads membership fresh each call rather than
-   * caching it anywhere -- a chapter detached before freezing was never a
-   * live chapter at freeze time, so it's correctly left out (and left
-   * mutable) by this same "current state" read.
-   */
-  freezeNoteFamily(rootNoteId: string): void {
-    const db = this.requireDb();
-    const memberIds = [rootNoteId, ...this.listChaptersForNote(rootNoteId).map((chapter) => chapter.chapterNoteId)];
-    const tx = db.transaction(() => {
-      for (const memberId of memberIds) {
-        db.prepare('UPDATE notes SET isTimeless = 1 WHERE id = ?').run(memberId);
-        db.prepare('DELETE FROM note_snapshots WHERE noteId = ?').run(memberId);
-      }
-    });
-    tx();
-  }
-
-  /**
-   * The other half of freezeNoteFamily: clears `isTimeless` on `rootNoteId`
-   * and every one of its current chapters. History stays gone -- freezing
-   * already deleted it, and there's nothing to restore.
-   */
-  unfreezeNoteFamily(rootNoteId: string): void {
-    const db = this.requireDb();
-    const memberIds = [rootNoteId, ...this.listChaptersForNote(rootNoteId).map((chapter) => chapter.chapterNoteId)];
-    const tx = db.transaction(() => {
-      for (const memberId of memberIds) {
-        db.prepare('UPDATE notes SET isTimeless = 0 WHERE id = ?').run(memberId);
-      }
-    });
-    tx();
-  }
-
-  // ── Note internal IDs (tab-bar labels) ──────────────────────────────────
-
-  /**
-   * All internal IDs currently in use, optionally excluding one note (so a
-   * note can keep its own current ID without colliding with itself when
-   * re-resolving uniqueness).
-   */
-  private listUsedAssignedIds(excludeNoteId?: string): Set<string> {
-    const db = this.requireDb();
-    const rows = excludeNoteId
-      ? db.prepare('SELECT assignedId FROM notes WHERE assignedId IS NOT NULL AND id != ?').all(excludeNoteId) as Array<{ assignedId: string }>
-      : db.prepare('SELECT assignedId FROM notes WHERE assignedId IS NOT NULL').all() as Array<{ assignedId: string }>;
-    return new Set(rows.map((row) => row.assignedId));
-  }
-
-  /**
-   * Resolves `requestedBase` to a value that isn't already taken by another
-   * note. Collisions get an incremental "-2", "-3", ... suffix appended.
-   */
-  private resolveUniqueAssignedId(requestedBase: string, excludeNoteId?: string): string {
-    const used = this.listUsedAssignedIds(excludeNoteId);
-    if (!used.has(requestedBase)) return requestedBase;
-
-    let attempt = 2;
-    while (used.has(`${requestedBase}-${attempt}`)) {
-      attempt += 1;
-    }
-    return `${requestedBase}-${attempt}`;
-  }
-
-  /**
-   * Explicitly assigns an internal ID to a note (the `$id` entry path).
-   * Always overwrites any existing value. Returns the final, collision-
-   * resolved ID that was actually stored.
-   */
-  /**
-   * Gives a note the lowest free provisional id (`NOTE-#n`, see
-   * shared/assignedIds.ts). Every note gets one at creation so the tab bar and
-   * tag bar always have something concrete to show, and so "has the user
-   * committed to an id?" stays a question about the id's SHAPE rather than
-   * about its presence -- no separate flag to keep in sync.
-   */
-  assignProvisionalNoteId(noteId: string): string {
-    const db = this.requireDb();
-    const provisional = buildNextAutoAssignedId(this.listUsedAssignedIds(noteId));
-    db.prepare('UPDATE notes SET assignedId = ? WHERE id = ?').run(provisional, noteId);
-    return provisional;
-  }
-
-  setNoteAssignedId(noteId: string, requestedRaw: string): string {
-    this.assertNotTimeless(noteId);
-    const db = this.requireDb();
-    const normalized = normalizeAssignedIdInput(requestedRaw);
-    // A user-chosen id may not begin with a digit or either sigil -- that is
-    // what keeps `$12` from having two readings (see isValidUserAssignedId).
-    // An auto-shaped request is allowed through deliberately: typing it is how
-    // a user hands a note back to provisional state, and it still goes through
-    // the collision resolution below like anything else.
-    if (normalized.length > 0 && !isValidUserAssignedId(normalized) && !isAutoAssignedId(normalized)) {
-      return this.getNoteRecord(noteId)?.assignedId ?? this.assignProvisionalNoteId(noteId);
-    }
-    // An empty request used to fall back to an id derived from the note's
-    // TITLE -- the last living piece of the pre-provisional-id system, and a
-    // silent third source of ids nobody asked for (a note cleared its id and
-    // got named after its own first line). Every caller now sends either a
-    // real id or a provisional one; an empty request means "hand it back", so
-    // it resolves to the next free NOTE-#n instead.
-    const base = normalized.length > 0 ? normalized : buildNextAutoAssignedId(this.listUsedAssignedIds(noteId));
-    const resolved = this.resolveUniqueAssignedId(base, noteId);
-    db.prepare('UPDATE notes SET assignedId = ? WHERE id = ?').run(resolved, noteId);
-    return resolved;
   }
 
   // ── Editor sections (side-by-side panes) ────────────────────────────────
@@ -1541,12 +978,11 @@ export class DatabaseService {
 
   removeEditorSection(id: string): EditorSectionEntry[] {
     const db = this.requireDb();
-    if (id === DEFAULT_EDITOR_SECTION_ID) {
-      // The initial section can be closed from its slot, but this operation
-      // is only the permanent-delete path for collections in the picker.
-      return this.listEditorSections();
-    }
-    db.prepare('DELETE FROM editor_sections WHERE id = ?').run(id);
+    // Without a name, closing its slot deletes it, and takes the slot's row and position with it.
+    db.transaction(() => {
+      db.prepare('UPDATE editor_sections SET name = NULL WHERE id = ?').run(id);
+      this.closeSectionSlot(id);
+    })();
     return this.listEditorSections();
   }
 
@@ -1569,6 +1005,7 @@ export class DatabaseService {
         db.prepare(`
           INSERT INTO editor_slots (position, widthFraction, fixedWidthPx) VALUES (?, ?, NULL)
           ON CONFLICT(position) DO UPDATE SET widthFraction = excluded.widthFraction
+            WHERE editor_slots.widthFraction IS NOT excluded.widthFraction
         `).run(position, widthFraction);
       });
     });
@@ -1584,6 +1021,7 @@ export class DatabaseService {
         db.prepare(`
           INSERT INTO editor_slots (position, widthFraction, fixedWidthPx) VALUES (?, NULL, ?)
           ON CONFLICT(position) DO UPDATE SET fixedWidthPx = excluded.fixedWidthPx
+            WHERE editor_slots.fixedWidthPx IS NOT excluded.fixedWidthPx
         `).run(position, fixedWidthPx);
       });
     });
@@ -1616,7 +1054,8 @@ export class DatabaseService {
   /** Records which note a section last showed -- independent of whether that note is pinned to its tab bar. */
   setEditorSectionActiveNote(sectionId: string, noteId: string | null): EditorSectionEntry[] {
     const db = this.requireDb();
-    db.prepare('UPDATE editor_sections SET lastActiveNoteId = ?, noteSlotInitialized = 1 WHERE id = ?').run(noteId, sectionId);
+    // Opening a note says this every time, mostly of what is already stored; the same goes for the tab's chapter and the note's place below.
+    db.prepare('UPDATE editor_sections SET lastActiveNoteId = ?, noteSlotInitialized = 1 WHERE id = ? AND (lastActiveNoteId IS NOT ? OR noteSlotInitialized IS NOT 1)').run(noteId, sectionId, noteId);
     return this.listEditorSections();
   }
 
@@ -1833,7 +1272,7 @@ export class DatabaseService {
   /** Records which chapter of `noteId` (or null, for the base note) this section's tab last showed -- called on every note activation, not just tab clicks, so switching tabs and back resumes wherever the user actually left off. A no-op if `noteId` isn't currently pinned as a tab in `sectionId` (no matching row to update). */
   setNoteTabLastActiveChapter(sectionId: string, noteId: string, chapterNoteId: string | null): NoteTabEntry[] {
     const db = this.requireDb();
-    db.prepare('UPDATE note_tabs SET lastActiveChapterNoteId = ? WHERE sectionId = ? AND noteId = ?').run(chapterNoteId, sectionId, noteId);
+    db.prepare('UPDATE note_tabs SET lastActiveChapterNoteId = ? WHERE sectionId = ? AND noteId = ? AND lastActiveChapterNoteId IS NOT ?').run(chapterNoteId, sectionId, noteId, chapterNoteId);
     return this.listNoteTabs();
   }
 
@@ -1869,1028 +1308,33 @@ export class DatabaseService {
     return this.listNoteTabs();
   }
 
-  // ── Chapters (a note's ordered sub-notes) ────────────────────────────────
-
-  /** This parent note's chapters, in order. Deliberately no UNIQUE(parentNoteId, position) constraint -- see reorderChapters's doc comment, same reasoning as note_tabs above. */
-  listChaptersForNote(parentNoteId: string): ChapterEntry[] {
-    const db = this.requireDb();
-    const rows = db.prepare('SELECT parentNoteId, position, chapterNoteId, chapterId FROM chapters WHERE parentNoteId = ? ORDER BY position ASC').all(parentNoteId) as ChapterEntry[];
-    return rows;
-  }
-
-  /** The single note this chapter belongs to, or null if `chapterNoteId` isn't currently anyone's chapter. */
-  getChapterParent(chapterNoteId: string): string | null {
-    const db = this.requireDb();
-    const row = db.prepare('SELECT parentNoteId FROM chapters WHERE chapterNoteId = ?').get(chapterNoteId) as { parentNoteId: string } | undefined;
-    return row?.parentNoteId ?? null;
-  }
-
-  /** Appends `chapterNoteId` as the new last chapter of `parentNoteId`. Used both for a brand-new empty chapter note (createChapterNote) and for a note cloned from a dragged-in note (cloneNoteAsChapter) -- either way this is the sole place a `chapters` row is inserted. Throws if `chapterNoteId` already belongs to a (any) parent -- see idx_chapters_chapterNoteId_unique. */
-  addChapter(parentNoteId: string, chapterNoteId: string): ChapterEntry[] {
-    this.assertNotTimeless(parentNoteId);
-    const db = this.requireDb();
-    const { maxPosition } = db.prepare('SELECT MAX(position) AS maxPosition FROM chapters WHERE parentNoteId = ?').get(parentNoteId) as { maxPosition: number | null };
-    const nextPosition = maxPosition === null ? 0 : maxPosition + 1;
-    // The auto-generated Table of Contents and Open Items chapters are not
-    // chapters the reader wrote -- they have their own buttons rather than
-    // pills in the strip, and they must not consume a number. Without this
-    // the auto-TOC silently took §1 and the first REAL chapter came out as
-    // §2, which is what the user sees.
-    const chapterRecord = this.getNoteRecord(chapterNoteId);
-    if (chapterRecord?.isAutoToc || chapterRecord?.isAutoOpenItems) {
-      db.prepare('INSERT INTO chapters (parentNoteId, position, chapterNoteId) VALUES (?, ?, ?)').run(parentNoteId, nextPosition, chapterNoteId);
-      return this.listChaptersForNote(parentNoteId);
-    }
-
-    // Chapters get a provisional id at birth for the same reason notes do:
-    // every pill shows something concrete, and "has the user named this?"
-    // stays a question about the id's SHAPE rather than about its presence.
-    // Numbered per parent, so each note's chapters start again at §1.
-    //
-    // This does NOT change what the auto-TOC prints for a chapter that has a
-    // `##` heading on its first line: that heading always wins there, and the
-    // id is only the fallback for a chapter without one (see
-    // buildAutoTocText's rootLabel).
-    const provisionalChapterId = buildNextAutoChapterId(this.listUsedChapterIds(parentNoteId));
-    db.prepare('INSERT INTO chapters (parentNoteId, position, chapterNoteId, chapterId) VALUES (?, ?, ?, ?)')
-      .run(parentNoteId, nextPosition, chapterNoteId, provisionalChapterId);
-    return this.listChaptersForNote(parentNoteId);
-  }
-
   /**
-   * All chapterIds currently in use among `parentNoteId`'s own chapters,
-   * optionally excluding one chapter (so it can keep its current id without
-   * colliding with itself when re-resolving uniqueness). Scoped per parent,
-   * unlike notes.assignedId's global uniqueness -- the same chapterId text
-   * can be reused across different parents' chapter lists.
+   * Tells `listener` each note's chapters after a change to them: once per
+   * note for all the changes of one synchronous stretch. The database itself
+   * reports the changed rows (temporary triggers, which live and end with
+   * this connection), so nothing that writes the table, a cascading deletion
+   * included, has to remember to say so.
    */
-  private listUsedChapterIds(parentNoteId: string, excludeChapterNoteId?: string): Set<string> {
+  watchChapterLists(listener: (change: ChapterListChange) => void): void {
     const db = this.requireDb();
-    const rows = excludeChapterNoteId
-      ? db.prepare('SELECT chapterId FROM chapters WHERE parentNoteId = ? AND chapterId IS NOT NULL AND chapterNoteId != ?').all(parentNoteId, excludeChapterNoteId) as Array<{ chapterId: string }>
-      : db.prepare('SELECT chapterId FROM chapters WHERE parentNoteId = ? AND chapterId IS NOT NULL').all(parentNoteId) as Array<{ chapterId: string }>;
-    return new Set(rows.map((row) => row.chapterId));
-  }
-
-  /** Resolves `requestedBase` to a value not already taken by another of `parentNoteId`'s chapters. Collisions get an incremental "-2", "-3", ... suffix, same as resolveUniqueAssignedId. */
-  private resolveUniqueChapterId(parentNoteId: string, requestedBase: string, excludeChapterNoteId?: string): string {
-    const used = this.listUsedChapterIds(parentNoteId, excludeChapterNoteId);
-    if (!used.has(requestedBase)) return requestedBase;
-
-    let attempt = 2;
-    while (used.has(`${requestedBase}-${attempt}`)) {
-      attempt += 1;
-    }
-    return `${requestedBase}-${attempt}`;
-  }
-
-  /**
-   * Explicitly assigns a chapterId to one of `parentNoteId`'s chapters (the
-   * chapter bar's right-click-to-assign path). Same normalization as a note's
-   * `$id` (normalizeAssignedIdInput), but uniqueness is resolved only against
-   * this parent's own other chapters, not globally. An empty/whitespace-only
-   * `requestedRaw` clears it back to unassigned (the chapter bar's "···"
-   * placeholder) rather than falling back to a derived default -- unlike
-   * notes.assignedId, a chapter has no title-derived default to fall back to
-   * (its label is otherwise just "§<position>"). Returns the final,
-   * collision-resolved id that was actually stored, or null if cleared.
-   */
-  setChapterId(parentNoteId: string, chapterNoteId: string, requestedRaw: string): string | null {
-    this.assertNotTimeless(parentNoteId);
-    const db = this.requireDb();
-    const normalized = normalizeAssignedIdInput(requestedRaw);
-    // Same rule as notes -- see setNoteAssignedId.
-    if (normalized.length > 0 && !isValidUserAssignedId(normalized) && !isAutoAssignedChapterId(normalized)) {
-      return db.prepare('SELECT chapterId FROM chapters WHERE parentNoteId = ? AND chapterNoteId = ?')
-        .get(parentNoteId, chapterNoteId) as { chapterId: string | null } | undefined
-        ? (db.prepare('SELECT chapterId FROM chapters WHERE parentNoteId = ? AND chapterNoteId = ?')
-            .get(parentNoteId, chapterNoteId) as { chapterId: string | null }).chapterId
-        : null;
-    }
-    // Clearing hands the chapter back a provisional §n rather than leaving it
-    // id-less -- the same rule notes follow (setNoteAssignedId). A chapter
-    // always has some id; whether the USER chose it is read from its shape.
-    const resolved = normalized.length > 0
-      ? this.resolveUniqueChapterId(parentNoteId, normalized, chapterNoteId)
-      : buildNextAutoChapterId(this.listUsedChapterIds(parentNoteId, chapterNoteId));
-    db.prepare('UPDATE chapters SET chapterId = ? WHERE parentNoteId = ? AND chapterNoteId = ?').run(resolved, parentNoteId, chapterNoteId);
-    return resolved;
-  }
-
-  /** Removes a chapter and closes the gap so every later chapter's position shifts forward by one. */
-  removeChapter(parentNoteId: string, chapterNoteId: string): ChapterEntry[] {
-    this.assertNotTimeless(parentNoteId);
-    const db = this.requireDb();
-    const tx = db.transaction(() => {
-      const removed = db.prepare('SELECT position FROM chapters WHERE parentNoteId = ? AND chapterNoteId = ?').get(parentNoteId, chapterNoteId) as { position: number } | undefined;
-      if (!removed) return;
-      db.prepare('DELETE FROM chapters WHERE parentNoteId = ? AND chapterNoteId = ?').run(parentNoteId, chapterNoteId);
-      db.prepare('UPDATE chapters SET position = position - 1 WHERE parentNoteId = ? AND position > ?').run(parentNoteId, removed.position);
-    });
-    tx();
-    return this.listChaptersForNote(parentNoteId);
-  }
-
-  /**
-   * Detaches a chapter from its parent's chapter list -- closing the gap
-   * exactly like removeChapter -- but, unlike removeChapter, doesn't touch
-   * the note itself: records the parent, position, and chapterId being
-   * left behind (detachedChapterParentId/Position/ChapterId, on the note
-   * row) so restoreDetachedChapter can put it back exactly where it was,
-   * assigned id and all. Tag-agnostic and shared by both of chapters' own
-   * protected-tag mechanics: delete (the note keeps existing, tagged
-   * 'deleted', reachable through trash) and archive (tagged 'archived',
-   * reachable through its parent's fold-out row in the Archive tree, or
-   * merged back into the chapter bar view-only when the parent itself is
-   * archived -- see App.tsx's useNoteChapters.ts chapter-list assembly) --
-   * never used for a genuinely permanent removal
-   * (handleCollapseChapterIntoPrevious and friends still call plain
-   * removeChapter, immediately followed by deleteNote). A no-op, returning
-   * the unchanged chapter list, if `chapterNoteId` isn't currently attached
-   * to `parentNoteId`.
-   */
-  detachChapter(parentNoteId: string, chapterNoteId: string): ChapterEntry[] {
-    this.assertNotTimeless(parentNoteId);
-    const db = this.requireDb();
-    const tx = db.transaction(() => {
-      const removed = db.prepare('SELECT position, chapterId FROM chapters WHERE parentNoteId = ? AND chapterNoteId = ?').get(parentNoteId, chapterNoteId) as { position: number; chapterId: string | null } | undefined;
-      if (!removed) return;
-      db.prepare('DELETE FROM chapters WHERE parentNoteId = ? AND chapterNoteId = ?').run(parentNoteId, chapterNoteId);
-      db.prepare('UPDATE chapters SET position = position - 1 WHERE parentNoteId = ? AND position > ?').run(parentNoteId, removed.position);
-      // The sequence number is a single global counter (across every
-      // parent, not per-parent) -- all that matters is that it strictly
-      // increases with each detach, so listChaptersIncludingArchived can
-      // sort a parent's own archived chapters back into chronological
-      // (most-recently-detached-first) order for its reverse-replay merge.
-      const { nextSequence } = db.prepare('SELECT COALESCE(MAX(detachedChapterSequence), 0) + 1 AS nextSequence FROM notes').get() as { nextSequence: number };
-      db.prepare('UPDATE notes SET detachedChapterParentId = ?, detachedChapterPosition = ?, detachedChapterChapterId = ?, detachedChapterSequence = ? WHERE id = ?').run(parentNoteId, removed.position, removed.chapterId, nextSequence, chapterNoteId);
-    });
-    tx();
-    return this.listChaptersForNote(parentNoteId);
-  }
-
-  /**
-   * The other half of detachChapter: reattaches a chapter at its remembered
-   * position (with its remembered chapterId, if it had one), shifting
-   * every chapter at/after that position back by one to make room (same
-   * "insert with shift" shape as pinChapterToFront/pinChapterAfterAutoToc,
-   * just at an arbitrary position instead of a hardcoded one). The
-   * remembered position is clamped to the parent's *current* chapter count
-   * first, in case other chapters were added or removed while this one sat
-   * detached -- otherwise a stale position past the current end would
-   * leave a gap instead of cleanly appending. Tag-agnostic, same as
-   * detachChapter -- the caller decides which protected tag (if any) to
-   * clear alongside calling this.
-   *
-   * Returns null (a no-op) if this note has no recorded detachment, or if
-   * its remembered parent no longer exists -- in the latter case the
-   * dangling pointer is cleared but the note is left detached (still
-   * `chapterOnly`, no `chapters` row); it's genuinely unreachable as a
-   * chapter at that point, same as any other orphaned chapter
-   * (purgeParentlessChapters cleans those up on the next boot).
-   */
-  restoreDetachedChapter(chapterNoteId: string): { parentNoteId: string; chapters: ChapterEntry[] } | null {
-    const db = this.requireDb();
-    const note = db.prepare('SELECT detachedChapterParentId, detachedChapterPosition, detachedChapterChapterId FROM notes WHERE id = ?').get(chapterNoteId) as { detachedChapterParentId: string | null; detachedChapterPosition: number | null; detachedChapterChapterId: string | null } | undefined;
-    if (!note?.detachedChapterParentId || note.detachedChapterPosition === null) return null;
-
-    const parentNoteId = note.detachedChapterParentId;
-    this.assertNotTimeless(parentNoteId);
-    const parentExists = db.prepare('SELECT 1 FROM notes WHERE id = ?').get(parentNoteId);
-    if (!parentExists) {
-      db.prepare('UPDATE notes SET detachedChapterParentId = NULL, detachedChapterPosition = NULL, detachedChapterChapterId = NULL, detachedChapterSequence = NULL WHERE id = ?').run(chapterNoteId);
+    const changed = new Set<string>();
+    db.function('chapter_list_changed', (parentNoteId: unknown) => {
+      if (changed.size === 0) {
+        queueMicrotask(() => {
+          const parentNoteIds = [...changed];
+          changed.clear();
+          if (this.db !== db) return;
+          for (const id of parentNoteIds) listener({ parentNoteId: id, chapters: this.listChaptersForNote(id) });
+        });
+      }
+      changed.add(String(parentNoteId));
       return null;
-    }
-
-    const chapters = db.transaction(() => {
-      const { maxPosition } = db.prepare('SELECT MAX(position) AS maxPosition FROM chapters WHERE parentNoteId = ?').get(parentNoteId) as { maxPosition: number | null };
-      const insertPosition = Math.min(note.detachedChapterPosition!, (maxPosition ?? -1) + 1);
-
-      db.prepare('UPDATE chapters SET position = position + 1 WHERE parentNoteId = ? AND position >= ?').run(parentNoteId, insertPosition);
-      db.prepare('INSERT INTO chapters (parentNoteId, position, chapterNoteId, chapterId) VALUES (?, ?, ?, ?)').run(parentNoteId, insertPosition, chapterNoteId, note.detachedChapterChapterId);
-      db.prepare('UPDATE notes SET detachedChapterParentId = NULL, detachedChapterPosition = NULL, detachedChapterChapterId = NULL, detachedChapterSequence = NULL WHERE id = ?').run(chapterNoteId);
-
-      return this.listChaptersForNote(parentNoteId);
-    })();
-
-    return { parentNoteId, chapters };
-  }
-
-  /**
-   * The read-only "virtual merge" that lets an *archived* parent's own
-   * chapter bar show every chapter, live or archived-and-detached, without
-   * writing anything back to the `chapters` table (see detachChapter's own
-   * doc comment for why a detached chapter has no row there at all). Takes
-   * the parent's live chapters and splices its own archived-and-detached
-   * ones back in, one at a time, at each one's own remembered position --
-   * but processed in DESCENDING detachedChapterSequence order (the most
-   * recently detached one first). That order matters: undoing a sequence
-   * of removals in the exact reverse of the order they happened always
-   * reconstructs the original list exactly, since each step's clamped
-   * insert exactly reverses that step's own removal against the state that
-   * existed at that moment -- unlike sorting by remembered position alone,
-   * which only happens to be correct when there's just one archived
-   * chapter to restore. Purely a rendering-time concern; nothing here
-   * writes anything back, so leaving this view (or archiving/restoring
-   * another chapter elsewhere) never has to undo it. Only meaningfully
-   * different from listChaptersForNote when the parent itself is archived
-   * (a non-archived parent's own archived chapters belong in the Archive
-   * tree's fold-out instead, built client-side from NoteSummary fields --
-   * see App.tsx -- since that ordering is cosmetic, not a reconstruction).
-   */
-  listChaptersIncludingArchived(parentNoteId: string): ChapterEntry[] {
-    const db = this.requireDb();
-    const live = this.listChaptersForNote(parentNoteId).sort((a, b) => a.position - b.position);
-
-    const archivedRows = db.prepare(`
-      SELECT n.id AS chapterNoteId, n.detachedChapterPosition AS position, n.detachedChapterChapterId AS chapterId
-      FROM notes n
-      WHERE n.chapterOnly = 1
-        AND n.detachedChapterParentId = ?
-        AND n.id IN (
-          SELECT nt.noteId FROM note_tags nt
-          JOIN tags t ON nt.tagId = t.id
-          WHERE t.name = 'archived'
-        )
-      ORDER BY n.detachedChapterSequence DESC
-    `).all(parentNoteId) as Array<{ chapterNoteId: string; position: number; chapterId: string | null }>;
-
-    let merged = live;
-    for (const row of archivedRows) {
-      const insertAt = Math.min(row.position, merged.length);
-      merged = [
-        ...merged.slice(0, insertAt),
-        { parentNoteId, position: row.position, chapterNoteId: row.chapterNoteId, chapterId: row.chapterId },
-        ...merged.slice(insertAt),
-      ];
-    }
-
-    return merged.map((chapter, index) => ({ ...chapter, position: index }));
-  }
-
-  /** Rewrites every chapter's position from an explicit final order -- used for drag-reorder. No UNIQUE(parentNoteId, position) constraint (mirroring reorderNoteTabs) since a straight per-row position rewrite can transiently collide mid-transaction otherwise. */
-  reorderChapters(parentNoteId: string, orderedChapterNoteIds: string[]): ChapterEntry[] {
-    this.assertNotTimeless(parentNoteId);
-    const db = this.requireDb();
-    const tx = db.transaction(() => {
-      orderedChapterNoteIds.forEach((chapterNoteId, index) => {
-        db.prepare('UPDATE chapters SET position = ? WHERE parentNoteId = ? AND chapterNoteId = ?').run(index, parentNoteId, chapterNoteId);
-      });
     });
-    tx();
-    return this.listChaptersForNote(parentNoteId);
-  }
-
-  /**
-   * Forces `chapterNoteId` to position 0 among `parentNoteId`'s chapters,
-   * shifting every other chapter back by one -- used once, right after the
-   * auto-TOC chapter is created, to pin it first. Ordinary drag-reorder
-   * (useNoteChapters.ts) never moves it again after that: the chapter bar
-   * excludes it from the draggable/droppable set entirely, so this method
-   * only ever needs to run at creation time, not on every regeneration.
-   */
-  pinChapterToFront(parentNoteId: string, chapterNoteId: string): ChapterEntry[] {
-    const db = this.requireDb();
-    const tx = db.transaction(() => {
-      db.prepare('UPDATE chapters SET position = position + 1 WHERE parentNoteId = ? AND chapterNoteId != ?').run(parentNoteId, chapterNoteId);
-      db.prepare('UPDATE chapters SET position = 0 WHERE parentNoteId = ? AND chapterNoteId = ?').run(parentNoteId, chapterNoteId);
-    });
-    tx();
-    return this.listChaptersForNote(parentNoteId);
-  }
-
-  /**
-   * Forces `chapterNoteId` to position 1 -- right after the auto-TOC
-   * chapter, which is guaranteed to already exist by the time an auto-Open-
-   * Items chapter is ever created (Open Items requires at least one real
-   * chapter to aggregate across, the exact same precondition regenerateAutoTocChapter
-   * already requires, so TOC is always created first). Every other chapter
-   * (positions 1+) shifts back by one; the auto-TOC chapter at position 0 is
-   * untouched.
-   */
-  pinChapterAfterAutoToc(parentNoteId: string, chapterNoteId: string): ChapterEntry[] {
-    const db = this.requireDb();
-    const tx = db.transaction(() => {
-      db.prepare('UPDATE chapters SET position = position + 1 WHERE parentNoteId = ? AND chapterNoteId != ? AND position >= 1').run(parentNoteId, chapterNoteId);
-      db.prepare('UPDATE chapters SET position = 1 WHERE parentNoteId = ? AND chapterNoteId = ?').run(parentNoteId, chapterNoteId);
-    });
-    tx();
-    return this.listChaptersForNote(parentNoteId);
-  }
-
-  /**
-   * The stored text of a note whose content lives in the database rather than
-   * in a file of its own (a temp/external note).
-   *
-   * ## The inversion this used to have
-   *
-   * It read the NEWEST SNAPSHOT first and fell back to the stored content.
-   * That made an external note's current text a function of its own history:
-   * `note_snapshots` is the timeline, and the timeline was deciding what the
-   * document said. It mostly worked only because the save queue writes a
-   * snapshot on every save, so the newest row usually happened to match --
-   * but it meant that adding any snapshot could change the note's content,
-   * and it left "the original" and "the current text" as two competing
-   * guesses over one undifferentiated table.
-   *
-   * History is derived from content, never the reverse. So the stored content
-   * (`note_content`, written by upsertNoteContent on every save) is the answer,
-   * and snapshots are consulted only as a legacy fallback: a note last written
-   * by an older build may have no stored content row yet, and returning null
-   * for it would present an existing note as empty.
-   */
-  readStoredNoteContent(noteId: string): string | null {
-    const db = this.requireDb();
-
-    const contentRow = db.prepare('SELECT content FROM note_content WHERE noteId = ?').get(noteId) as { content: string } | undefined;
-    if (contentRow?.content !== undefined && contentRow.content !== null) {
-      return contentRow.content;
-    }
-
-    const snapshotRow = db.prepare(`
-      SELECT content
-      FROM note_snapshots
-      WHERE noteId = ?
-      ORDER BY datetime(timestamp) DESC
-      LIMIT 1
-    `).get(noteId) as { content: string } | undefined;
-
-    return snapshotRow?.content ?? null;
-  }
-
-  getExternalSyncState(noteId: string): ExternalSyncState {
-    const record = this.getNoteRecord(noteId);
-    if (!record?.isTemp) {
-      return {
-        isExternal: false,
-        hasUnsavedChanges: false,
-        isInSync: true,
-      };
-    }
-
-    return {
-      isExternal: true,
-      hasUnsavedChanges: record.hasUnsavedChanges,
-      isInSync: record.syncMode && !record.hasUnsavedChanges,
-    };
-  }
-
-  /**
-   * Permanently deletes a note. If it's a parent, every one of its chapters
-   * cascade-deletes with it -- chapters have no life outside their parent
-   * (see `chapters` table doc) -- regardless of that chapter's own
-   * archived/deleted status: a plain attached (live, untagged) chapter is
-   * swept via the `chapters` table; a chapter currently DETACHED (tagged
-   * 'deleted' or 'archived' via detachChapter, no `chapters` row any more)
-   * is swept via its own `detachedChapterParentId`, or it would otherwise
-   * be left behind as an orphaned note nothing can ever reach again (no
-   * `chapters` row to show it in a chapter bar, no live parent to restore
-   * it to). `ON DELETE CASCADE` alone isn't enough for either case: it only
-   * removes the `chapters` join row, not the chapter's own `notes` row, and
-   * has no bearing on `detachedChapterParentId` at all (a plain column, not
-   * a foreign key). One level only -- chapters can't have sub-chapters.
-   */
-  deleteNote(id: string): void {
-    this.assertNotTimeless(id);
-    const db = this.requireDb();
-    const attachedChapterNoteIds = (db.prepare('SELECT chapterNoteId FROM chapters WHERE parentNoteId = ?').all(id) as Array<{ chapterNoteId: string }>)
-      .map((row) => row.chapterNoteId);
-    const detachedChapterNoteIds = (db.prepare('SELECT id FROM notes WHERE chapterOnly = 1 AND detachedChapterParentId = ?').all(id) as Array<{ id: string }>)
-      .map((row) => row.id);
-    const chapterNoteIds = [...new Set([...attachedChapterNoteIds, ...detachedChapterNoteIds])];
-
-    const tx = db.transaction(() => {
-      for (const chapterNoteId of chapterNoteIds) {
-        db.prepare('DELETE FROM notes WHERE id = ?').run(chapterNoteId);
-        this.removeStoredContent(chapterNoteId);
-      }
-      db.prepare('DELETE FROM notes WHERE id = ?').run(id);
-      this.removeStoredContent(id);
-    });
-    tx();
-  }
-
-  getNoteTags(noteId: string): string[] {
-    const db = this.requireDb();
-    const rows = db.prepare(`
-      SELECT t.name
-      FROM note_tags nt
-      JOIN tags t ON nt.tagId = t.id
-      WHERE nt.noteId = ?
-      ORDER BY nt.position ASC
-    `).all(noteId) as Array<{ name: string }>;
-
-    return rows.map((row) => row.name);
-  }
-
-  addTagToNote(noteId: string, rawTagName: string, position: number): string[] {
-    const normalizedTag = normalizeTagName(rawTagName);
-    if (!normalizedTag) {
-      return this.getNoteTags(noteId);
-    }
-
-    const current = this.getNoteTags(noteId);
-    if (hasExternalTag(current) && normalizedTag !== EXTERNAL_TAG) {
-      return current;
-    }
-    const withoutDup = current.filter((tag) => tag !== normalizedTag);
-    const insertionIndex = Math.max(0, Math.min(Math.floor(position), withoutDup.length));
-    withoutDup.splice(insertionIndex, 0, normalizedTag);
-
-    let next = withoutDup;
-    if (PROTECTED_TAGS.includes(normalizedTag as typeof PROTECTED_TAGS[number])) {
-      next = [
-        normalizedTag,
-        ...withoutDup.filter((tag) => !PROTECTED_TAGS.includes(tag as typeof PROTECTED_TAGS[number])),
-      ];
-    }
-
-    const finalTags = withProtectedTagsFirst(next);
-    this.writeNoteTags(noteId, finalTags);
-    return finalTags;
-  }
-
-  removeTagFromNote(noteId: string, rawTagName: string): string[] {
-    const normalizedTag = normalizeTagName(rawTagName);
-    const current = this.getNoteTags(noteId);
-    if (hasExternalTag(current) && normalizedTag !== EXTERNAL_TAG) {
-      return current;
-    }
-    const finalTags = withProtectedTagsFirst(current.filter((tag) => tag !== normalizedTag));
-    this.writeNoteTags(noteId, finalTags);
-    return finalTags;
-  }
-
-  reorderNoteTags(noteId: string, requestedTagNames: string[]): string[] {
-    const current = this.getNoteTags(noteId);
-    if (hasExternalTag(current)) {
-      return current;
-    }
-    const requested = uniqueNormalizedTags(requestedTagNames);
-
-    const merged: string[] = [];
-    for (const tag of requested) {
-      if (current.includes(tag)) {
-        merged.push(tag);
-      }
-    }
-    for (const tag of current) {
-      if (!merged.includes(tag)) {
-        merged.push(tag);
-      }
-    }
-
-    const finalTags = withProtectedTagsFirst(merged);
-    this.writeNoteTags(noteId, finalTags);
-    return finalTags;
-  }
-
-  renameTag(input: { fromName: string; toName: string }): { updatedNoteIds: string[] } {
-    const db = this.requireDb();
-    const fromName = normalizeTagName(input.fromName);
-    const toName = normalizeTagName(input.toName);
-
-    if (!fromName || !toName || fromName === toName) {
-      return { updatedNoteIds: [] };
-    }
-
-    if (PROTECTED_TAGS.includes(fromName as typeof PROTECTED_TAGS[number])) {
-      throw new Error('This tag is protected and cannot be renamed');
-    }
-
-    const existingTag = db.prepare('SELECT id FROM tags WHERE name = ?').get(fromName) as { id: number } | undefined;
-    if (!existingTag) {
-      return { updatedNoteIds: [] };
-    }
-
-    const updatedNoteIds = db.prepare('SELECT noteId FROM note_tags WHERE tagId = ?').all(existingTag.id) as Array<{ noteId: string }>;
-    const conflict = db.prepare('SELECT id FROM tags WHERE name = ?').get(toName) as { id: number } | undefined;
-
-    const tx = db.transaction(() => {
-      if (conflict && conflict.id !== existingTag.id) {
-        db.prepare(`
-          UPDATE note_tags
-          SET tagId = ?
-          WHERE tagId = ?
-            AND NOT EXISTS (
-              SELECT 1
-              FROM note_tags nt2
-              WHERE nt2.noteId = note_tags.noteId
-                AND nt2.tagId = ?
-            )
-        `).run(conflict.id, existingTag.id, conflict.id);
-
-        db.prepare('DELETE FROM note_tags WHERE tagId = ?').run(existingTag.id);
-        db.prepare('DELETE FROM tags WHERE id = ?').run(existingTag.id);
-      } else {
-        db.prepare('UPDATE tags SET name = ? WHERE id = ?').run(toName, existingTag.id);
-      }
-    });
-
-    tx();
-
-    return { updatedNoteIds: updatedNoteIds.map((row) => row.noteId) };
-  }
-
-  listTags(): Array<{ name: string; usageCount: number }> {
-    const db = this.requireDb();
-
-    return db.prepare(`
-      SELECT t.name AS name, COUNT(nt.noteId) AS usageCount
-      FROM tags t
-      LEFT JOIN note_tags nt ON t.id = nt.tagId
-      GROUP BY t.id, t.name
-      HAVING usageCount > 0 OR t.name IN ('deleted', 'archived', 'EXTERNAL')
-      ORDER BY usageCount DESC, t.name ASC
-    `).all() as Array<{ name: string; usageCount: number }>;
-  }
-
-  getLastEditedNoteId(): string | null {
-    const db = this.requireDb();
-    const row = db.prepare(`
-      SELECT id
-      FROM notes
-      WHERE lastEdited IS NOT NULL
-      ORDER BY datetime(lastEdited) DESC
-      LIMIT 1
-    `).get() as { id: string } | undefined;
-    return row?.id ?? null;
-  }
-
-  getTrashNoteIds(): string[] {
-    const db = this.requireDb();
-    const rows = db.prepare(`
-      SELECT n.id AS id
-      FROM notes n
-      JOIN note_tags nt ON n.id = nt.noteId
-      JOIN tags t ON nt.tagId = t.id
-      WHERE LOWER(t.name) = 'deleted'
-      ORDER BY datetime(n.lastEdited) DESC, datetime(n.updatedAt) DESC
-    `).all() as Array<{ id: string }>;
-    return rows.map((row) => row.id);
-  }
-
-  searchNoteIdsByTag(tagQuery: string): string[] {
-    const db = this.requireDb();
-    const normalized = normalizeTagName(tagQuery);
-    if (!normalized) return [];
-
-    const rows = db.prepare(`
-      SELECT DISTINCT n.id AS id
-      FROM notes n
-      JOIN note_tags nt ON n.id = nt.noteId
-      JOIN tags t ON nt.tagId = t.id
-      WHERE LOWER(t.name) LIKE ?
-      ORDER BY datetime(n.updatedAt) DESC
-    `).all(`%${normalized}%`) as Array<{ id: string }>;
-
-    return rows.map((row) => row.id);
-  }
-
-  // Per the scroll-sync rewrite's policy, this now persists exactly one
-  // mode-agnostic scroll concept -- anchorBlockIndex, the canonical BLOCK
-  // (an index into the note's current PreviewMarkdownBlock[] array, see
-  // PreviewBlockIndex.ts) -- alongside cursorPos, an unrelated caret-position
-  // concern that stays a first-class field. progressPreview/progressEdit/
-  // scrollTop/sourceAnchorLine/sourceAnchorText remain as dead columns (see
-  // schema init below) rather than being dropped, matching this table's
-  // existing precedent for retiring columns without a drop-column migration.
-  saveNoteUiState(noteId: string, payload: {
-    anchorBlockIndex?: number | null;
-    cursorPos?: number | null;
-    previewBlockCache?: string | null;
-  }): void {
-    const db = this.requireDb();
-    const hasAnchorBlockIndex = Object.prototype.hasOwnProperty.call(payload, 'anchorBlockIndex');
-    const hasCursorPos = Object.prototype.hasOwnProperty.call(payload, 'cursorPos');
-    const hasPreviewBlockCache = Object.prototype.hasOwnProperty.call(payload, 'previewBlockCache');
-
-    db.prepare(`
-      UPDATE notes
-      SET
-        anchorBlockIndex = CASE WHEN ? THEN ? ELSE anchorBlockIndex END,
-        cursorPos = CASE WHEN ? THEN ? ELSE cursorPos END,
-        previewBlockCache = CASE WHEN ? THEN ? ELSE previewBlockCache END
-      WHERE id = ?
-    `).run(
-      hasAnchorBlockIndex ? 1 : 0,
-      payload.anchorBlockIndex ?? null,
-      hasCursorPos ? 1 : 0,
-      payload.cursorPos ?? null,
-      hasPreviewBlockCache ? 1 : 0,
-      payload.previewBlockCache ?? null,
-      noteId,
-    );
-  }
-
-  getNoteUiState(noteId: string): {
-    anchorBlockIndex: number;
-    cursorPos: number | null;
-    previewBlockCache: string | null;
-  } {
-    const db = this.requireDb();
-
-    const row = db.prepare(`
-      SELECT anchorBlockIndex, cursorPos, previewBlockCache
-      FROM notes
-      WHERE id = ?
-    `).get(noteId) as {
-      anchorBlockIndex?: number | null;
-      cursorPos?: number | null;
-      previewBlockCache?: string | null;
-    } | undefined;
-
-    // A note row can sit with these columns at SQL NULL from creation until
-    // the first UI-state save fires (see saveNoteUiState) -- if the app
-    // closes or the note is switched away from before that, NULL persists
-    // indefinitely. A missing scroll anchor means the top of the note, so it
-    // reads as 0. A missing CARET is not a position at all and stays null:
-    // the restore path (EditRestoreMath's buildEditRestoreSnapshotFromUiState)
-    // places a note that has none at its END, and reading null as 0 here
-    // made that rule unreachable -- every never-edited note opened with the
-    // caret in front of its first character.
-    return {
-      anchorBlockIndex: row?.anchorBlockIndex ?? 0,
-      cursorPos: row?.cursorPos ?? null,
-      previewBlockCache: row?.previewBlockCache ?? null,
-    };
-  }
-
-  // Records a new snapshot. Automatic snapshots accumulate (retention -- see
-  // runSnapshotRetention -- is responsible for thinning them, not this
-  // method); the only pruning done here is deduping unchanged content:
-  //  - if content is identical to the immediately preceding snapshot, no new
-  //    row is written (nothing changed, nothing to record).
-  //  - if that preceding snapshot was automatic and this save is manual, the
-  //    existing row is promoted to manual in place, rather than leaving a
-  //    duplicate automatic snapshot sitting right next to a new manual one
-  //    with the same content.
-  /** Returns the resulting snapshot's ID -- either newly inserted, or the existing latest one if content is unchanged (see dedup below). */
-  saveNoteSnapshot(
-    noteId: string,
-    content: string,
-    isManual = false,
-    options?: {
-      /** Records what was on disk for an external note. See the column's own comment. */
-      isFromDisk?: boolean;
-      /** ISO timestamp to record instead of "now" -- for a from-disk snapshot, the FILE's own modified time. */
-      timestamp?: string;
-    },
-  ): number {
-    this.assertNotTimeless(noteId);
-    const db = this.requireDb();
-    const isFromDisk = options?.isFromDisk === true;
-    const timestamp = options?.timestamp ?? new Date().toISOString();
-
-    return db.transaction(() => {
-      // A from-disk snapshot is never deduplicated or merged into an existing
-      // row. It is a record that the file held this content at this time, and
-      // two of those are two distinct events even when the bytes match --
-      // whereas the dedup below exists to stop the ordinary save cadence from
-      // filling the timeline with identical rows. It also carries the file's
-      // own mtime, so "the latest row" is not necessarily where it belongs.
-      if (!isFromDisk) {
-        const latest = db.prepare(`
-          SELECT id, content, isManual FROM note_snapshots
-          WHERE noteId = ? AND isFromDisk = 0
-          ORDER BY datetime(timestamp) DESC, id DESC
-          LIMIT 1
-        `).get(noteId) as { id: number; content: string; isManual: number } | undefined;
-
-        if (latest && latest.content === content) {
-          if (isManual && latest.isManual === 0) {
-            db.prepare('UPDATE note_snapshots SET isManual = 1, timestamp = ? WHERE id = ?')
-              .run(timestamp, latest.id);
-          }
-          return latest.id;
-        }
-      }
-
-      const result = db.prepare(`
-        INSERT INTO note_snapshots (noteId, content, timestamp, isManual, isFromDisk)
-        VALUES (?, ?, ?, ?, ?)
-      `).run(noteId, content, timestamp, isManual ? 1 : 0, isFromDisk ? 1 : 0);
-
-      return Number(result.lastInsertRowid);
-    })();
-  }
-
-  /**
-   * The snapshot an external note's "has unsaved changes" is judged against:
-   * the most recent record of what the FILE held.
-   *
-   * Identified by its own column, never by scanning for a row that happens not
-   * to be manual -- that older heuristic picked a different row as soon as a
-   * second automatic snapshot existed, which is how "original" and "newest"
-   * came to be two guesses over one undifferentiated pool.
-   *
-   * The most recently RECORDED, not the one with the latest timestamp: the
-   * timestamp is the file's own modified time, which a copy that preserves
-   * times (`cp -p`, rsync, an unzip, a sync client) sets into the past. Ordered
-   * by it, a newer record of the file sorted below an older one and the
-   * baseline stayed stale, so every later look at the file found it changed.
-   */
-  getLatestFromDiskSnapshot(noteId: string): { id: number; content: string; timestamp: string } | null {
-    const db = this.requireDb();
-    const row = db.prepare(`
-      SELECT id, content, timestamp
-      FROM note_snapshots
-      WHERE noteId = ? AND isFromDisk = 1
-      ORDER BY id DESC
-      LIMIT 1
-    `).get(noteId) as { id: number; content: string; timestamp: string } | undefined;
-    return row ?? null;
-  }
-
-  getNoteSnapshots(noteId: string): Array<{
-    id: number;
-    noteId: string;
-    content: string;
-    timestamp: string;
-    isManual: boolean;
-    isFromDisk: boolean;
-  }> {
-    const db = this.requireDb();
-    const rows = db.prepare(`
-      SELECT id, noteId, content, timestamp, isManual, isFromDisk
-      FROM note_snapshots
-      WHERE noteId = ?
-      ORDER BY datetime(timestamp) DESC
-    `).all(noteId) as Array<{
-      id: number;
-      noteId: string;
-      content: string;
-      timestamp: string;
-      isManual: number;
-      isFromDisk: number;
-    }>;
-
-    return rows.map((row) => ({
-      id: row.id,
-      noteId: row.noteId,
-      content: row.content,
-      timestamp: row.timestamp,
-      isManual: Boolean(row.isManual),
-      isFromDisk: Boolean(row.isFromDisk),
-    }));
-  }
-
-  deleteNoteSnapshot(snapshotId: number): void {
-    const db = this.requireDb();
-    db.prepare('DELETE FROM note_snapshots WHERE id = ?').run(snapshotId);
-  }
-
-  listReviewFlags(noteId: string): ReviewFlagEntry[] {
-    const db = this.requireDb();
-    const rows = db.prepare(`
-      SELECT id, noteId, lineNumber, severity, lineHash
-      FROM review_flags
-      WHERE noteId = ?
-      ORDER BY lineNumber ASC
-    `).all(noteId) as ReviewFlagEntry[];
-    return rows;
-  }
-
-  /** Upserts the flag at `flag.lineNumber` -- one flag per line, click-cycle path. */
-  setReviewFlag(noteId: string, flag: ReviewFlagWrite): ReviewFlagEntry[] {
-    const db = this.requireDb();
-    db.transaction(() => {
-      const existing = db.prepare('SELECT id FROM review_flags WHERE noteId = ? AND lineNumber = ?')
-        .get(noteId, flag.lineNumber) as { id: number } | undefined;
-      if (existing) {
-        db.prepare('UPDATE review_flags SET severity = ?, lineHash = ? WHERE id = ?')
-          .run(flag.severity, flag.lineHash, existing.id);
-      } else {
-        db.prepare('INSERT INTO review_flags (noteId, lineNumber, severity, lineHash) VALUES (?, ?, ?, ?)')
-          .run(noteId, flag.lineNumber, flag.severity, flag.lineHash);
-      }
-    })();
-    return this.listReviewFlags(noteId);
-  }
-
-  /** Deletes the flag at `lineNumber`, if any -- the deliberate right-click-to-resolve path. */
-  clearReviewFlag(noteId: string, lineNumber: number): ReviewFlagEntry[] {
-    const db = this.requireDb();
-    db.prepare('DELETE FROM review_flags WHERE noteId = ? AND lineNumber = ?').run(noteId, lineNumber);
-    return this.listReviewFlags(noteId);
-  }
-
-  /**
-   * Applies exact post-edit line-number/hash corrections (computed via CM6
-   * ChangeSet.mapPos in the renderer) keyed by each flag's row id. Any
-   * existing flag for this note whose id is absent from `remaps` is deleted
-   * -- the caller already resolved a remap collision (two flags landing on
-   * the same line) by dropping the less severe one before calling this.
-   */
-  syncReviewFlags(noteId: string, remaps: ReviewFlagRemap[]): ReviewFlagEntry[] {
-    const db = this.requireDb();
-    db.transaction(() => {
-      const keepIds = new Set(remaps.map((remap) => remap.id));
-      const existingIds = (db.prepare('SELECT id FROM review_flags WHERE noteId = ?').all(noteId) as Array<{ id: number }>)
-        .map((row) => row.id);
-      for (const id of existingIds) {
-        if (!keepIds.has(id)) {
-          db.prepare('DELETE FROM review_flags WHERE id = ?').run(id);
-        }
-      }
-      const update = db.prepare('UPDATE review_flags SET lineNumber = ?, lineHash = ? WHERE id = ? AND noteId = ?');
-      for (const remap of remaps) {
-        update.run(remap.lineNumber, remap.lineHash, remap.id, noteId);
-      }
-    })();
-    return this.listReviewFlags(noteId);
-  }
-
-  // Per-snapshot counterpart to saveNoteUiState/getNoteUiState -- a Timeline
-  // snapshot tracks its own canonical BLOCK independently once loaded,
-  // written when it's navigated away from (see useNoteSnapshotTimeline.ts's
-  // handleNavigateSnapshot) rather than sharing the live note's position.
-  saveSnapshotAnchor(snapshotId: number, anchorBlockIndex: number | null): void {
-    const db = this.requireDb();
-    db.prepare('UPDATE note_snapshots SET anchorBlockIndex = ? WHERE id = ?').run(anchorBlockIndex, snapshotId);
-  }
-
-  getSnapshotAnchor(snapshotId: number): number {
-    const db = this.requireDb();
-    const row = db.prepare('SELECT anchorBlockIndex FROM note_snapshots WHERE id = ?').get(snapshotId) as { anchorBlockIndex?: number | null } | undefined;
-    return row?.anchorBlockIndex ?? 0;
-  }
-
-  getSnapshotById(snapshotId: number): {
-    id: number;
-    noteId: string;
-    content: string;
-    timestamp: string;
-    isManual: boolean;
-  } | undefined {
-    const db = this.requireDb();
-    const row = db.prepare(`
-      SELECT id, noteId, content, timestamp, isManual
-      FROM note_snapshots
-      WHERE id = ?
-    `).get(snapshotId) as {
-      id: number;
-      noteId: string;
-      content: string;
-      timestamp: string;
-      isManual: number;
-    } | undefined;
-
-    if (!row) return undefined;
-
-    return {
-      id: row.id,
-      noteId: row.noteId,
-      content: row.content,
-      timestamp: row.timestamp,
-      isManual: Boolean(row.isManual),
-    };
-  }
-
-  // Copies every snapshot of `sourceNoteId` at or before `cutoffTimestamp` onto
-  // `newNoteId`, preserving original timestamps and manual/automatic flags.
-  // Used when branching a new note off an existing note's timeline: the branch
-  // should open with the shared history intact up to the point it diverged.
-  cloneSnapshotsUpTo(sourceNoteId: string, newNoteId: string, cutoffTimestamp: string): void {
-    const db = this.requireDb();
-    const rows = db.prepare(`
-      SELECT content, timestamp, isManual, isFromDisk
-      FROM note_snapshots
-      WHERE noteId = ? AND datetime(timestamp) <= datetime(?)
-      ORDER BY datetime(timestamp) ASC
-    `).all(sourceNoteId, cutoffTimestamp) as Array<{
-      content: string;
-      timestamp: string;
-      isManual: number;
-      isFromDisk: number;
-    }>;
-
-    if (rows.length === 0) return;
-
-    // isFromDisk travels with the row like isManual does: a branch inherits the
-    // history it diverged from, and a from-disk marker that silently became an
-    // ordinary snapshot would leave the branch unable to say which of its
-    // inherited rows came from the file.
-    const insertStmt = db.prepare(`
-      INSERT INTO note_snapshots (noteId, content, timestamp, isManual, isFromDisk)
-      VALUES (?, ?, ?, ?, ?)
+    db.exec(`
+      CREATE TEMP TRIGGER chapter_list_insert AFTER INSERT ON main.chapters BEGIN SELECT chapter_list_changed(NEW.parentNoteId); END;
+      CREATE TEMP TRIGGER chapter_list_update AFTER UPDATE ON main.chapters BEGIN SELECT chapter_list_changed(NEW.parentNoteId); END;
+      CREATE TEMP TRIGGER chapter_list_delete AFTER DELETE ON main.chapters BEGIN SELECT chapter_list_changed(OLD.parentNoteId); END;
     `);
-
-    const tx = db.transaction((items: typeof rows) => {
-      for (const row of items) {
-        insertStmt.run(newNoteId, row.content, row.timestamp, row.isManual, row.isFromDisk);
-      }
-    });
-
-    tx(rows);
-  }
-
-
-  createTempNote(input: { title: string; externalPath: string; originalEncoding?: string }): string {
-    const db = this.requireDb();
-    const id = `temp_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
-    const now = new Date().toISOString();
-
-    db.prepare(`
-      INSERT INTO notes (
-        id,
-        title,
-        createdAt,
-        updatedAt,
-        lastEdited,
-        contentChecksum,
-        isTemp,
-        externalPath,
-        hasUnsavedChanges,
-        syncMode,
-        originalEncoding
-      )
-      VALUES (?, ?, ?, ?, ?, ?, 1, ?, 0, 0, ?)
-    `).run(
-      id,
-      input.title,
-      now,
-      now,
-      now,
-      null,
-      input.externalPath,
-      input.originalEncoding ?? null,
-    );
-
-    const tempTagId = this.getOrCreateTagId(EXTERNAL_TAG);
-    this.writeTagRelations(id, [tempTagId]);
-
-    return id;
-  }
-
-  updateTempNoteState(noteId: string, hasUnsavedChanges: boolean, syncMode: boolean): void {
-    const db = this.requireDb();
-    db.prepare(`
-      UPDATE notes
-      SET hasUnsavedChanges = ?, syncMode = ?, updatedAt = ?
-      WHERE id = ? AND isTemp = 1
-    `).run(hasUnsavedChanges ? 1 : 0, syncMode ? 1 : 0, new Date().toISOString(), noteId);
-  }
-
-  convertTempNoteToRegular(noteId: string): void {
-    const db = this.requireDb();
-    db.prepare(`
-      UPDATE notes
-      SET
-        isTemp = 0,
-        externalPath = NULL,
-        hasUnsavedChanges = 0,
-        syncMode = 0,
-        originalEncoding = NULL,
-        updatedAt = ?
-      WHERE id = ? AND isTemp = 1
-    `).run(new Date().toISOString(), noteId);
-
-    const tempTagId = this.findTagIdByName(EXTERNAL_TAG);
-    if (tempTagId !== null) {
-      const dbRows = db.prepare('SELECT tagId FROM note_tags WHERE noteId = ? ORDER BY position ASC').all(noteId) as Array<{ tagId: number }>;
-      const filtered = dbRows.map((row) => row.tagId).filter((tagId) => tagId !== tempTagId);
-      this.writeTagRelations(noteId, filtered);
-    }
-  }
-
-  markExternalNoteSynced(noteId: string): void {
-    const db = this.requireDb();
-    db.prepare(`
-      UPDATE notes
-      SET hasUnsavedChanges = 0, syncMode = 1, updatedAt = ?
-      WHERE id = ? AND isTemp = 1
-    `).run(new Date().toISOString(), noteId);
-  }
-
-  getTempNoteIds(): string[] {
-    const db = this.requireDb();
-    const rows = db.prepare('SELECT id FROM notes WHERE isTemp = 1 ORDER BY datetime(lastEdited) DESC').all() as Array<{ id: string }>;
-    return rows.map((row) => row.id);
-  }
-
-  getTempNoteIdByExternalPath(externalPath: string): string | null {
-    const db = this.requireDb();
-    const row = db.prepare(`
-      SELECT id
-      FROM notes
-      WHERE isTemp = 1 AND externalPath = ?
-      ORDER BY datetime(updatedAt) DESC
-      LIMIT 1
-    `).get(externalPath) as { id: string } | undefined;
-
-    return row?.id ?? null;
-  }
-
-  deleteTempNote(noteId: string): void {
-    this.assertNotTimeless(noteId);
-    const db = this.requireDb();
-    const tx = db.transaction(() => {
-      db.prepare('DELETE FROM note_snapshots WHERE noteId = ?').run(noteId);
-      db.prepare('DELETE FROM notes WHERE id = ?').run(noteId);
-      this.removeStoredContent(noteId);
-    });
-    tx();
   }
 
   getTextureCache(request: TextureCacheRequest): TextureCacheHit | null {
@@ -2898,7 +1342,7 @@ export class DatabaseService {
     const normalized = normalizeTextureCacheRequest(request);
 
     const row = db.prepare(`
-      SELECT data, mimeType
+      SELECT rowid, data, mimeType, createdAt
       FROM texture_pattern_cache
       WHERE surface = ?
         AND width = ?
@@ -2918,34 +1362,16 @@ export class DatabaseService {
       normalized.granularity,
       normalized.vSteps,
       normalized.algorithmVersion,
-    ) as { data: Buffer; mimeType: string } | undefined;
+    ) as { rowid: number; data: Buffer; mimeType: string; createdAt: number } | undefined;
 
     if (!row) {
       return null;
     }
 
-    db.prepare(`
-      UPDATE texture_pattern_cache
-      SET createdAt = ?
-      WHERE surface = ?
-        AND width = ?
-        AND height = ?
-        AND seed = ?
-        AND textureStrength = ?
-        AND granularity = ?
-        AND vSteps = ?
-        AND algorithmVersion = ?
-    `).run(
-      Date.now(),
-      normalized.surface,
-      normalized.width,
-      normalized.height,
-      normalized.seed,
-      normalized.textureStrength,
-      normalized.granularity,
-      normalized.vSteps,
-      normalized.algorithmVersion,
-    );
+    // To the hour: a read that writes is a flush to disk, and the textures in
+    // use must still outlive the ones a drag of a slider leaves behind.
+    const now = Date.now();
+    if (now - row.createdAt > HOUR_MS) db.prepare('UPDATE texture_pattern_cache SET createdAt = ? WHERE rowid = ?').run(now, row.rowid);
 
     return {
       data: new Uint8Array(row.data),
@@ -2957,96 +1383,47 @@ export class DatabaseService {
     const db = this.requireDb();
     const normalized = normalizeTextureCacheRequest(request);
 
-    db.prepare(`
-      INSERT OR REPLACE INTO texture_pattern_cache (
-        surface,
-        width,
-        height,
-        seed,
-        textureStrength,
-        granularity,
-        vSteps,
-        algorithmVersion,
-        data,
-        mimeType,
-        createdAt
-      )
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `).run(
-      normalized.surface,
-      normalized.width,
-      normalized.height,
-      normalized.seed,
-      normalized.textureStrength,
-      normalized.granularity,
-      normalized.vSteps,
-      normalized.algorithmVersion,
-      Buffer.from(payload.data),
-      payload.mimeType || 'image/webp',
-      Date.now(),
-    );
-
-    this.purgeTextureCache();
+    this.transact(() => {
+      db.prepare(`
+        INSERT OR REPLACE INTO texture_pattern_cache (
+          surface,
+          width,
+          height,
+          seed,
+          textureStrength,
+          granularity,
+          vSteps,
+          algorithmVersion,
+          data,
+          mimeType,
+          createdAt
+        )
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `).run(
+        normalized.surface,
+        normalized.width,
+        normalized.height,
+        normalized.seed,
+        normalized.textureStrength,
+        normalized.granularity,
+        normalized.vSteps,
+        normalized.algorithmVersion,
+        Buffer.from(payload.data),
+        payload.mimeType || 'image/webp',
+        Date.now(),
+      );
+      this.purgeTextureCache();
+    });
   }
 
-  purgeTextureCache(request?: TextureCachePurgeRequest): number {
+  /** `createdAt` is when a texture was last used, to the hour. */
+  private purgeTextureCache(): void {
     const db = this.requireDb();
-    const maxEntries = Math.max(0, Math.floor(request?.maxEntries ?? TEXTURE_CACHE_DEFAULT_MAX_ENTRIES));
-    const maxAgeMs = Math.max(0, Math.floor(request?.maxAgeMs ?? TEXTURE_CACHE_DEFAULT_MAX_AGE_MS));
-    const keep = Array.isArray(request?.keep) ? request.keep : [];
-    const keepKeys = new Set(keep.map((item) => textureCacheCompositeKey(normalizeTextureCacheRequest(item))));
-    const cutoffMs = Date.now() - maxAgeMs;
-
-    const rows = db.prepare(`
-      SELECT rowid, surface, width, height, seed, textureStrength, granularity, vSteps, algorithmVersion, createdAt
-      FROM texture_pattern_cache
-      ORDER BY createdAt DESC
-    `).all() as Array<{
-      rowid: number;
-      surface: TextureCacheRequest['surface'];
-      width: number;
-      height: number;
-      seed: number;
-      textureStrength: number;
-      granularity: number;
-      vSteps: number;
-      algorithmVersion: number;
-      createdAt: number;
-    }>;
-
-    const deleteStmt = db.prepare('DELETE FROM texture_pattern_cache WHERE rowid = ?');
-    let retainedCount = 0;
-    let deletedCount = 0;
-
-    const tx = db.transaction(() => {
-      for (const row of rows) {
-        const key = textureCacheCompositeKey({
-          surface: row.surface,
-          width: row.width,
-          height: row.height,
-          seed: row.seed,
-          textureStrength: row.textureStrength,
-          granularity: row.granularity,
-          vSteps: row.vSteps,
-          algorithmVersion: row.algorithmVersion,
-        });
-
-        const isProtected = keepKeys.has(key);
-        const isExpired = row.createdAt < cutoffMs;
-        const exceedsCap = maxEntries > 0 && retainedCount >= maxEntries;
-
-        if (!isProtected && (isExpired || exceedsCap)) {
-          deleteStmt.run(row.rowid);
-          deletedCount += 1;
-          continue;
-        }
-
-        retainedCount += 1;
-      }
-    });
-
-    tx();
-    return deletedCount;
+    db.prepare('DELETE FROM texture_pattern_cache WHERE createdAt < ?').run(Date.now() - TEXTURE_CACHE_MAX_AGE_MS);
+    db.prepare(`
+      DELETE FROM texture_pattern_cache
+      WHERE rowid NOT IN (SELECT rowid FROM texture_pattern_cache ORDER BY createdAt DESC LIMIT ?)
+    `).run(TEXTURE_CACHE_MAX_ENTRIES);
   }
 
   // -------------------------------------------------------------------------
@@ -3131,7 +1508,7 @@ export class DatabaseService {
     });
 
     upsert();
-    this.retireDefaultCustomRows();
+    this.ensureOneActiveLoadout();
   }
 
   /** The first free custom id of a mode, or null when the list is full. */
@@ -3158,33 +1535,35 @@ export class DatabaseService {
   }
 
   /**
-   * Rows +/-6 held the read-only "default custom" layout the old Custom
-   * button fell back to; that button is gone. A database that still has
-   * them loses them here, an active one handing its look to the unsaved
-   * row so the screen does not change.
+   * Exactly one row of each mode is active, whatever the database held: with
+   * none, no layout would be shown as chosen and no edit would be kept.
+   *
+   * Rows +/-6 and +/-7 are older versions' "default custom" layout and unsaved
+   * changes, which the list has no place for. An active one becomes a layout
+   * of the reader's own, so the screen does not change.
    */
-  private retireDefaultCustomRows(): void {
+  private ensureOneActiveLoadout(): void {
     const db = this.requireDb();
-    const retired = db.prepare(`SELECT id, isActive, payloadJson FROM ui_loadout_entries WHERE ABS(id) = 6`)
-      .all() as Array<{ id: number; isActive: number; payloadJson: string }>;
-    if (retired.length === 0) return;
-    const tx = db.transaction(() => {
-      for (const row of retired) {
-        if (row.isActive === 1) {
-          const sign = row.id > 0 ? 1 : -1;
-          let normalized: UiLayoutLoadout;
-          try {
-            normalized = normalizeUiLayoutLoadout(JSON.parse(row.payloadJson)) ?? DEFAULT_UI_LAYOUT_LOADOUT;
-          } catch {
-            normalized = DEFAULT_UI_LAYOUT_LOADOUT;
-          }
-          db.prepare(`UPDATE ui_loadout_entries SET isActive = 1, signature = ?, payloadJson = ? WHERE id = ?`)
-            .run(stableStringify(normalized), JSON.stringify(normalized), LOADOUT_RETIRED_PENDING_ID_ABS * sign);
+    const outside = `ABS(id) > ${LOADOUT_FACTORY_PRESET_COUNT} AND ABS(id) < ${LOADOUT_FIRST_CUSTOM_ID_ABS}`;
+    db.transaction(() => {
+      const shown = db.prepare(`SELECT id, signature, payloadJson FROM ui_loadout_entries WHERE isActive = 1 AND ${outside}`)
+        .all() as Array<{ id: number; signature: string; payloadJson: string }>;
+      for (const row of shown) {
+        const sign = modeSign(idMode(row.id));
+        const id = this.nextCustomLoadoutId(sign);
+        if (id !== null) {
+          db.prepare(`INSERT INTO ui_loadout_entries (id, isActive, signature, payloadJson, updatedAt, name) VALUES (?, 1, ?, ?, ?, ?)`)
+            .run(id, row.signature, row.payloadJson, Date.now(), this.defaultLoadoutName(sign));
         }
-        db.prepare(`DELETE FROM ui_loadout_entries WHERE id = ?`).run(row.id);
       }
-    });
-    tx();
+      db.prepare(`DELETE FROM ui_loadout_entries WHERE ${outside}`).run();
+      for (const sign of [1, -1]) {
+        db.prepare(`
+          UPDATE ui_loadout_entries SET isActive = 1
+          WHERE id = ? AND NOT EXISTS (SELECT 1 FROM ui_loadout_entries WHERE isActive = 1 AND id * ? > 0)
+        `).run(sign, sign);
+      }
+    })();
   }
 
   private normalizeStoredLoadoutRows(): void {
@@ -3330,19 +1709,17 @@ export class DatabaseService {
       .run(entry.name, entry.icon, id);
   }
 
-  editActiveUiLoadout(mode: unknown, loadout: unknown): UiLoadoutListResult {
+  editUiLoadout(id: unknown, loadout: unknown): UiLoadoutListResult {
     this.ensureLoadoutsSeeded();
     const normalized = normalizeUiLayoutLoadout(loadout);
-    if (!normalized) return this.buildListResult();
-    const sign = modeSign(mode === 'dark' ? 'dark' : 'light');
-    const id = this.activeLoadoutId(sign);
+    const row = typeof id === 'number' ? this.readLoadoutRow(id) : null;
     const signature = stableStringify(normalized);
-    if (this.readLoadoutRow(id)?.signature === signature) return this.buildListResult();
+    if (!normalized || !row || row.signature === signature) return this.buildListResult();
     const db = this.requireDb();
     const tx = db.transaction(() => {
-      this.markLoadoutEdited(id);
+      this.markLoadoutEdited(row.id);
       db.prepare(`UPDATE ui_loadout_entries SET signature = ?, payloadJson = ?, updatedAt = ? WHERE id = ?`)
-        .run(signature, JSON.stringify(normalized), Date.now(), id);
+        .run(signature, JSON.stringify(normalized), Date.now(), row.id);
     });
     tx();
     return this.buildListResult();
@@ -3532,8 +1909,8 @@ export class DatabaseService {
         const mode: UiLoadoutMode = originalId > 0 ? 'light' : 'dark';
         const sign = modeSign(mode);
 
-        // Merge overrides onto NEUTRAL_BASE and normalize
-        const fullPayload = { ...NEUTRAL_LOADOUT, ...overrides };
+        // The line holds only what differs from the base, nested objects included.
+        const fullPayload = applyObjectDiff(NEUTRAL_LOADOUT, overrides);
         const normalized = normalizeUiLayoutLoadout(fullPayload);
         if (!normalized) continue;
 
@@ -3581,11 +1958,17 @@ export class DatabaseService {
   private rowToSongEntry(row: Record<string, unknown>): MusicSongEntry {
     const storedSetIds = row['setIds'];
     return {
-      id:           row['id'] as number,
-      filePath:     row['filePath'] as string,
+      ...this.rowToListedSong(row),
       setIds:       typeof storedSetIds === 'string'
         ? storedSetIds.split(',').map(Number).filter(isPlaylistSlot)
         : [],
+    };
+  }
+
+  private rowToListedSong(row: Record<string, unknown>): ListedSong {
+    return {
+      id:           row['id'] as number,
+      filePath:     row['filePath'] as string,
       due:          row['due'] as number,
       likes:        row['likes'] as number,
       title:        row['title'] as string,
@@ -3597,11 +1980,11 @@ export class DatabaseService {
     };
   }
 
-  private musicSongSelectColumns(alias = 'music_songs'): string {
-    return `${alias}.*,
+  private musicSongSelectColumns(): string {
+    return `music_songs.*,
       COALESCE((
         SELECT GROUP_CONCAT(setId)
-        FROM (SELECT setId FROM music_set_songs WHERE songId = ${alias}.id ORDER BY setId)
+        FROM (SELECT setId FROM music_set_songs WHERE songId = music_songs.id ORDER BY setId)
       ), '') AS setIds`;
   }
 
@@ -3611,11 +1994,19 @@ export class DatabaseService {
       .map(({ filePath }) => filePath);
   }
 
-  /** Stores tags read off the main process (`musicIndexing.ts`) for songs already in the library. */
+  /**
+   * Stores tags read off the main process (`musicIndexing.ts`) for songs
+   * already in the library. A file that could not be read is left as it was:
+   * the song keeps the tags it has and is read again on the next start.
+   */
   storeReadTags(files: IndexedMusicFile[]): void {
     const db = this.requireDb();
     const update = db.prepare('UPDATE music_songs SET title = ?, artist = ?, album = ?, durationSec = ?, embeddedTags = ?, tagsRead = ? WHERE filePath = ?');
-    db.transaction(() => { for (const file of files) update.run(file.title, file.artist, file.album, file.durationSec, storedFileTags(file.embeddedTags), MUSIC_FILE_FACTS_VERSION, file.filePath); })();
+    db.transaction(() => {
+      for (const file of files) {
+        if (!file.unread) update.run(file.title, file.artist, file.album, file.durationSec, storedFileTags(file.embeddedTags), MUSIC_FILE_FACTS_VERSION, file.filePath);
+      }
+    })();
   }
 
   /** Every song's Thockdown Tags, for each song that has any (`AudioPlayerApi.getSongTags`). */
@@ -3649,14 +2040,13 @@ export class DatabaseService {
 
   createMusicSet(): MusicSet[] {
     const db = this.requireDb();
-    const sets = this.getMusicSets();
-    const position = sets.length;
-    db.prepare('INSERT INTO music_sets (name, position) VALUES (?, ?)').run(defaultMusicSetName(sets), position);
+    // Past the highest position, not the count: a deleted set leaves a gap, and the count would then tie with the last set.
+    db.prepare('INSERT INTO music_sets (name, position) SELECT ?, COALESCE(MAX(position), -1) + 1 FROM music_sets').run(defaultMusicSetName(this.getMusicSets()));
     return this.getMusicSets();
   }
 
   renameMusicSet(slot: PlaylistSlot, name: string): MusicSet[] {
-    const nextName = sanitizeDocumentText(name).trim().slice(0, 64);
+    const nextName = sanitizeForeignText(name).trim().slice(0, 64);
     if (!nextName) return this.getMusicSets();
     const db = this.requireDb();
     const conflict = db.prepare('SELECT 1 FROM music_sets WHERE name = ? AND id != ?').get(nextName, slot);
@@ -3697,15 +2087,15 @@ export class DatabaseService {
     return this.getMusicSets();
   }
 
-  getMusicPlaylist(slot: PlaylistSlot): MusicSongEntry[] {
+  getMusicPlaylist(slot: PlaylistSlot): ListedSong[] {
     const db = this.requireDb();
     const rows = db.prepare(
-      `SELECT ${this.musicSongSelectColumns()}
+      `SELECT *
        FROM music_songs
        WHERE id IN (SELECT songId FROM music_set_songs WHERE setId = ?)
        ORDER BY due ASC, id ASC`
     ).all(slot) as Record<string, unknown>[];
-    return rows.map((r) => this.rowToSongEntry(r));
+    return rows.map((r) => this.rowToListedSong(r));
   }
 
   getMusicSongById(id: number): MusicSongEntry | null {
@@ -3716,14 +2106,14 @@ export class DatabaseService {
     return row ? this.rowToSongEntry(row) : null;
   }
 
-  addMusicSongs(slot: PlaylistSlot, indexedFiles: IndexedMusicFile[]): MusicSongEntry[] {
+  addMusicSongs(slot: PlaylistSlot, indexedFiles: IndexedMusicFile[]): void {
     const db = this.requireDb();
     const songs = indexedFiles.filter(({ filePath }) =>
       AUDIO_EXTENSIONS.has(path.extname(filePath).toLowerCase()),
     );
     const insertSong = db.prepare(`
       INSERT INTO music_songs (filePath, title, artist, album, durationSec, embeddedTags, tagsRead)
-      VALUES (?, ?, ?, ?, ?, ?, ${MUSIC_FILE_FACTS_VERSION})
+      VALUES (?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(filePath) DO NOTHING
     `);
     const findSong = db.prepare('SELECT id FROM music_songs WHERE filePath = ?');
@@ -3732,7 +2122,7 @@ export class DatabaseService {
     );
     const tx = db.transaction(() => {
       for (const song of songs) {
-        insertSong.run(song.filePath, song.title, song.artist, song.album, song.durationSec, storedFileTags(song.embeddedTags));
+        insertSong.run(song.filePath, song.title, song.artist, song.album, song.durationSec, storedFileTags(song.embeddedTags), song.unread ? 0 : MUSIC_FILE_FACTS_VERSION);
         const row = findSong.get(song.filePath) as { id: number } | undefined;
         if (!row) throw new Error(`Music song insert did not produce a row for ${song.filePath}`);
         addMembership.run(slot, row.id);
@@ -3740,7 +2130,6 @@ export class DatabaseService {
     });
     tx();
     this.settleMusicQueue();
-    return this.getMusicPlaylist(slot);
   }
 
   clearMusicPlaylist(slot: PlaylistSlot): void {
@@ -3776,66 +2165,78 @@ export class DatabaseService {
     db.prepare('DELETE FROM music_songs WHERE id = ?').run(id);
   }
 
-  /** Removes the song only if its file is gone (`AudioPlayerApi.purgeSong`); true when it was removed. */
+  /**
+   * Removes the song only if its file is gone rather than out of reach
+   * (`AudioPlayerApi.purgeSong`, `fileGone.ts`); true when it was removed.
+   */
   async purgeMissingMusicSong(id: number): Promise<boolean> {
     const song = this.getMusicSongById(id);
     if (!song) return false;
-    try {
-      await fs.access(song.filePath);
-      return false;
-    } catch {
-      this.removeMusicSong(id);
-      return true;
-    }
+    if (!await isFileGone(song.filePath)) return false;
+    this.removeMusicSong(id);
+    return true;
   }
 
   /**
-   * THE POOL, in queue order (`shared/musicPool.ts`), as rows with their
-   * entries: the songs of the active slots that pass the filter and carry
-   * every Thockdown Tag the query names (`shared/songTags.ts`), under the
-   * library choice it names when that fits the play order. The ONE
-   * definition of which songs are in it: the next song, the list the
-   * visualizer draws and a chosen song all read it. It searches title,
-   * artist and album tags, so the filter is applied here rather than in SQL;
-   * with no filter nothing is tested. The pool comes back in the query's play
-   * order (`musicPool.ts`'s `queueOrder`).
+   * THE POOL (`shared/musicPool.ts`): the songs of the active slots that pass
+   * the filter and carry every Thockdown Tag the query names
+   * (`shared/songTags.ts`), under the library choice it names when that fits
+   * the play order. The ONE definition of which songs are in it: the next
+   * song, the list the visualizer draws and a chosen song all read it. It
+   * searches title, artist and album tags, so the filter is applied here
+   * rather than in SQL; with no filter nothing is tested. Lowest due first;
+   * the other play orders are `queueOrder`'s.
    */
-  private musicPool(query: MusicPoolQuery): MusicSongEntry[] {
+  private *poolRows(query: MusicPoolQuery): Generator<PoolRow> {
     const slots = query.slots.filter(isPlaylistSlot);
-    if (slots.length === 0) return [];
+    if (slots.length === 0) return;
     const filter = sanitizePoolFilter(query.filter);
-    const placeholders = slots.map(() => '?').join(',');
-    const rows = this.requireDb().prepare(
-      `SELECT ${this.musicSongSelectColumns()}
-       FROM music_songs
-       WHERE id IN (
-         SELECT songId FROM music_set_songs WHERE setId IN (${placeholders})
-       )
-       ORDER BY due ASC, id ASC`
-    ).all(...slots) as Record<string, unknown>[];
-    const songs = rows.map((row) => this.rowToSongEntry(row));
     const matches = poolFilterPassesAll(filter) ? null : createPoolFilterMatcher(filter);
     const tags = sanitizePoolTags(query.tags);
-    const mode = sanitizePlayMode(query.mode);
     const named = sanitizeLibraryChoice(query.choice);
-    const choice = named && libraryChoiceFitsPlayMode(named, mode) ? named : null;
-    const admitted = matches || tags.length || choice
-      ? songs.filter((song) => (!matches || matches(song)) && carriesPoolTags(song, tags) && (!choice || matchesLibraryChoice(song, choice)))
-      : songs;
+    const choice = named && libraryChoiceFitsPlayMode(named, sanitizePlayMode(query.mode)) ? named : null;
+    const rows = this.requireDb().prepare(
+      `SELECT *
+       FROM music_songs
+       WHERE id IN (
+         SELECT songId FROM music_set_songs WHERE setId IN (${slots.map(() => '?').join(',')})
+       )
+       ORDER BY due ASC, id ASC`
+    ).iterate(...slots) as IterableIterator<PoolRow>;
+    for (const row of rows) {
+      if (matches && !matches(row)) continue;
+      if (choice && !matchesLibraryChoice(row, choice)) continue;
+      if (tags.length > 0 && !carriesPoolTags(this.rowToListedSong(row), tags)) continue;
+      yield row;
+    }
+  }
+
+  /** The pool's songs for a move through the queue, which reads neither their tags nor their sets. */
+  private queuedSongs(query: MusicPoolQuery): PoolRow[] {
+    const songs = [...this.poolRows(query)];
     // One entry per recording, as on the phone; folder order plays every file where it lies.
-    return queueOrder(mode === 'folder' ? admitted : oneEntryPerRecording(admitted), mode);
+    return sanitizePlayMode(query.mode) === 'folder' ? songs : oneEntryPerRecording(songs);
   }
 
   /** `songId` as `pool` holds it: a copy left out of the pool stands as the copy that is in (`twinKeyOf`). */
-  private pooledId(pool: readonly MusicSongEntry[], songId: number | null): number | null {
+  private pooledId(pool: readonly PoolRow[], songId: number | null): number | null {
     if (songId === null || pool.some((song) => song.id === songId)) return songId;
-    const row = this.requireDb().prepare(`SELECT ${this.musicSongSelectColumns()} FROM music_songs WHERE id = ?`).get(songId) as Record<string, unknown> | undefined;
-    const key = row ? twinKeyOf(this.rowToSongEntry(row)) : null;
+    const row = this.requireDb().prepare('SELECT * FROM music_songs WHERE id = ?').get(songId) as PoolRow | undefined;
+    const key = row ? twinKeyOf(row) : null;
     return (key !== null && pool.find((song) => twinKeyOf(song) === key)?.id) || songId;
   }
 
-  getMusicPool(query: MusicPoolQuery): MusicSongEntry[] {
-    return this.musicPool(query);
+  /** The pool in the query's play order (`musicPool.ts`'s `queueOrder`), for the views that list it. */
+  getMusicPool(query: MusicPoolQuery): ListedSong[] {
+    const songs = Array.from(this.poolRows(query), (row) => this.rowToListedSong(row));
+    const mode = sanitizePlayMode(query.mode);
+    return queueOrder(mode === 'folder' || query.everyCopy ? songs : oneEntryPerRecording(songs), mode);
+  }
+
+  isMusicPoolEmpty(query: MusicPoolQuery): boolean {
+    // A `for` rather than one `next()`: leaving it closes the statement, which would keep the database busy.
+    for (const _ of this.poolRows(query)) return false;
+    return true;
   }
 
   private writeDues(changes: DueChanges): void {
@@ -3847,6 +2248,7 @@ export class DatabaseService {
   /** Dues for the songs that have none (`musicPool.ts`'s `settleDues`): run on open and after songs are added. */
   settleMusicQueue(): void {
     const db = this.requireDb();
+    if (!db.prepare('SELECT 1 FROM music_songs WHERE due IS NULL LIMIT 1').get()) return;
     db.transaction(() => {
       const library = db.prepare('SELECT id, likes, due FROM music_songs').all() as Array<{ id: number; likes: number; due: number | null }>;
       this.writeDues(settleDues(library));
@@ -3857,10 +2259,10 @@ export class DatabaseService {
   nextMusicSong(query: MusicPoolQuery, currentId: number | null): MusicSongEntry | null {
     let song: MusicSongEntry | null = null;
     this.requireDb().transaction(() => {
-      const pool = this.musicPool(query);
+      const pool = this.queuedSongs(query);
       const move = advance(pool, sanitizePlayMode(query.mode), this.pooledId(pool, currentId));
       this.writeDues(move.changes);
-      song = move.song;
+      song = move.song && this.getMusicSongById(move.song.id);
     })();
     return song;
   }
@@ -3869,10 +2271,10 @@ export class DatabaseService {
   chooseMusicSong(query: MusicPoolQuery, currentId: number | null, id: number): MusicSongEntry | null {
     let song: MusicSongEntry | null = null;
     this.requireDb().transaction(() => {
-      const pool = this.musicPool(query);
+      const pool = this.queuedSongs(query);
       const move = choose(pool, sanitizePlayMode(query.mode), this.pooledId(pool, currentId), id);
       this.writeDues(move.changes);
-      song = move.song;
+      song = move.song && this.getMusicSongById(move.song.id);
     })();
     return song;
   }
@@ -3880,7 +2282,7 @@ export class DatabaseService {
   /** PREVIOUS (`musicPool.ts`'s `stepBack`). */
   stepBackMusicQueue(query: MusicPoolQuery, currentId: number | null, previousId: number): void {
     this.requireDb().transaction(() => {
-      const pool = this.musicPool(query);
+      const pool = this.queuedSongs(query);
       this.writeDues(stepBack(pool, sanitizePlayMode(query.mode), this.pooledId(pool, currentId), previousId));
     })();
   }
@@ -3912,79 +2314,10 @@ export class DatabaseService {
   }
 
   private ensureSchema(): void {
+    this.ensureNoteSchema();
     const db = this.requireDb();
 
     db.exec(`
-      CREATE TABLE IF NOT EXISTS notes (
-        id TEXT PRIMARY KEY,
-        title TEXT NOT NULL,
-        createdAt TEXT NOT NULL,
-        updatedAt TEXT NOT NULL,
-        lastEdited TEXT,
-        progressPreview REAL,
-        progressEdit REAL,
-        cursorPos INTEGER,
-        scrollTop INTEGER,
-        sourceAnchorLine INTEGER,
-        sourceAnchorText TEXT,
-        contentChecksum TEXT,
-        isTemp INTEGER DEFAULT 0,
-        externalPath TEXT,
-        hasUnsavedChanges INTEGER DEFAULT 0,
-        syncMode INTEGER DEFAULT 0,
-        originalEncoding TEXT,
-        fileToken TEXT UNIQUE,
-        previewBlockCache TEXT
-      );
-
-      CREATE TABLE IF NOT EXISTS tags (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        name TEXT UNIQUE NOT NULL
-      );
-
-      CREATE TABLE IF NOT EXISTS note_tags (
-        noteId TEXT NOT NULL,
-        tagId INTEGER NOT NULL,
-        position INTEGER NOT NULL,
-        PRIMARY KEY (noteId, tagId),
-        FOREIGN KEY (noteId) REFERENCES notes(id) ON DELETE CASCADE,
-        FOREIGN KEY (tagId) REFERENCES tags(id) ON DELETE CASCADE
-      );
-
-      CREATE INDEX IF NOT EXISTS idx_note_tags_note ON note_tags(noteId);
-      CREATE INDEX IF NOT EXISTS idx_note_tags_tag ON note_tags(tagId);
-
-      CREATE TABLE IF NOT EXISTS note_snapshots (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        noteId TEXT NOT NULL,
-        content TEXT NOT NULL,
-        timestamp TEXT NOT NULL,
-        isManual INTEGER NOT NULL DEFAULT 0,
-        -- A snapshot of what was on DISK, for an external note. Its own kind
-        -- rather than a flavor of isManual: the original an external note is
-        -- compared against has to be identifiable outright, and code that
-        -- looked for "the one that isn't manual" would find the wrong row the
-        -- moment a second automatic snapshot existed. Carries the FILE's
-        -- modified time as its timestamp, so it can legitimately sort older
-        -- than snapshots already present.
-        isFromDisk INTEGER NOT NULL DEFAULT 0,
-        FOREIGN KEY (noteId) REFERENCES notes(id) ON DELETE CASCADE
-      );
-
-      CREATE INDEX IF NOT EXISTS idx_note_snapshots_note_timestamp
-      ON note_snapshots(noteId, timestamp DESC);
-
-      -- Each note's stored text (see writeStoredContent). This is where an
-      -- external note's content lives, and the copy readStoredNoteContent
-      -- serves for every other note. A plain table keyed on the note id: it
-      -- used to be an FTS5 table (notes_fts), which tokenised the whole
-      -- document on every save for a full-text index nothing ever queried.
-      CREATE TABLE IF NOT EXISTS note_content (
-        noteId TEXT PRIMARY KEY,
-        title TEXT NOT NULL,
-        content TEXT NOT NULL
-      );
-
       CREATE TABLE IF NOT EXISTS texture_pattern_cache (
         surface TEXT NOT NULL,
         width INTEGER NOT NULL,
@@ -4020,15 +2353,6 @@ export class DatabaseService {
 
       -- ui_loadout_meta held the old Custom button's target; gone with it.
       DROP TABLE IF EXISTS ui_loadout_meta;
-
-      -- Generic app-level key/value store -- small, cross-cutting flags that
-      -- don't belong to any one feature's own table. First user: helpGuideNote.ts's content-hash
-      -- gate, so a startup with an unchanged guide can skip reseeding it
-      -- entirely instead of unconditionally rewriting it every launch.
-      CREATE TABLE IF NOT EXISTS app_meta (
-        key TEXT PRIMARY KEY,
-        value TEXT NOT NULL
-      );
 
       CREATE TABLE IF NOT EXISTS music_songs (
         id          INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -4105,104 +2429,7 @@ export class DatabaseService {
       );
 
       CREATE INDEX IF NOT EXISTS idx_note_tabs_section_position ON note_tabs(sectionId, position);
-
-      -- A note can be a chapter of at most one parent, ever -- enforced by
-      -- idx_chapters_chapterNoteId_unique below (added via migration, since
-      -- ALTER TABLE can't add a UNIQUE constraint directly on an existing
-      -- table). The (parentNoteId, chapterNoteId) pair below is redundant
-      -- with that global constraint but harmless to keep.
-      CREATE TABLE IF NOT EXISTS chapters (
-        id            INTEGER PRIMARY KEY AUTOINCREMENT,
-        parentNoteId  TEXT    NOT NULL,
-        position      INTEGER NOT NULL,
-        chapterNoteId TEXT    NOT NULL,
-        -- User-assignable label ($noteid section chapterId link syntax,
-        -- chapter-bar right-click) -- same normalization/dedup rules as
-        -- notes.assignedId, but scoped per parentNoteId instead of globally.
-        -- Null until first assigned; displayed as the chapter bar's
-        -- placeholder ("...") until then.
-        chapterId     TEXT,
-        UNIQUE (parentNoteId, chapterNoteId),
-        CHECK (parentNoteId != chapterNoteId),
-        FOREIGN KEY (parentNoteId)  REFERENCES notes(id) ON DELETE CASCADE,
-        FOREIGN KEY (chapterNoteId) REFERENCES notes(id) ON DELETE CASCADE
-      );
-
-      CREATE INDEX IF NOT EXISTS idx_chapters_parent_position ON chapters(parentNoteId, position);
-
-      -- One row per flagged line. No UNIQUE(noteId, lineNumber): a live edit
-      -- can transiently remap two flags onto the same line before collision
-      -- resolution (keep-the-more-severe, done by the caller) runs and
-      -- deletes the loser via syncReviewFlags. lineHash is a cold-load
-      -- sanity check only -- see src/shared/reviewFlags.ts.
-      CREATE TABLE IF NOT EXISTS review_flags (
-        id         INTEGER PRIMARY KEY AUTOINCREMENT,
-        noteId     TEXT    NOT NULL,
-        lineNumber INTEGER NOT NULL,
-        severity   TEXT    NOT NULL CHECK (severity IN ('review', 'warning')),
-        lineHash   TEXT    NOT NULL,
-        FOREIGN KEY (noteId) REFERENCES notes(id) ON DELETE CASCADE
-      );
-
-      CREATE INDEX IF NOT EXISTS idx_review_flags_note ON review_flags(noteId);
-
-      -- Stored images (src/shared/images.ts). The bytes are kept once per
-      -- distinct image, addressed by their SHA-256; an id is a name a note
-      -- uses for them, so two ids may share bytes. mime, width and height
-      -- are read from the bytes (imageSniff.ts). origin is the file path or
-      -- URL the image came from, which a restore writes back; NULL for a
-      -- clipboard image.
-      CREATE TABLE IF NOT EXISTS image_blobs (
-        hash       TEXT    PRIMARY KEY,
-        mime       TEXT    NOT NULL,
-        width      INTEGER NOT NULL,
-        height     INTEGER NOT NULL,
-        byteLength INTEGER NOT NULL,
-        data       BLOB    NOT NULL
-      );
-
-      CREATE TABLE IF NOT EXISTS images (
-        id        TEXT PRIMARY KEY,
-        blobHash  TEXT NOT NULL REFERENCES image_blobs(hash),
-        origin    TEXT,
-        createdAt TEXT NOT NULL
-      );
-
-      -- Which stored images each note's current text uses: a cache of the
-      -- text, rewritten by writeStoredContent from imageReferencesIn and
-      -- rebuilt for every note whenever that scanner's version changes
-      -- (ensureImageReferenceIndex). Snapshots are history and not indexed.
-      CREATE TABLE IF NOT EXISTS image_refs (
-        noteId  TEXT NOT NULL,
-        imageId TEXT NOT NULL,
-        PRIMARY KEY (noteId, imageId)
-      );
-
-      CREATE INDEX IF NOT EXISTS idx_image_refs_image ON image_refs(imageId);
-
-      -- An image's own tags, the library's categories (the same tags table
-      -- notes use, so one name is one tag). The trash IS a tag, the
-      -- protected 'deleted', as for a note. Archive is NOT a tag here: an
-      -- image no note uses is archived, derived from image_refs.
-      CREATE TABLE IF NOT EXISTS image_tags (
-        imageId  TEXT    NOT NULL REFERENCES images(id) ON DELETE CASCADE,
-        tagId    INTEGER NOT NULL REFERENCES tags(id) ON DELETE CASCADE,
-        position INTEGER NOT NULL,
-        PRIMARY KEY (imageId, tagId)
-      );
-
-      -- Names an image used to have (a rename records the old one), so a
-      -- snapshot or a frozen note written before it still shows the image.
-      -- A new image taking one of these names replaces the alias.
-      CREATE TABLE IF NOT EXISTS image_aliases (
-        oldId   TEXT PRIMARY KEY,
-        imageId TEXT NOT NULL REFERENCES images(id) ON DELETE CASCADE
-      );
-
-      -- The trash used to be a table of its own; it is the 'deleted' tag now.
-      DROP TABLE IF EXISTS image_trash;
     `);
-
 
     // A fresh install always starts with exactly one (default, unnamed)
     // section — the split-view UI grows the rest from there.
@@ -4215,166 +2442,35 @@ export class DatabaseService {
         .run(DEFAULT_EDITOR_SECTION_ID);
     }
 
+    // Before the slots, which take the widths a section still holds.
+    this.ensureColumn('editor_sections', 'lastActiveNoteId', 'TEXT REFERENCES notes(id) ON DELETE SET NULL');
+    this.ensureColumn('editor_sections', 'fixedWidthPx', 'REAL');
+    this.ensureColumn('editor_sections', 'noteSlotInitialized', 'INTEGER NOT NULL DEFAULT 0');
     this.ensureEditorSlotRows();
 
-    // sourceAnchorLine/sourceAnchorText retained as dead columns (superseded
-    // by anchorBlockIndex below, per the scroll-sync rewrite -- see
-    // saveNoteUiState/getNoteUiState) rather than dropped, matching this
-    // table's existing precedent (progressPreview/progressEdit/scrollTop)
-    // for retiring columns without a drop-column migration.
-    this.ensureNotesColumn('sourceAnchorLine', 'INTEGER');
-    this.ensureNotesColumn('sourceAnchorText', 'TEXT');
-    this.ensureNotesColumn('contentChecksum', 'TEXT');
-    this.ensureNotesColumn('assignedId', 'TEXT');
-    // The canonical mode-agnostic BLOCK: an index into the note's current
-    // PreviewMarkdownBlock[] array (PreviewBlockIndex.ts), not a pixel
-    // offset or a raw line number. See docs/editor-contract.md's Viewport
-    // Model section.
-    this.ensureNotesColumn('anchorBlockIndex', 'INTEGER');
-    // Persisted structural preview-block cache, keyed to the note text via
-    // its SHA-256 checksum. Lets the first edit->preview toggle after app
-    // startup warm-start from the previous session's parse instead of
-    // re-parsing the whole document. Safe to discard (falls back to full
-    // parse) if the text or parser version changes.
-    this.ensureNotesColumn('previewBlockCache', 'TEXT');
-    // A note created as a chapter of another note (via the chapter bar's "+"
-    // button) -- excluded from every menu view (date/category/archive/trash)
-    // since it only exists to be shown through its parent's chapter bar. See
-    // the `chapters` table above for the parent/position/chapter linkage.
-    this.ensureNotesColumn('chapterOnly', 'INTEGER NOT NULL DEFAULT 0');
-    // Marks the one chapter (if any) that's the auto-generated table of
-    // contents for its parent's whole chapter family -- see
-    // regenerateAutoTocChapter, for what populates it. A dedicated flag
-    // rather than reusing chapterId (e.g. a reserved "TOC" label) deliberately:
-    // reserved "TOC" label) deliberately: chapterId is user-editable text
-    // (right-click any chapter to retype it), so a reserved string could
-    // collide with something a user typed themselves, silently reassigning
-    // "the auto-TOC chapter" identity or getting quietly renamed out from
-    // under it by resolveUniqueChapterId's own dedup suffixing. This flag
-    // can't collide with anything.
-    this.ensureNotesColumn('isAutoToc', 'INTEGER NOT NULL DEFAULT 0');
-    // Marks the one chapter (if any) that's the auto-generated Open Items
-    // (unchecked checklist items) chapter for its parent's whole chapter
-    // family -- see noteLifecycleService.ts's regenerateOpenItemsGroup and
-    // neighbors. Same "dedicated flag, not a reserved chapterId" reasoning
-    // as isAutoToc just above.
-    this.ensureNotesColumn('isAutoOpenItems', 'INTEGER NOT NULL DEFAULT 0');
-    // Marks a note as frozen in time -- see freezeNoteFamily/unfreezeNoteFamily
-    // and assertNotTimeless. Stamped on every member of a chapter family
-    // together (the root note, every real chapter, the auto-TOC chapter),
-    // not cascade-derived from a parent lookup, since freezing already has
-    // to enumerate every chapter (to clear its snapshot history) at the
-    // moment it's set. assertNotTimeless rejects every other note-mutating
-    // method in this class once this is true -- the only way to alter a
-    // timeless note again is to unfreeze it first.
-    this.ensureNotesColumn('isTimeless', 'INTEGER NOT NULL DEFAULT 0');
-    // Where a chapter was detached FROM, while it's sitting outside the
-    // `chapters` table entirely with its own 'deleted' or 'archived'
-    // protected tag applied -- see detachChapter's own doc comment for why
-    // this can't just live in the `chapters` table itself (a detached
-    // chapter has no row there at all, by design: it needs to be invisible
-    // to every single one of the many call sites that already treat "has a
-    // chapters row" as "is a live chapter of this parent" --
-    // getChapterParent, listChaptersForNote, TOC/Open-Items generation,
-    // ... -- rather than requiring every one of them to also remember to
-    // check a tag). ChapterId is remembered too, so restoring/reattaching
-    // doesn't lose an assigned id along the way. Sequence is a single
-    // global (not per-parent) monotonic counter, stamped fresh on every
-    // detach -- listChaptersIncludingArchived needs it to know which of a
-    // parent's own several archived chapters was detached most recently,
-    // to replay them back in the right order (see that method's own doc
-    // comment for why detach order, not remembered position, is what makes
-    // its reconstruction exact). All four null except during that detached
-    // window; restoreDetachedChapter clears them back to null once it
-    // reattaches.
-    this.ensureNotesColumn('detachedChapterParentId', 'TEXT');
-    this.ensureNotesColumn('detachedChapterPosition', 'INTEGER');
-    this.ensureNotesColumn('detachedChapterChapterId', 'TEXT');
-    this.ensureNotesColumn('detachedChapterSequence', 'INTEGER');
-    this.ensureChaptersColumn('chapterId', 'TEXT');
-    // Deliberately after ensureChaptersColumn, not inside the CREATE TABLE
-    // block above: on a database that already had a `chapters` table before
-    // chapterId existed, CREATE TABLE IF NOT EXISTS is a no-op, so an index
-    // referencing chapterId there would run before the ALTER TABLE that adds
-    // it -- "no such column: chapterId", aborting ensureSchema (and startup)
-    // entirely. Same reasoning, and same fix, as idx_notes_internal_id below.
-    this.requireDb().exec(`
-      CREATE INDEX IF NOT EXISTS idx_chapters_parent_chapterid ON chapters(parentNoteId, chapterId);
-    `);
-    // One-time (but idempotent -- safe to re-run every startup) migration
-    // back to "a chapter belongs to at most one parent, ever", reverting the
-    // multi-parent experiment. Order matters: dedupe before the unique index,
-    // tag merge before the orphan purge (purge would otherwise silently drop
-    // tags along with truly-orphaned notes, which is fine, but merge first
-    // means only actually-orphaned notes lose anything).
-    this.migrateChaptersToSingleParent();
-    this.migrateChapterTagsToParent();
     // The factory sets always exist (ids 2..6, `FACTORY_MUSIC_SETS`).
     this.ensureFactoryMusicSets();
     // Older databases may not yet have these tag columns.
-    this.ensureMusicSongsColumn('album', "TEXT NOT NULL DEFAULT ''");
-    this.ensureMusicSongsColumn('tagsRead', 'INTEGER NOT NULL DEFAULT 0');
+    this.ensureColumn('music_songs', 'album', "TEXT NOT NULL DEFAULT ''");
+    this.ensureColumn('music_songs', 'tagsRead', 'INTEGER NOT NULL DEFAULT 0');
     // Thockdown Tags (shared/songTags.ts), a JSON list of names.
-    this.ensureMusicSongsColumn('customTags', "TEXT NOT NULL DEFAULT '[]'");
-    this.ensureMusicSongsColumn('embeddedTags', "TEXT NOT NULL DEFAULT '{}'");
+    this.ensureColumn('music_songs', 'customTags', "TEXT NOT NULL DEFAULT '[]'");
+    this.ensureColumn('music_songs', 'embeddedTags', "TEXT NOT NULL DEFAULT '{}'");
     // The queue (`shared/musicPool.ts`) replaced the priority rotation: a song's
     // place is its due and its liking is likes, and the rotation's two columns
     // go, so nothing can start believing them again.
-    this.ensureMusicSongsColumn('due', 'REAL');
-    this.ensureMusicSongsColumn('likes', 'INTEGER NOT NULL DEFAULT 0');
+    this.ensureColumn('music_songs', 'due', 'REAL');
+    this.ensureColumn('music_songs', 'likes', 'INTEGER NOT NULL DEFAULT 0');
     this.requireDb().exec('DROP INDEX IF EXISTS idx_music_songs_priority');
-    this.dropMusicSongsColumn('priority');
-    this.dropMusicSongsColumn('favorability');
+    this.dropColumn('music_songs', 'priority');
+    this.dropColumn('music_songs', 'favorability');
     this.settleMusicQueue();
-    this.ensureMusicSetsColumn('icon', 'TEXT');
-    this.ensureLoadoutColumn('name', 'TEXT');
-    this.ensureLoadoutColumn('icon', 'TEXT');
-    this.ensureLoadoutColumn('edited', 'INTEGER NOT NULL DEFAULT 0');
-    this.migrateStoredContentOutOfFts();
-    this.purgeParentlessChapters();
-    this.ensureNoteSnapshotsColumn('anchorBlockIndex', 'INTEGER');
-    this.ensureNoteSnapshotsColumn('isFromDisk', 'INTEGER NOT NULL DEFAULT 0');
-
-    // Notes are inserted (both on creation and on filesystem-sync upsert)
-    // without ever setting cursorPos/anchorBlockIndex/progress*, so they
-    // start at SQL NULL until the first UI-state save. The scroll columns
-    // are backfilled to their default; cursorPos is NOT, because NULL there
-    // means "no caret recorded" and getNoteUiState passes it on as such.
-    db.exec(`
-      UPDATE notes SET progressPreview = 0 WHERE progressPreview IS NULL;
-      UPDATE notes SET progressEdit = 0 WHERE progressEdit IS NULL;
-      UPDATE notes SET anchorBlockIndex = 0 WHERE anchorBlockIndex IS NULL;
-    `);
-    this.ensureEditorSectionsColumn('lastActiveNoteId', 'TEXT REFERENCES notes(id) ON DELETE SET NULL');
-    this.ensureEditorSectionsColumn('fixedWidthPx', 'REAL');
-    this.ensureEditorSectionsColumn('noteSlotInitialized', 'INTEGER NOT NULL DEFAULT 0');
-    this.ensureNoteTabsColumn('lastActiveChapterNoteId', 'TEXT REFERENCES notes(id) ON DELETE SET NULL');
-
-    this.requireDb().exec(`
-      CREATE INDEX IF NOT EXISTS idx_notes_internal_id ON notes(assignedId);
-    `);
-
-    // Where a note's `.md` file was. The database became the only store of
-    // a note's text (retireNotesFolder), and nothing reads the column, so it
-    // is removed rather than left for code to start believing again.
-    this.dropNotesColumn('filePath');
-  }
-
-  private dropNotesColumn(columnName: string): void {
-    const db = this.requireDb();
-    const columns = db.prepare('PRAGMA table_info(notes)').all() as Array<{ name: string }>;
-    if (!columns.some((column) => column.name === columnName)) return;
-    db.exec(`ALTER TABLE notes DROP COLUMN ${columnName}`);
-  }
-
-  private ensureNotesColumn(columnName: string, columnDefinition: string): void {
-    const db = this.requireDb();
-    const columns = db.prepare('PRAGMA table_info(notes)').all() as Array<{ name: string }>;
-    if (columns.some((column) => column.name === columnName)) {
-      return;
-    }
-
-    db.exec(`ALTER TABLE notes ADD COLUMN ${columnName} ${columnDefinition}`);
+    this.ensureColumn('music_sets', 'icon', 'TEXT');
+    this.ensureColumn('ui_loadout_entries', 'name', 'TEXT');
+    this.ensureColumn('ui_loadout_entries', 'icon', 'TEXT');
+    this.ensureColumn('ui_loadout_entries', 'edited', 'INTEGER NOT NULL DEFAULT 0');
+    this.ensureColumn('note_tabs', 'lastActiveChapterNoteId', 'TEXT REFERENCES notes(id) ON DELETE SET NULL');
+    db.exec('CREATE INDEX IF NOT EXISTS idx_note_tabs_note ON note_tabs(noteId)');
   }
 
   /**
@@ -4414,589 +2510,9 @@ export class DatabaseService {
     tx();
   }
 
-  private ensureEditorSectionsColumn(columnName: string, columnDefinition: string): void {
-    const db = this.requireDb();
-    const columns = db.prepare('PRAGMA table_info(editor_sections)').all() as Array<{ name: string }>;
-    if (columns.some((column) => column.name === columnName)) {
-      return;
-    }
 
-    db.exec(`ALTER TABLE editor_sections ADD COLUMN ${columnName} ${columnDefinition}`);
-  }
 
-  private ensureNoteTabsColumn(columnName: string, columnDefinition: string): void {
-    const db = this.requireDb();
-    const columns = db.prepare('PRAGMA table_info(note_tabs)').all() as Array<{ name: string }>;
-    if (columns.some((column) => column.name === columnName)) {
-      return;
-    }
 
-    db.exec(`ALTER TABLE note_tabs ADD COLUMN ${columnName} ${columnDefinition}`);
-  }
 
-  private ensureNoteSnapshotsColumn(columnName: string, columnDefinition: string): void {
-    const db = this.requireDb();
-    const columns = db.prepare('PRAGMA table_info(note_snapshots)').all() as Array<{ name: string }>;
-    if (columns.some((column) => column.name === columnName)) {
-      return;
-    }
 
-    db.exec(`ALTER TABLE note_snapshots ADD COLUMN ${columnName} ${columnDefinition}`);
-  }
-
-  private dropMusicSongsColumn(columnName: string): void {
-    const db = this.requireDb();
-    const columns = db.prepare('PRAGMA table_info(music_songs)').all() as Array<{ name: string }>;
-    if (!columns.some((column) => column.name === columnName)) return;
-    db.exec(`ALTER TABLE music_songs DROP COLUMN ${columnName}`);
-  }
-
-  private ensureMusicSongsColumn(columnName: string, columnDefinition: string): void {
-    const db = this.requireDb();
-    const columns = db.prepare('PRAGMA table_info(music_songs)').all() as Array<{ name: string }>;
-    if (columns.some((column) => column.name === columnName)) {
-      return;
-    }
-
-    db.exec(`ALTER TABLE music_songs ADD COLUMN ${columnName} ${columnDefinition}`);
-  }
-
-  private ensureLoadoutColumn(columnName: string, columnDefinition: string): void {
-    const db = this.requireDb();
-    const columns = db.prepare('PRAGMA table_info(ui_loadout_entries)').all() as Array<{ name: string }>;
-    if (columns.some((column) => column.name === columnName)) return;
-    db.exec(`ALTER TABLE ui_loadout_entries ADD COLUMN ${columnName} ${columnDefinition}`);
-  }
-
-  private ensureMusicSetsColumn(columnName: string, columnDefinition: string): void {
-    const db = this.requireDb();
-    const columns = db.prepare('PRAGMA table_info(music_sets)').all() as Array<{ name: string }>;
-    if (columns.some((column) => column.name === columnName)) {
-      return;
-    }
-
-    db.exec(`ALTER TABLE music_sets ADD COLUMN ${columnName} ${columnDefinition}`);
-  }
-
-  private ensureChaptersColumn(columnName: string, columnDefinition: string): void {
-    const db = this.requireDb();
-    const columns = db.prepare('PRAGMA table_info(chapters)').all() as Array<{ name: string }>;
-    if (columns.some((column) => column.name === columnName)) {
-      return;
-    }
-
-    db.exec(`ALTER TABLE chapters ADD COLUMN ${columnName} ${columnDefinition}`);
-  }
-
-  /**
-   * Reverts the multi-parent chapter experiment: a chapter note can only
-   * ever belong to one parent. For any chapterNoteId still attached to more
-   * than one parent (left over from before this migration), keeps the
-   * oldest attachment (lowest `chapters.id`) and drops the rest, then adds a
-   * unique index enforcing this going forward. ALTER TABLE can't add a
-   * UNIQUE constraint to an existing table, hence the index rather than a
-   * rewritten CREATE TABLE.
-   */
-  private migrateChaptersToSingleParent(): void {
-    const db = this.requireDb();
-    db.exec(`
-      DELETE FROM chapters
-      WHERE id NOT IN (SELECT MIN(id) FROM chapters GROUP BY chapterNoteId);
-      CREATE UNIQUE INDEX IF NOT EXISTS idx_chapters_chapterNoteId_unique ON chapters(chapterNoteId);
-    `);
-  }
-
-  /**
-   * Chapters have no *regular* tag life of their own -- tags always belong
-   * to the parent note. Merges any regular tags still sitting on a
-   * `chapterOnly` note (leftover from before chapters stopped exposing
-   * their own tag bar) up onto that chapter's parent, then clears just
-   * those rows.
-   *
-   * Protected tags ('archived'/'deleted'/the external-file tag) are
-   * deliberately left untouched here -- unlike regular tags, a chapter's
-   * own archived/deleted state is real per-chapter data (see
-   * ChapterBar.tsx's archive/delete split pill), not a stray leftover to
-   * fold into the parent. Getting this filter wrong would silently strip
-   * that state back off the chapter on every single app boot, since this
-   * migration re-runs idempotently on every startup -- exactly the kind of
-   * bug this codebase has shipped more than once (see CLAUDE.md's state-
-   * persistence contract for the general pattern).
-   */
-  private migrateChapterTagsToParent(): void {
-    const db = this.requireDb();
-    const orphanTagRows = db.prepare(`
-      SELECT nt.noteId AS chapterNoteId, nt.tagId AS tagId, c.parentNoteId AS parentNoteId, t.name AS tagName
-      FROM note_tags nt
-      JOIN notes n ON n.id = nt.noteId AND n.chapterOnly = 1
-      JOIN chapters c ON c.chapterNoteId = nt.noteId
-      JOIN tags t ON t.id = nt.tagId
-    `).all() as Array<{ chapterNoteId: string; tagId: number; parentNoteId: string; tagName: string }>;
-
-    const regularTagRows = orphanTagRows.filter((row) => !PROTECTED_TAGS.includes(row.tagName as typeof PROTECTED_TAGS[number]));
-    if (regularTagRows.length === 0) return;
-
-    const insertOntoParentStmt = db.prepare(`
-      INSERT OR IGNORE INTO note_tags (noteId, tagId, position)
-      VALUES (?, ?, (SELECT COALESCE(MAX(position), -1) + 1 FROM note_tags WHERE noteId = ?))
-    `);
-    const clearChapterTagStmt = db.prepare('DELETE FROM note_tags WHERE noteId = ? AND tagId = ?');
-
-    const tx = db.transaction(() => {
-      for (const row of regularTagRows) {
-        insertOntoParentStmt.run(row.parentNoteId, row.tagId, row.parentNoteId);
-        clearChapterTagStmt.run(row.chapterNoteId, row.tagId);
-      }
-    });
-    tx();
-  }
-
-  /**
-   * A note's stored text, written or replaced (and removed, below).
-   *
-   * The only two writers of note_content. The text used to live in an FTS5
-   * table addressed with `WHERE noteId = ?`, which FTS5 cannot index (every
-   * lookup read every stored document), and whose every write tokenised the
-   * whole text for a search index nothing queries -- measured on a 2MB
-   * external note as ~200ms synchronous on import and ~90ms on each save,
-   * plus a per-note scan of the whole index on every launch, since the
-   * notes folder was then re-read into every note's row at startup.
-   */
-  private writeStoredContent(noteId: string, title: string, content: string): void {
-    const db = this.requireDb();
-    db.transaction(() => {
-      db.prepare(`
-        INSERT INTO note_content (noteId, title, content) VALUES (?, ?, ?)
-        ON CONFLICT(noteId) DO UPDATE SET title = excluded.title, content = excluded.content
-      `).run(noteId, title, content);
-      this.indexImageReferences(noteId, content);
-    })();
-  }
-
-  private removeStoredContent(noteId: string): void {
-    const db = this.requireDb();
-    db.prepare('DELETE FROM note_content WHERE noteId = ?').run(noteId);
-    db.prepare('DELETE FROM image_refs WHERE noteId = ?').run(noteId);
-  }
-
-  // Stored images (src/shared/images.ts) ----------------------------------
-
-  private indexImageReferences(noteId: string, content: string): void {
-    const db = this.requireDb();
-    db.prepare('DELETE FROM image_refs WHERE noteId = ?').run(noteId);
-    const insert = db.prepare('INSERT OR IGNORE INTO image_refs (noteId, imageId) VALUES (?, ?)');
-    for (const imageId of imageReferencesIn(content)) insert.run(noteId, imageId);
-  }
-
-  /** Rebuilds image_refs for every note when the scanner that fills it has changed since it was last built. */
-  private ensureImageReferenceIndex(): void {
-    const version = String(IMAGE_REFERENCE_SCANNER_VERSION);
-    if (this.getAppMeta(IMAGE_REFS_SCANNER_KEY) === version) return;
-    const db = this.requireDb();
-    db.transaction(() => {
-      db.prepare('DELETE FROM image_refs').run();
-      // Read in full first: better-sqlite3 refuses a write on a connection
-      // while one of its statements is still iterating.
-      for (const row of db.prepare('SELECT noteId, content FROM note_content').all() as Array<{ noteId: string; content: string }>) {
-        this.indexImageReferences(row.noteId, row.content);
-      }
-      this.setAppMeta(IMAGE_REFS_SCANNER_KEY, version);
-    })();
-  }
-
-  /**
-   * Stores an image and names it. The same bytes from the same origin keep
-   * the id they already have, so dropping one file twice makes one image;
-   * anything else is a new id, `&n` (bytes already stored are shared).
-   */
-  importImage(request: ImageImportRequest): ImageImportResult {
-    const bytes = request.bytes;
-    if (bytes.byteLength > MAX_STORED_IMAGE_BYTES) return { ok: false, reason: 'too-large' };
-    const sniffed = sniffImage(bytes);
-    if (!sniffed) return { ok: false, reason: 'not-an-image' };
-    const hash = createHash('sha256').update(bytes).digest('hex');
-    const db = this.requireDb();
-    return db.transaction((): ImageImportResult => {
-      const requested = request.requestedId ? normalizeImageId(request.requestedId) : null;
-      const blobOf = (id: string) => (db.prepare('SELECT blobHash FROM images WHERE id = ?').get(id) as { blobHash: string } | undefined)?.blobHash;
-      if (requested) {
-        // The name already means these bytes: nothing to store.
-        if (blobOf(requested) === hash) return { ok: true, id: requested };
-      } else {
-        const existing = db.prepare('SELECT id FROM images WHERE blobHash = ? AND origin IS ? ORDER BY createdAt LIMIT 1')
-          .get(hash, request.origin) as { id: string } | undefined;
-        if (existing) return { ok: true, id: existing.id };
-      }
-      db.prepare(`
-        INSERT OR IGNORE INTO image_blobs (hash, mime, width, height, byteLength, data) VALUES (?, ?, ?, ?, ?, ?)
-      `).run(hash, sniffed.mime, sniffed.width, sniffed.height, bytes.byteLength, Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength));
-      let id: string;
-      if (requested) {
-        // Taken by other bytes: the next free -n, which may itself already
-        // name these bytes from an earlier store.
-        id = requested;
-        for (let n = 2; blobOf(id) !== undefined && blobOf(id) !== hash; n += 1) id = `${requested}-${n}`;
-        if (blobOf(id) === hash) return { ok: true, id };
-      } else {
-        const ids = (db.prepare('SELECT id FROM images').all() as Array<{ id: string }>).map((row) => row.id);
-        id = buildNextAutoImageId(ids);
-      }
-      db.prepare('INSERT INTO images (id, blobHash, origin, createdAt) VALUES (?, ?, ?, ?)')
-        .run(id, hash, request.origin, new Date().toISOString());
-      // A new image takes its name back from an old one's alias.
-      db.prepare('DELETE FROM image_aliases WHERE oldId = ?').run(id);
-      return { ok: true, id };
-    })();
-  }
-
-  /** The stored image each id names: the hash its bytes are served under, and its size. */
-  resolveImages(ids: string[]): Record<string, { hash: string; width: number; height: number; origin: string | null; trashed: number } | null> {
-    const lookup = this.requireDb().prepare(`
-      SELECT images.blobHash AS hash, image_blobs.width AS width, image_blobs.height AS height, images.origin AS origin,
-             (${IMAGE_TRASHED}) AS trashed
-      FROM images JOIN image_blobs ON image_blobs.hash = images.blobHash WHERE images.id = ?
-    `);
-    const alias = this.requireDb().prepare('SELECT imageId FROM image_aliases WHERE oldId = ?');
-    const resolved: Record<string, { hash: string; width: number; height: number; origin: string | null; trashed: number } | null> = {};
-    for (const id of ids) {
-      const canonical = normalizeImageId(id);
-      // A name in use wins; one an image used to have finds it through its alias.
-      const name = canonical && (lookup.get(canonical) ? canonical : (alias.get(canonical) as { imageId: string } | undefined)?.imageId);
-      resolved[id] = (name ? lookup.get(name) as { hash: string; width: number; height: number; origin: string | null; trashed: number } | undefined : undefined) ?? null;
-    }
-    return resolved;
-  }
-
-  /** An image's bytes and type by the hash it is served under; null when nothing is stored there. */
-  readImageBlob(hash: string): { mime: string; data: Buffer } | null {
-    return (this.requireDb().prepare('SELECT mime, data FROM image_blobs WHERE hash = ?').get(hash) as { mime: string; data: Buffer } | undefined) ?? null;
-  }
-
-  /** Every stored image with its tags, use count and trash state, newest first (src/shared/images.ts StoredImageSummary, minus src). */
-  listImages(): Array<Omit<StoredImageSummary, 'src'> & { hash: string }> {
-    const db = this.requireDb();
-    const rows = db.prepare(`
-      SELECT images.id AS id, images.blobHash AS hash, image_blobs.width AS width, image_blobs.height AS height,
-             image_blobs.mime AS mime, image_blobs.byteLength AS byteLength, images.origin AS origin,
-             images.createdAt AS createdAt, (${IMAGE_USE_COUNT}) AS useCount
-      FROM images
-      JOIN image_blobs ON image_blobs.hash = images.blobHash
-      ORDER BY images.createdAt DESC, images.id ASC
-    `).all() as Array<Omit<StoredImageSummary, 'src' | 'tags'> & { hash: string }>;
-    const tags = new Map<string, string[]>();
-    for (const row of db.prepare(`
-      SELECT image_tags.imageId AS imageId, tags.name AS name FROM image_tags
-      JOIN tags ON tags.id = image_tags.tagId ORDER BY image_tags.imageId, image_tags.position
-    `).all() as Array<{ imageId: string; name: string }>) {
-      const list = tags.get(row.imageId) ?? [];
-      list.push(row.name);
-      tags.set(row.imageId, list);
-    }
-    return rows.map((row) => ({ ...row, tags: tags.get(row.id) ?? [] }));
-  }
-
-  /** An image's tags in order; empty when it has none or does not exist. */
-  imageTagNames(id: string): string[] {
-    const imageId = normalizeImageId(id);
-    if (!imageId) return [];
-    return (this.requireDb().prepare(`
-      SELECT tags.name AS name FROM image_tags JOIN tags ON tags.id = image_tags.tagId
-      WHERE image_tags.imageId = ? ORDER BY image_tags.position
-    `).all(imageId) as Array<{ name: string }>).map((row) => row.name);
-  }
-
-  /**
-   * Replaces an image's regular tags; answers its tags afterwards (normalized,
-   * de-duplicated). The protected ones are not the tag bar's to give or take:
-   * those it already carries ('deleted', the trash) are kept, in front, and
-   * any passed in are ignored -- only setImageTrashed moves an image in or out.
-   */
-  setImageTags(id: string, rawTags: string[]): string[] {
-    const imageId = normalizeImageId(id);
-    const db = this.requireDb();
-    if (!imageId || !db.prepare('SELECT 1 FROM images WHERE id = ?').get(imageId)) return [];
-    const isProtected = (tag: string) => PROTECTED_TAGS.includes(tag as typeof PROTECTED_TAGS[number]);
-    const tags = [
-      ...this.imageTagNames(imageId).filter(isProtected),
-      ...uniqueNormalizedTags(rawTags).filter((tag) => !isProtected(tag)),
-    ];
-    const findTag = db.prepare('SELECT id FROM tags WHERE name = ?');
-    const insertTag = db.prepare('INSERT INTO tags (name) VALUES (?)');
-    db.transaction(() => {
-      db.prepare('DELETE FROM image_tags WHERE imageId = ?').run(imageId);
-      const insert = db.prepare('INSERT INTO image_tags (imageId, tagId, position) VALUES (?, ?, ?)');
-      tags.forEach((tag, position) => {
-        const tagId = (findTag.get(tag) as { id: number } | undefined)?.id ?? Number(insertTag.run(tag).lastInsertRowid);
-        insert.run(imageId, tagId, position);
-      });
-    })();
-    return tags;
-  }
-
-  setImageTrashed(id: string, trashed: boolean): void {
-    const imageId = normalizeImageId(id);
-    if (!imageId) return;
-    const db = this.requireDb();
-    db.transaction(() => {
-      if (!db.prepare('SELECT 1 FROM images WHERE id = ?').get(imageId)) return;
-      const tagId = (db.prepare("SELECT id FROM tags WHERE name = 'deleted'").get() as { id: number } | undefined)?.id
-        ?? Number(db.prepare("INSERT INTO tags (name) VALUES ('deleted')").run().lastInsertRowid);
-      if (trashed) {
-        // In front of the image's own tags, where a note's protected tag sits.
-        db.prepare(`
-          INSERT OR IGNORE INTO image_tags (imageId, tagId, position)
-          VALUES (?, ?, (SELECT COALESCE(MIN(position), 0) - 1 FROM image_tags WHERE imageId = ?))
-        `).run(imageId, tagId, imageId);
-      } else {
-        db.prepare('DELETE FROM image_tags WHERE imageId = ? AND tagId = ?').run(imageId, tagId);
-      }
-    })();
-  }
-
-  /** Removes a trashed image no note uses for good; its bytes go too when no other name uses them. */
-  purgeImage(id: string): boolean {
-    const imageId = normalizeImageId(id);
-    if (!imageId) return false;
-    const db = this.requireDb();
-    return db.transaction(() => {
-      if (!db.prepare(`SELECT 1 FROM images WHERE id = ? AND ${IMAGE_TRASHED}`).get(imageId)) return false;
-      // A note still uses it: deleting it would break that note, so it waits
-      // until the reader has taken it out of them.
-      if ((db.prepare(`SELECT (${IMAGE_USE_COUNT}) AS uses FROM images WHERE id = ?`).get(imageId) as { uses: number }).uses > 0) return false;
-      const hash = (db.prepare('SELECT blobHash FROM images WHERE id = ?').get(imageId) as { blobHash: string } | undefined)?.blobHash;
-      db.prepare('DELETE FROM images WHERE id = ?').run(imageId);
-      if (hash && !db.prepare('SELECT 1 FROM images WHERE blobHash = ?').get(hash)) {
-        db.prepare('DELETE FROM image_blobs WHERE hash = ?').run(hash);
-      }
-      return true;
-    })();
-  }
-
-  /**
-   * Renames an image (ImagesApi.renameImage): the row and everything keyed by
-   * it, an alias from the old name, and the stored text of every note the
-   * reference index lists -- except open notes (the renderer edits those) and
-   * frozen ones (history keeps the old name and resolves it by the alias).
-   */
-  renameImage(request: { id: string; newId: string; openNoteIds: string[] }): ImageRenameResult {
-    const from = normalizeImageId(request.id);
-    const to = normalizeImageId(request.newId);
-    if (!from || !to) return { ok: false, reason: 'invalid' };
-    const db = this.requireDb();
-    return db.transaction((): ImageRenameResult => {
-      if (!db.prepare('SELECT 1 FROM images WHERE id = ?').get(from)) return { ok: false, reason: 'missing' };
-      if (to === from) return { ok: true, id: to, rewrittenNoteIds: [] };
-      if (db.prepare('SELECT 1 FROM images WHERE id = ?').get(to)) return { ok: false, reason: 'taken' };
-      // The rows keyed by the id move together; the foreign keys are checked
-      // when the transaction commits rather than between the updates.
-      db.pragma('defer_foreign_keys = ON');
-      db.prepare('UPDATE images SET id = ? WHERE id = ?').run(to, from);
-      db.prepare('UPDATE image_tags SET imageId = ? WHERE imageId = ?').run(to, from);
-      db.prepare('UPDATE image_aliases SET imageId = ? WHERE imageId = ?').run(to, from);
-      db.prepare('DELETE FROM image_aliases WHERE oldId = ?').run(to);
-      db.prepare('INSERT OR REPLACE INTO image_aliases (oldId, imageId) VALUES (?, ?)').run(from, to);
-
-      const open = new Set(request.openNoteIds);
-      const rewritten: string[] = [];
-      const users = db.prepare(`
-        SELECT note_content.noteId AS noteId, note_content.title AS title, note_content.content AS content, notes.isTimeless AS isTimeless
-        FROM image_refs JOIN note_content ON note_content.noteId = image_refs.noteId
-        JOIN notes ON notes.id = image_refs.noteId
-        WHERE image_refs.imageId = ?
-      `).all(from) as Array<{ noteId: string; title: string; content: string; isTimeless: number }>;
-      for (const user of users) {
-        if (open.has(user.noteId) || user.isTimeless) continue;
-        const next = renameImageReferences(user.content, from, to);
-        if (next === null) continue;
-        this.writeStoredContent(user.noteId, user.title, next);
-        rewritten.push(user.noteId);
-      }
-      return { ok: true, id: to, rewrittenNoteIds: rewritten };
-    })();
-  }
-
-  /** Every image's former names (image_aliases), by the image they now lead to. */
-  listImageAliases(): Map<string, string[]> {
-    const aliases = new Map<string, string[]>();
-    for (const row of this.requireDb().prepare('SELECT oldId, imageId FROM image_aliases ORDER BY oldId').all() as Array<{ oldId: string; imageId: string }>) {
-      const list = aliases.get(row.imageId) ?? [];
-      list.push(row.oldId);
-      aliases.set(row.imageId, list);
-    }
-    return aliases;
-  }
-
-  /** Gives an image former names back (a restored backup); a name another image now has, or an alias already has, is left alone. */
-  addImageAliases(id: string, oldIds: readonly string[]): void {
-    const imageId = normalizeImageId(id);
-    const db = this.requireDb();
-    if (!imageId || !db.prepare('SELECT 1 FROM images WHERE id = ?').get(imageId)) return;
-    const insert = db.prepare('INSERT OR IGNORE INTO image_aliases (oldId, imageId) SELECT ?, ? WHERE NOT EXISTS (SELECT 1 FROM images WHERE id = ?)');
-    for (const raw of oldIds) {
-      const oldId = normalizeImageId(raw);
-      if (oldId && oldId !== imageId) insert.run(oldId, imageId, oldId);
-    }
-  }
-
-  /** The ids of stored images a note's current text uses (the reference index). */
-  listImageReferences(noteId: string): string[] {
-    return (this.requireDb().prepare('SELECT imageId FROM image_refs WHERE noteId = ? ORDER BY imageId').all(noteId) as Array<{ imageId: string }>)
-      .map((row) => row.imageId);
-  }
-
-  /**
-   * Moves the stored text out of the FTS5 table an older build kept it in,
-   * the newest row per note winning (that table accumulated duplicates, see
-   * sanitizeDatabase's history), then drops it. Idempotent: it does nothing
-   * once notes_fts is gone.
-   */
-  private migrateStoredContentOutOfFts(): void {
-    const db = this.requireDb();
-    const hasFts = db.prepare("SELECT 1 FROM sqlite_master WHERE name = 'notes_fts'").get();
-    db.transaction(() => {
-      if (hasFts) {
-        db.prepare(`
-          INSERT INTO note_content (noteId, title, content)
-          SELECT noteId, title, content FROM notes_fts
-          WHERE rowid IN (SELECT MAX(rowid) FROM notes_fts GROUP BY noteId)
-          ON CONFLICT(noteId) DO NOTHING
-        `).run();
-        db.exec('DROP TABLE notes_fts');
-      }
-      db.exec('DROP TABLE IF EXISTS notes_fts_map');
-    })();
-  }
-
-  /**
-   * A `chapterOnly` note with no `chapters` row and no live remembered
-   * parent can't be reached from anywhere -- it isn't shown in any menu
-   * view, it isn't anyone's chapter, and nothing can ever restore it.
-   * Cleans up leftovers from prior states/bugs rather than leaving them
-   * permanently invisible. A chapter currently DETACHED (via detachChapter,
-   * sitting in Trash or an Archive fold-out) also has no `chapters` row, by design --
-   * but that's a legitimate, restorable state, not orphan garbage, as long
-   * as `detachedChapterParentId` still points at a note that exists
-   * (deleteNote purges a parent's detached chapters right alongside its
-   * attached ones, so this should be rare -- but old data, or a bug
-   * elsewhere leaving a stale pointer, are exactly what this sweep exists
-   * to catch).
-   */
-  private purgeParentlessChapters(): void {
-    const db = this.requireDb();
-    const parentless = db.prepare(`
-      SELECT id FROM notes WHERE chapterOnly = 1
-        AND id NOT IN (SELECT chapterNoteId FROM chapters)
-        AND (detachedChapterParentId IS NULL OR detachedChapterParentId NOT IN (SELECT id FROM notes))
-    `).all() as Array<{ id: string }>;
-    db.transaction(() => {
-      for (const { id } of parentless) {
-        this.removeStoredContent(id);
-        db.prepare('DELETE FROM notes WHERE id = ?').run(id);
-      }
-    })();
-  }
-
-  private ensureProtectedTags(): void {
-    const db = this.requireDb();
-    const findTagStmt = db.prepare('SELECT id FROM tags WHERE name = ?');
-    const insertTagStmt = db.prepare('INSERT INTO tags (name) VALUES (?)');
-
-    const tx = db.transaction(() => {
-      for (const tagName of PROTECTED_TAGS) {
-        const existing = findTagStmt.get(tagName) as { id: number } | undefined;
-        if (existing) continue;
-        insertTagStmt.run(tagName);
-      }
-    });
-
-    tx();
-  }
-
-  private normalizeAllTagPositions(): number {
-    const db = this.requireDb();
-    const noteIds = db.prepare('SELECT id FROM notes').all() as Array<{ id: string }>;
-    const selectTagsForNoteStmt = db.prepare('SELECT tagId FROM note_tags WHERE noteId = ? ORDER BY position ASC, tagId ASC');
-    const updatePosStmt = db.prepare('UPDATE note_tags SET position = ? WHERE noteId = ? AND tagId = ?');
-
-    let touchedCount = 0;
-    const tx = db.transaction(() => {
-      for (const { id } of noteIds) {
-        const rows = selectTagsForNoteStmt.all(id) as Array<{ tagId: number }>;
-        rows.forEach((row, index) => {
-          const info = updatePosStmt.run(index, id, row.tagId);
-          if (info.changes > 0) {
-            touchedCount += 1;
-          }
-        });
-      }
-    });
-
-    tx();
-    return touchedCount;
-  }
-
-  private writeNoteTags(noteId: string, orderedTags: string[]): void {
-    this.assertNotTimeless(noteId);
-    const db = this.requireDb();
-    const findTagStmt = db.prepare('SELECT id FROM tags WHERE name = ?');
-    const insertTagStmt = db.prepare('INSERT INTO tags (name) VALUES (?)');
-    const deleteNoteTagsStmt = db.prepare('DELETE FROM note_tags WHERE noteId = ?');
-    const insertNoteTagStmt = db.prepare('INSERT OR REPLACE INTO note_tags (noteId, tagId, position) VALUES (?, ?, ?)');
-
-    const getOrCreateTagId = (tagNameRaw: string): number => {
-      const tagName = normalizeTagName(tagNameRaw);
-      const existing = findTagStmt.get(tagName) as { id: number } | undefined;
-      if (existing) return existing.id;
-      const created = insertTagStmt.run(tagName);
-      return Number(created.lastInsertRowid);
-    };
-
-    const tx = db.transaction(() => {
-      deleteNoteTagsStmt.run(noteId);
-      orderedTags.forEach((tagName, position) => {
-        const tagId = getOrCreateTagId(tagName);
-        insertNoteTagStmt.run(noteId, tagId, position);
-      });
-    });
-
-    tx();
-  }
-
-  private findTagIdByName(tagNameRaw: string): number | null {
-    const db = this.requireDb();
-    const tagName = normalizeTagName(tagNameRaw);
-    const row = db.prepare('SELECT id FROM tags WHERE name = ?').get(tagName) as { id: number } | undefined;
-    return row?.id ?? null;
-  }
-
-  private getOrCreateTagId(tagNameRaw: string): number {
-    const db = this.requireDb();
-    const tagName = normalizeTagName(tagNameRaw);
-    const existing = db.prepare('SELECT id FROM tags WHERE name = ?').get(tagName) as { id: number } | undefined;
-    if (existing) return existing.id;
-    const created = db.prepare('INSERT INTO tags (name) VALUES (?)').run(tagName);
-    return Number(created.lastInsertRowid);
-  }
-
-  private writeTagRelations(noteId: string, orderedTagIds: number[]): void {
-    const db = this.requireDb();
-    const deleteStmt = db.prepare('DELETE FROM note_tags WHERE noteId = ?');
-    const insertStmt = db.prepare('INSERT OR REPLACE INTO note_tags (noteId, tagId, position) VALUES (?, ?, ?)');
-
-    const tx = db.transaction(() => {
-      deleteStmt.run(noteId);
-      orderedTagIds.forEach((tagId, position) => {
-        insertStmt.run(noteId, tagId, position);
-      });
-    });
-
-    tx();
-  }
-
-  private requireDb(): SqliteDatabase {
-    if (!this.db) {
-      throw new Error('DatabaseService is not initialized');
-    }
-    return this.db;
-  }
 }

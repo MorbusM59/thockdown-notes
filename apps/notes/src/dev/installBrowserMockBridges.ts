@@ -1,4 +1,4 @@
-import { buildNextAutoImageId, isImageTrashed, normalizeImageId, MAX_STORED_IMAGE_BYTES, type ImagesApi, type ResolvedImage } from '../shared/images'
+import { buildNextAutoImageId, isImageTrashed, normalizeImageId, MAX_STORED_IMAGE_BYTES, type ImagesApi, type ResolvedImage } from '@thockdown/notes/images/images'
 import type { AppState, AppStateApi, WindowState } from '../shared/appState'
 import type { UiLayoutLoadout, UiLoadoutApi, UiLoadoutEntry, UiLoadoutListResult, UiLoadoutMode } from '@thockdown/look/loadouts'
 import {
@@ -15,41 +15,42 @@ import {
   factoryLayoutName,
 } from '@thockdown/look/presets'
 import { firstFreePresetName } from '@thockdown/interaction/presetList'
-import type { TextureCacheApi, TextureCacheHit, TextureCachePurgeRequest, TextureCacheRequest } from '../shared/textures'
+import type { TextureCacheApi, TextureCacheHit, TextureCacheRequest } from '../shared/textures'
 import type { FileSyncApi } from '../shared/fileSync'
 import type {
   AddTagInput,
   CreateNoteInput,
   DeleteNoteInput,
   LoadNoteInput,
+  NoteListing,
+  NoteSnapshotEntry,
+  OpenNoteInput,
   NoteDocument,
   NoteSummary,
   NoteSummaryWithContent,
   NoteLifecycleApi,
-  NoteTagsInput,
   NoteUiState,
   NoteUiStatePayload,
   RemoveTagInput,
   RenameTagInput,
   ReorderTagsInput,
   SaveNoteInput,
-  TagSummary,
-} from '../shared/noteLifecycle'
+} from '@thockdown/notes/store/noteLifecycle'
 import type { NoteTabEntry, NoteTabsApi } from '../shared/tabs'
 import type { EditorSectionEntry, EditorSectionsApi, EditorSlotEntry } from '../shared/sections'
 import { DEFAULT_EDITOR_SECTION_ID } from '../shared/sections'
-import type { ChapterEntry, ChaptersApi } from '../shared/chapters'
-import type { ReviewFlagEntry, ReviewFlagsApi } from '../shared/reviewFlags'
-import { normalizeChapterHeadings } from '../shared/markdownHeadings'
-import { leadLineOf, resolveIdentityLabel } from '../shared/tabLabels'
-import { computeHeadingAnchors, formatHeadingAnchorFragment, formatOutlineEntryLine, formatOutlineRootTitleLine, parseMarkdownHeading, stripMarkdownInlineFormatting } from '../shared/tableOfContentsText'
-import { formatInternalNoteLink } from '../shared/internalNoteLinks'
+import type { ChapterEntry, ChapterListChange, ChaptersApi } from '@thockdown/notes/store/chapters'
+import type { ReviewFlagEntry, ReviewFlagsApi } from '@thockdown/notes/editor/reviewFlags'
+import { normalizeChapterHeadings } from '@thockdown/notes/text/markdownHeadings'
+import { leadLineOf, resolveIdentityLabel } from '@thockdown/notes/store/tabLabels'
+import { computeHeadingAnchors, formatHeadingAnchorFragment, formatOutlineEntryLine, formatOutlineRootTitleLine, parseMarkdownHeading, stripMarkdownInlineFormatting } from '@thockdown/notes/text/tableOfContentsText'
+import { formatInternalNoteLink } from '@thockdown/notes/text/internalNoteLinks'
 import {
   HELP_GUIDE_CHAPTER_IDS,
   HELP_GUIDE_ROOT_ID,
 } from '../shared/helpGuide'
-import { buildNextAutoAssignedId, normalizeAssignedIdInput } from '../shared/assignedIds'
-import { assembleOpenItemsText, buildOpenItemsGroupMarkdown, checklistStateChanged, findOpenItemSourceAtLine, parseOpenItemsGroups, toggleChecklistItemByText } from '../shared/openItemsText'
+import { buildNextAutoAssignedId, normalizeAssignedIdInput } from '@thockdown/notes/store/assignedIds'
+import { assembleOpenItemsText, buildOpenItemsGroupMarkdown, checklistStateChanged, type OpenItemSource, parseOpenItemsGroups, toggleChecklistItem } from '@thockdown/notes/text/openItemsText'
 import { stableStringify } from '../shared/stableStringify'
 import { resetMenuWithPreservedPresets } from '../shared/appStateReset'
 
@@ -104,14 +105,14 @@ function deriveTitle(text: string): string {
 
 /**
  * A note as this mock stores it: a NoteDocument without the fields derived
- * from its text (`contentText`, `leadLine`), which are rebuilt on the way out
+ * from its text (`leadLine`), which is rebuilt on the way out
  * (toDocument, toSummary) rather than persisted -- the whole store is
  * re-serialised on every write, and the content twice over would double that.
  */
-type MockNote = Omit<NoteDocument, 'contentText' | 'leadLine'>
+type MockNote = Omit<NoteDocument, 'leadLine'>
 
 function toDocument(note: MockNote): NoteDocument {
-  return { ...note, contentText: note.text, leadLine: leadLineOf(note.text) }
+  return { ...note, leadLine: leadLineOf(note.text) }
 }
 
 function normalizeDocument(note: MockNote): MockNote {
@@ -123,7 +124,7 @@ function normalizeDocument(note: MockNote): MockNote {
     : []
   return {
     id: String(note.id),
-    fileName: note.fileName || `${String(note.id)}.md`,
+    fileName: note.externalPath?.split('/').pop() || note.fileName || `${String(note.id)}.md`,
     title: deriveTitle(text),
     tags,
     createdAtMs,
@@ -157,10 +158,8 @@ function toSummary(note: MockNote): NoteSummaryWithContent {
     chapterParentId: note.chapterParentId ?? null,
     chapterId: note.chapterId ?? null,
     detachedChapterParentId: note.detachedChapterParentId ?? null,
-    // The real app derives this from the on-disk file minus any legacy
-    // metadata header (readSummary in noteLifecycleService.ts); the mock has
-    // no such header, so the live text itself already is the content text.
-    // Needed for internal `$id#anchor-id` link navigation (and now
+    // The live text itself: the mock's notes carry no legacy metadata header
+    // for the content text to be taken from. Needed for internal `$id#anchor-id` link navigation (and now
     // `§chapter-id`) to find anchor definitions -- without this, every such
     // link silently no-ops in the browser mock regardless of whether the
     // anchor actually exists.
@@ -496,6 +495,28 @@ function loadStore(): BrowserMockStore {
 
 function persistStore(store: BrowserMockStore): void {
   window.localStorage.setItem(MOCK_STORAGE_KEY, JSON.stringify(store))
+  tellChapterChanges(store)
+}
+
+const chapterListeners = new Set<(change: ChapterListChange) => void>()
+let toldChapterLists = new Map<string, string>()
+
+/** Every note's chapters, each note's in order, as databaseService.ts's `listAllChapters` gives them. */
+const allChapters = (store: BrowserMockStore): ChapterEntry[] => (
+  [...store.chapters].sort((a, b) => a.parentNoteId.localeCompare(b.parentNoteId) || a.position - b.position)
+)
+
+/** As the database's watch does (`watchChapterLists`), by comparing the lists after each write. */
+function tellChapterChanges(store: BrowserMockStore): void {
+  const lists = new Map<string, ChapterEntry[]>()
+  for (const chapter of allChapters(store)) lists.set(chapter.parentNoteId, [...lists.get(chapter.parentNoteId) ?? [], chapter])
+  const told = toldChapterLists
+  toldChapterLists = new Map([...lists].map(([parentNoteId, chapters]) => [parentNoteId, JSON.stringify(chapters)]))
+  for (const parentNoteId of new Set([...told.keys(), ...lists.keys()])) {
+    if (told.get(parentNoteId) === toldChapterLists.get(parentNoteId)) continue
+    const change = { parentNoteId, chapters: clone(lists.get(parentNoteId) ?? []) }
+    for (const listener of chapterListeners) listener(change)
+  }
 }
 
 function resetBrowserMockWorkspaceToFactoryDefaults(store: BrowserMockStore): void {
@@ -578,11 +599,21 @@ function buildNotesBridge(storeRef: { current: BrowserMockStore }): NoteLifecycl
   }
 
   return {
-    async listNotes(): Promise<NoteSummaryWithContent[]> {
-      return sortNotesDesc(storeRef.current.notes).map((note) => toSummary(note))
+    // Always the whole list: the mock keeps no record of what changed.
+    async listNotes(): Promise<NoteListing> {
+      return { revision: 0, isWhole: true, notes: sortNotesDesc(storeRef.current.notes).map((note) => toSummary(note)), deletedIds: [] }
     },
 
-    async loadNote(input: LoadNoteInput): Promise<NoteDocument> {
+    async loadNote(input: OpenNoteInput): Promise<NoteDocument> {
+      const parentNoteId = getById(input.id)?.chapterParentId
+      if (input.refreshGenerated && parentNoteId) {
+        mutate((store) => {
+          const note = store.notes.find((entry) => entry.id === input.id)
+          if (note?.isTimeless) return
+          if (note?.isAutoToc) regenerateAutoTocInStore(store, parentNoteId)
+          if (note?.isAutoOpenItems) regenerateAllOpenItemsInStore(store, parentNoteId)
+        })
+      }
       const note = getById(input.id)
       if (!note) {
         throw new Error(`Note not found: ${input.id}`)
@@ -613,7 +644,7 @@ function buildNotesBridge(storeRef: { current: BrowserMockStore }): NoteLifecycl
           detachedChapterParentId: null,
         })
         // Mirrors noteLifecycleService.ts's createNote: a genuine standalone
-        // note is born with a provisional $n id (shared/assignedIds.ts).
+        // note is born with a provisional $n id (store/assignedIds.ts).
         // An external file's temp note, as noteLifecycleService.ts's createNote
         // makes it: tagged `external`, carrying its path, and with no
         // provisional id (the external branch returns before assigning one).
@@ -689,8 +720,8 @@ function buildNotesBridge(storeRef: { current: BrowserMockStore }): NoteLifecycl
           }
         }
 
-        // No content, as the real saveNote (noteLifecycleService.ts's
-        // withoutContent): the renderer holds the text it saved.
+        // No content, as the real saveNote (noteLifecycleService.ts):
+        // the renderer holds the text it saved.
         const { contentText: _contentText, ...summary } = clone(toSummary(note))
         return summary
       })
@@ -755,11 +786,15 @@ function buildNotesBridge(storeRef: { current: BrowserMockStore }): NoteLifecycl
       return fromDiskBaselineById.get(input.id) ?? null
     },
 
-    async getNoteSnapshots(_input: LoadNoteInput): Promise<Array<{ id: number; noteId: string; content: string; timestamp: string; isManual: boolean; isFromDisk: boolean }>> {
+    async listNoteSnapshots(_input: LoadNoteInput): Promise<NoteSnapshotEntry[]> {
       return []
     },
 
-    async deleteNoteSnapshot(_input: { snapshotId: number }): Promise<void> {
+    async readNoteSnapshot(_input: { snapshotId: number }): Promise<string | null> {
+      return null
+    },
+
+    async deleteNoteSnapshots(_input: { snapshotIds: readonly number[] }): Promise<void> {
       // Browser mock does not persist snapshots.
       return
     },
@@ -778,7 +813,7 @@ function buildNotesBridge(storeRef: { current: BrowserMockStore }): NoteLifecycl
     },
 
     async branchNoteFromSnapshot(_input: { sourceNoteId: string; snapshotId: number }): Promise<NoteDocument> {
-      // Browser mock has no real snapshot history to branch from (see getNoteSnapshots above).
+      // Browser mock has no real snapshot history to branch from (see listNoteSnapshots above).
       throw new Error('Branching from a snapshot is only available in the desktop app.')
     },
 
@@ -798,7 +833,7 @@ function buildNotesBridge(storeRef: { current: BrowserMockStore }): NoteLifecycl
     // Mirrors databaseService.ts's freezeNoteFamily/unfreezeNoteFamily --
     // stamps isTimeless on the family root + its live chapters. Clearing
     // snapshot history has nothing to do here: the browser mock never
-    // persists real snapshot history to begin with (see getNoteSnapshots).
+    // persists real snapshot history to begin with (see listNoteSnapshots).
     async setNoteTimeless(input: { id: string; value: boolean }): Promise<NoteSummaryWithContent | null> {
       return mutate((store) => {
         const note = store.notes.find((entry) => entry.id === input.id)
@@ -843,14 +878,6 @@ function buildNotesBridge(storeRef: { current: BrowserMockStore }): NoteLifecycl
       })
       // As the main process does: every deleted note, chapters included.
       for (const id of deleted) for (const listener of deletedListeners) listener({ id })
-    },
-
-    async getNoteTags(input: NoteTagsInput): Promise<string[]> {
-      const note = getById(input.id)
-      if (!note) {
-        throw new Error(`Note not found: ${input.id}`)
-      }
-      return [...note.tags]
     },
 
     async addTagToNote(input: AddTagInput): Promise<string[]> {
@@ -918,17 +945,6 @@ function buildNotesBridge(storeRef: { current: BrowserMockStore }): NoteLifecycl
       })
     },
 
-    async listTags(): Promise<TagSummary[]> {
-      const usage = new Map<string, number>()
-      for (const note of storeRef.current.notes) {
-        for (const tag of note.tags) {
-          usage.set(tag, (usage.get(tag) ?? 0) + 1)
-        }
-      }
-      return Array.from(usage.entries())
-        .map(([name, usageCount]) => ({ name, usageCount }))
-        .sort((a, b) => b.usageCount - a.usageCount || a.name.localeCompare(b.name))
-    },
   }
 }
 
@@ -1005,35 +1021,6 @@ function buildTextureBridge(storeRef: { current: BrowserMockStore }): TextureCac
         }
       })
     },
-
-    async purgeCachedTextures(request?: TextureCachePurgeRequest): Promise<number> {
-      return mutate((store) => {
-        const keepSet = new Set((request?.keep ?? []).map((item) => serializeTextureKey(item)))
-        const maxEntries = Math.max(0, Math.floor(request?.maxEntries ?? 96))
-        const maxAgeMs = Math.max(0, Math.floor(request?.maxAgeMs ?? 1000 * 60 * 60 * 24 * 14))
-        const cutoff = Date.now() - maxAgeMs
-
-        const entries = Object.entries(store.textureCache)
-          .map(([key, value]) => ({ key, ...value }))
-          .sort((a, b) => b.createdAt - a.createdAt)
-
-        let retained = 0
-        let deleted = 0
-        for (const entry of entries) {
-          const isProtected = keepSet.has(entry.key)
-          const isExpired = entry.createdAt < cutoff
-          const exceedsCap = maxEntries > 0 && retained >= maxEntries
-          if (!isProtected && (isExpired || exceedsCap)) {
-            delete store.textureCache[entry.key]
-            deleted += 1
-            continue
-          }
-          retained += 1
-        }
-
-        return deleted
-      })
-    },
   }
 }
 
@@ -1077,16 +1064,15 @@ function buildLoadoutBridge(storeRef: { current: BrowserMockStore }): UiLoadoutA
       })
     },
 
-    async editActive(mode: UiLoadoutMode, loadout: UiLayoutLoadout): Promise<UiLoadoutListResult> {
+    async edit(id: number, loadout: UiLayoutLoadout): Promise<UiLoadoutListResult> {
       return mutate((store) => {
-        const sign = modeSign(mode)
-        const active = store.uiLoadoutEntries.find((entry) => entry.id * sign > 0 && entry.isActive)
+        const target = findEntry(store, id)
         const signature = stableStringify(loadout)
-        if (!active || active.signature === signature) return snapshot(store)
-        active.signature = signature
-        active.payload = clone(loadout)
-        active.updatedAt = Date.now()
-        if (idKind(active.id) === 'factory') active.edited = true
+        if (!target || target.signature === signature) return snapshot(store)
+        target.signature = signature
+        target.payload = clone(loadout)
+        target.updatedAt = Date.now()
+        if (idKind(id) === 'factory') target.edited = true
         return snapshot(store)
       })
     },
@@ -1439,7 +1425,7 @@ function dropOpenItemsGroupInStore(store: BrowserMockStore, parentNoteId: string
 }
 
 /**
- * Dev-mode mirror of noteLifecycleService.ts's regenerateOpenItemsGroup --
+ * Dev-mode mirror of noteLifecycleService.ts's refreshOpenItemsGroup --
  * see that method's own doc comment for the full reasoning. Requires the
  * auto-TOC chapter to already exist, same precondition as the real backend.
  */
@@ -1454,7 +1440,7 @@ function regenerateOpenItemsGroupInStore(store: BrowserMockStore, parentNoteId: 
   if (!changedNote || !parentNote) return
 
   // Same internal-only `@noteId` addressing regenerateAutoTocInStore uses --
-  // see the real backend's regenerateOpenItemsGroup for the full rationale.
+  // see the real backend's refreshOpenItemsGroup for the full rationale.
   // The label shown is a separate, purely cosmetic concern: a chapter's own
   // title -- its literal first line, heading markers stripped -- never the
   // chapterId. Deliberately reads the first line directly rather than going
@@ -1540,7 +1526,11 @@ function regenerateOpenItemsGroupInStore(store: BrowserMockStore, parentNoteId: 
   }
 }
 
-/** Dev-mode mirror of noteLifecycleService.ts's private resyncOpenItemsOrder. */
+function regenerateAllOpenItemsInStore(store: BrowserMockStore, parentNoteId: string): void {
+  for (const noteId of openItemsFamilyOrderInStore(store, parentNoteId)) regenerateOpenItemsGroupInStore(store, parentNoteId, noteId)
+}
+
+/** Dev-mode mirror of noteLifecycleService.ts's reorderChaptersAndSyncOpenItems. */
 function resyncOpenItemsOrderInStore(store: BrowserMockStore, parentNoteId: string): void {
   const openItemsChapter = findOpenItemsChapterInStore(store, parentNoteId)
   if (!openItemsChapter) return
@@ -1577,6 +1567,15 @@ function buildChaptersBridge(storeRef: { current: BrowserMockStore }): ChaptersA
   return {
     async listChapters(parentNoteId: string): Promise<ChapterEntry[]> {
       return sorted(storeRef.current, parentNoteId)
+    },
+
+    async listAllChapters(): Promise<ChapterEntry[]> {
+      return clone(allChapters(storeRef.current))
+    },
+
+    onChaptersChanged(callback) {
+      chapterListeners.add(callback)
+      return () => { chapterListeners.delete(callback) }
     },
 
     async createChapter(parentNoteId: string): Promise<{ chapters: ChapterEntry[]; created: NoteDocument }> {
@@ -1803,10 +1802,7 @@ function buildChaptersBridge(storeRef: { current: BrowserMockStore }): ChaptersA
           note.detachedChapterParentId = null
         }
 
-        const familyOrder = openItemsFamilyOrderInStore(store, parentNoteId)
-        for (const noteId of familyOrder) {
-          regenerateOpenItemsGroupInStore(store, parentNoteId, noteId)
-        }
+        regenerateAllOpenItemsInStore(store, parentNoteId)
 
         return { parentNoteId, chapters: sorted(store, parentNoteId) }
       })
@@ -1847,57 +1843,23 @@ function buildChaptersBridge(storeRef: { current: BrowserMockStore }): ChaptersA
       })
     },
 
-    async regenerateAutoTocChapter(parentNoteId: string): Promise<{ chapters: ChapterEntry[]; created: NoteDocument }> {
+    async toggleOpenItem(item: OpenItemSource): Promise<number | null> {
       return mutate((store) => {
-        const tocChapter = store.chapters.find((chapter) => (
-          chapter.parentNoteId === parentNoteId && store.notes.find((note) => note.id === chapter.chapterNoteId)?.isAutoToc
-        ))
-        if (!tocChapter) {
-          throw new Error(`Parent ${parentNoteId} has no auto-TOC chapter to regenerate`)
-        }
+        const sourceNote = store.notes.find((note) => note.id === item.noteId)
+        if (!sourceNote) return null
 
-        regenerateAutoTocInStore(store, parentNoteId)
-
-        const refreshed = store.notes.find((note) => note.id === tocChapter.chapterNoteId)
-        if (!refreshed) {
-          throw new Error(`Auto-TOC chapter note ${tocChapter.chapterNoteId} missing from store`)
-        }
-        return { chapters: sorted(store, parentNoteId), created: toDocument(clone(refreshed)) }
-      })
-    },
-
-    async regenerateAllOpenItems(parentNoteId: string): Promise<void> {
-      return mutate((store) => {
-        const familyOrder = openItemsFamilyOrderInStore(store, parentNoteId)
-        for (const noteId of familyOrder) {
-          regenerateOpenItemsGroupInStore(store, parentNoteId, noteId)
-        }
-      })
-    },
-
-    async toggleOpenItem(openItemsChapterNoteId: string, openItemsLineIndex: number): Promise<boolean> {
-      return mutate((store) => {
-        const openItemsNote = store.notes.find((note) => note.id === openItemsChapterNoteId)
-        if (!openItemsNote) return false
-
-        const resolved = findOpenItemSourceAtLine(openItemsNote.text, openItemsLineIndex)
-        if (!resolved) return false
-
-        const sourceNote = store.notes.find((note) => note.id === resolved.noteId)
-        if (!sourceNote) return false
-
-        const nextText = toggleChecklistItemByText(sourceNote.text, resolved.itemText, resolved.occurrenceIndex)
-        if (nextText === null) return false
+        const toggled = toggleChecklistItem(sourceNote.text, item)
+        if (toggled === null) return null
 
         // Deliberately skip regenerateOpenItemsGroupInStore -- same
-        // skipAutoChapterHooks behavior as the real backend, so the Open
+        // behavior as the real backend, so the Open
         // Items chapter currently on screen doesn't change out from under
         // the click.
-        sourceNote.text = nextText
+        sourceNote.text = toggled.text
         sourceNote.updatedAtMs = Date.now()
-        sourceNote.sizeBytes = nextText.length
-        sourceNote.title = deriveTitle(nextText)
-        return true
+        sourceNote.sizeBytes = toggled.text.length
+        sourceNote.title = deriveTitle(toggled.text)
+        return toggled.index
       })
     },
   }
@@ -2050,12 +2012,10 @@ function buildSectionsBridge(storeRef: { current: BrowserMockStore }): EditorSec
     },
 
     async removeSection(id: string): Promise<EditorSectionEntry[]> {
-      return mutate((store) => {
-        if (id === DEFAULT_EDITOR_SECTION_ID) return sorted(store)
-        store.editorSections = store.editorSections.filter((section) => section.id !== id)
-        store.noteTabs = store.noteTabs.filter((tab) => tab.sectionId !== id)
-        return sorted(store)
+      mutate((store) => {
+        store.editorSections = store.editorSections.map((section) => (section.id === id ? { ...section, name: null } : section))
       })
+      return this.closeSlot(id)
     },
 
     async reorderSections(orderedSectionIds: string[]): Promise<EditorSectionEntry[]> {
@@ -2146,7 +2106,7 @@ function buildSectionsBridge(storeRef: { current: BrowserMockStore }): EditorSec
 // Stored images, in memory only: a page reload forgets them. The store is
 // serialized to localStorage on every write, which cannot hold image bytes.
 // Served as blob: URLs, which the real app's scheme stands in for; neither
-// the size cap nor the format check is the real one (electron/imageSniff.ts).
+// the size cap nor the format check is the real one (images/imageSniff.ts).
 function buildImagesBridge(): ImagesApi {
   const images = new Map<string, ResolvedImage>()
   const meta = new Map<string, { tags: string[]; createdAt: string; byteLength: number }>()

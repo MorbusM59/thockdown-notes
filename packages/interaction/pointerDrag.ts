@@ -82,7 +82,6 @@ export const DRAG_THRESHOLD_PX = HOLD_GRACE_PX
  * one spelling.
  */
 export const DRAG_SOURCE_ATTRIBUTE = 'data-drag-source'
-export const DRAG_SOURCE_SELECTOR = `[${DRAG_SOURCE_ATTRIBUTE}]`
 
 /**
  * How a drag shows that it is under way. Absent, an identical copy of the
@@ -216,6 +215,13 @@ export function armPointerDrag(event: ReactPointerEvent<HTMLElement>): void {
 
   const onPointerMove = (moveEvent: PointerEvent) => {
     if (moveEvent.pointerId !== pointerId) return
+    // The button came up where the page could not hear it (over another
+    // window, a system dialog): the press is over, so it is abandoned here
+    // rather than carried by a pointer that holds nothing.
+    if ((moveEvent.buttons & 1) === 0) {
+      finish(false)
+      return
+    }
     lastClientX = moveEvent.clientX
     lastClientY = moveEvent.clientY
     if (!dataTransfer) {

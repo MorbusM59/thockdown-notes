@@ -1,7 +1,7 @@
 /// <reference types="vite/client" />
 
 interface Window {
-	thockdownNotes?: import('./shared/noteLifecycle').NoteLifecycleApi;
+	thockdownNotes?: import('@thockdown/notes/store/noteLifecycle').NoteLifecycleApi;
 	thockdownState?: import('./shared/appState').AppStateApi;
 	thockdownExternalFiles?: import('./shared/externalFiles').ExternalFilesApi;
 	thockdownTextures?: import('./shared/textures').TextureCacheApi;

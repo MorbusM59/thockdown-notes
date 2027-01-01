@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { NoteImageUse, StoredImageSummary } from '../shared/images'
+import type { NoteImageUse, StoredImageSummary } from '@thockdown/notes/images/images'
 import { GENERAL_SECONDARY_NAME } from '../shared/tagHierarchy'
 import { BEFORE_FIRST_SECTION, groupCardsBySection, imagesInView, imageUseCards } from './imageLibraryViews'
 

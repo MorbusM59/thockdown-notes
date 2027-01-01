@@ -8,6 +8,8 @@ import { DatabaseService } from './databaseService'
 import { DEFAULT_EDITOR_SECTION_ID } from '../src/shared/sections'
 import { DARK_FACTORY_PRESETS, LIGHT_FACTORY_PRESETS } from '@thockdown/look/presets'
 
+const activeLightId = (service: DatabaseService) => service.listUiLoadouts().entries.find((row) => row.id > 0 && row.isActive)!.id
+
 /**
  * Slot geometry (docs/user-workflow-design.md §1.4): a slot is the
  * side-by-side container and owns the divider layout; a section is the tab
@@ -91,6 +93,29 @@ describe('DatabaseService editor slots', () => {
     expect(geometryAt(0).widthFraction).toBe(0.2)
     expect(geometryAt(1).widthFraction).toBe(0.5)
     expect(db.listEditorSections().filter((entry) => entry.position !== null)).toHaveLength(2)
+  })
+
+  it('closes the slot of a section deleted while it is shown', () => {
+    db.createEditorSection('gone', 0)
+    db.createEditorSection('last', 1)
+    db.updateEditorSlotWidths([
+      { position: 0, widthFraction: 0.2 },
+      { position: 1, widthFraction: 0.3 },
+      { position: 2, widthFraction: 0.5 },
+    ])
+    db.removeEditorSection(db.listEditorSections().find((entry) => entry.name === 'gone')!.id)
+
+    expect(db.listEditorSections().map((entry) => [entry.name, entry.position, entry.widthFraction])).toEqual([
+      [null, 0, 0.2],
+      ['last', 1, 0.5],
+    ])
+  })
+
+  it('deletes the first collection there was like any other', () => {
+    db.renameEditorSection(DEFAULT_EDITOR_SECTION_ID, 'first')
+    db.createEditorSection('second')
+    db.removeEditorSection(DEFAULT_EDITOR_SECTION_ID)
+    expect(db.listEditorSections().map((entry) => [entry.name, entry.position])).toEqual([['second', 0]])
   })
 
   it('promotes the second section when the leftmost slot closes', () => {
@@ -199,7 +224,7 @@ describe('DatabaseService editor slots', () => {
     db.addNoteTab(namedSection.id, 'named-note')
     db.addNoteTab(transientSection.id, 'transient-note')
     db.addNoteTab(transientSection.id, 'default-note')
-    db.editActiveUiLoadout('light', { ...LIGHT_FACTORY_PRESETS[0], borderRadiusRegularPx: 19 })
+    db.editUiLoadout(activeLightId(db), { ...LIGHT_FACTORY_PRESETS[0], borderRadiusRegularPx: 19 })
     db.renameUiLoadout(1, 'Mine')
 
     db.close()
@@ -285,7 +310,7 @@ describe('DatabaseService editor slots', () => {
     const entry = (id: number) => db.listUiLoadouts().entries.find((row) => row.id === id)!
     const active = () => db.listUiLoadouts().entries.find((row) => row.id > 0 && row.isActive)!.id
 
-    db.editActiveUiLoadout('light', edited)
+    db.editUiLoadout(activeLightId(db), edited)
     expect(entry(1)).toMatchObject({ payload: edited, edited: true, name: 'Light' })
 
     // An edited factory layout survives a restart; an unedited one is rewritten.
@@ -315,5 +340,25 @@ describe('DatabaseService editor slots', () => {
     // Restoring brings a factory layout back as shipped.
     db.restoreFactoryUiLoadout(1)
     expect(entry(1)).toMatchObject({ payload: LIGHT_FACTORY_PRESETS[0], edited: false, name: 'Light', icon: 'fa-sun' })
+  })
+
+  it('opens a database whose sections are older than fixed widths', async () => {
+    // What 0.4.4 left: sections with a width share, and no slots of their own.
+    db.createEditorSection('second')
+    db.close()
+    const rawDb = new BetterSqlite3(path.join(dataRoot, 'thockdown-notes.db'))
+    rawDb.exec(`
+      UPDATE editor_sections SET widthFraction = CASE position WHEN 0 THEN 0.75 ELSE 0.25 END;
+      ALTER TABLE editor_sections DROP COLUMN fixedWidthPx;
+      ALTER TABLE editor_sections DROP COLUMN lastActiveNoteId;
+      ALTER TABLE editor_sections DROP COLUMN noteSlotInitialized;
+      DROP TABLE editor_slots;
+    `)
+    rawDb.close()
+
+    db = new DatabaseService(dataRoot)
+    await db.initialize()
+    expect(geometryAt(0)).toEqual({ widthFraction: 0.75, fixedWidthPx: null })
+    expect(geometryAt(1)).toEqual({ widthFraction: 0.25, fixedWidthPx: null })
   })
 })

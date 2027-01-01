@@ -99,7 +99,7 @@ public class PresetRecallTest {
             @Override public void onRotation(String rotationJson) { }
             @Override public void onQueue(String queueJson) { }
             @Override public void onCatalogEdited(String catalogJson) { }
-            @Override public void onFailure(String message) { failure = message; }
+            @Override public void onFailure(String message, Integer unopenedSong) { failure = message; }
             @Override public void onPoolEmptied() { }
             @Override public void onRanOut(int songId) { }
             @Override public void onFileTags(int songId, JSONObject tags, android.graphics.Bitmap cover) { }

@@ -34,8 +34,8 @@ export type SpellCheckDictionary = {
 export type SpellCheckDictionaryKind = 'user' | 'bundled' | 'custom';
 
 /**
- * What the worker loads for a dictionary: its Hunspell pair (absent for one
- * created blank, and for the user dictionary) and the reader's edits on top,
+ * What the worker loads for a dictionary: its Hunspell pair, in UTF-8 whatever
+ * the files are in (absent for one created blank, and for the user dictionary) and the reader's edits on top,
  * applied as Hunspell's run-time additions and removals.
  */
 export type SpellCheckDictionaryFiles = {
@@ -89,9 +89,9 @@ export interface SpellCheckApi {
    * Asks for dictionary files and copies in every `.dic`/`.aff` pair found:
    * a `.dic` (its `.aff` picked with it or beside it), or an `.oxt`, `.xpi`
    * or `.zip` archive holding pairs. The dictionaries installed; empty when
-   * cancelled or nothing was usable.
+   * cancelled, null when the files hold no pair.
    */
-  installDictionary(): Promise<SpellCheckDictionary[]>;
+  installDictionary(): Promise<SpellCheckDictionary[] | null>;
   /** Names a dictionary. An empty name is refused. */
   renameDictionary(id: string, label: string): Promise<boolean>;
   setDictionaryIcon(id: string, icon: string | null): Promise<boolean>;

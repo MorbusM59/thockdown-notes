@@ -1,0 +1,133 @@
+/* The page is the standard sections (OptionsFixedSection), and it stands on
+   the bottom of the pane whatever its length: the choices, last, are always
+   by the dock that takes them. */
+.quest-content {
+  min-height: 100%;
+  justify-content: flex-end;
+}
+.quest-content .sidebar-options-accordion-body {
+  font-size: calc(13px * var(--ui-font-scale));
+  line-height: 1.45;
+  color: var(--color-text-80);
+  overflow-wrap: anywhere;
+}
+.quest-lines {
+  padding: 0 var(--spacing-regular);
+}
+.quest-content .divider-entry > * + * { margin-top: var(--spacing-regular); }
+/* A log's entries are their own dividers (a blow is a row of icons and
+   figures), written as the game writes them, not as a label's capitals. */
+.quest-story .options-divider-label {
+  text-align: left;
+  text-transform: none;
+  letter-spacing: normal;
+}
+/* An action: who acted, then each thing that came of it, a pill each. */
+.quest-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-regular);
+}
+.quest-pill {
+  /* Its border is not height: a row of pills is as tall as a row of text. */
+  margin-block: -1px;
+  padding: 0 var(--spacing-regular);
+  border: 1px solid color-mix(in srgb, currentColor 30%, transparent);
+  border-radius: var(--border-radius-small);
+}
+/* The arithmetic behind a line of the fight's log: the desktop's tooltip. */
+.quest-working {
+  font-size: 0.85em;
+  opacity: 0.7;
+}
+.quest-working-pill {
+  display: flex;
+  gap: var(--spacing-regular);
+}
+.quest-working-pill > [role='text'] {
+  flex: 0 0 4.5em;
+}
+
+/* The choices, two to a row, each its icon and its name. */
+.quest-choices {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--toolbar-options-gap);
+}
+.quest-content .quest-text-button {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-regular);
+  width: 100%;
+  height: auto;
+  min-height: 44px;
+  aspect-ratio: auto;
+  padding: var(--spacing-small) var(--spacing-regular);
+  font-size: calc(13px * var(--ui-font-scale));
+  line-height: 1.2;
+  text-align: left;
+}
+.quest-text-button > .tq-icon {
+  flex: none;
+  width: 1.25em;
+  text-align: center;
+}
+
+/* The dock (QuestDock.tsx) is the dashboard's in every measure
+   (soundkeeper.css); all it adds is an icon with its figure. Beside each
+   other in a chip, one over the other in a square place. Sized from the
+   chip, so a figure of the usual length fits whatever the UI font. */
+.quest-dock-figure {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--spacing-small);
+  font-size: calc(var(--dock-chip) * 0.45);
+  line-height: 1;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.quest-dock-figure.is-stacked {
+  flex-direction: column;
+}
+.soundkeeper-dock-full > .quest-dock-figure {
+  font-size: calc(var(--dock-chip) * 0.6);
+}
+/* A single square chip (a stat) holds both lines and the gap between them. */
+.soundkeeper-dashboard-dock > :not(.soundkeeper-dock-full) > .quest-dock-figure.is-stacked {
+  gap: 1px;
+  font-size: calc(var(--dock-chip) * 0.36);
+}
+
+/* Health is read, not set: its figure is as large as the chips' beside it
+   and stays over the thumb, which passes through it at half health. */
+.quest-dock .utility-setting-scrollbar-track-label {
+  z-index: 2;
+  font-size: calc(var(--dock-chip) * 0.45);
+  color: var(--color-text-base);
+}
+
+/* What a choice does is one line, cut where the row ends. */
+.soundkeeper-dock-line .escape-menu-narration-text { white-space: pre; }
+
+/* The level on the scrollbar's track (QuestTrack.tsx), climbed from the
+   bottom: a cell per stop between the track's end gaps, the thumb filling the current one's height
+   at its own inset from the track's sides, the icon over it. */
+.quest-track {
+  display: flex;
+  flex-direction: column-reverse;
+  padding: var(--canonical-scroll-track-edge-gap) 0;
+}
+.quest-track-stop {
+  position: relative;
+  flex: 1 1 0;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--color-text-base);
+  font-size: calc(var(--canonical-scroll-thickness) * 0.5);
+}
+.quest-track-stop > .thockdown-scroll-thumb { top: 0; bottom: 0; }
+.quest-track-stop > .tq-icon { position: relative; }
+.quest-track-stop.is-ahead > .tq-icon { opacity: var(--opacity-dimmed); }

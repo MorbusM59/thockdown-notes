@@ -5,10 +5,10 @@
  *
  * Opening it plays nothing by itself: music starts from a song pressed in
  * its song list, or from the dashboard. The system's back gesture leaves it
- * for the tab it was opened from (so the scene draws no exit box); the music
- * plays on.
+ * for the tab it was opened from (`backStep` in MobileSoundscapeApp.tsx), so
+ * the scene draws no exit box; the music plays on.
  */
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useState } from 'react'
 import { useBeatGridMirror } from '@thockdown/visualizer/beat/useBeatGridMirror'
 import { liveStyleTarget } from '@thockdown/visualizer/shared/liveStyle'
 import { VisualizerScene } from '@thockdown/visualizer/visualizer/VisualizerScene'
@@ -21,11 +21,9 @@ import { measureVisualizerFrameRate } from './visualizerFrameRate'
 import { runLayerTest } from './visualizerLayerTest'
 import { visualizerBoxPx, visualizerFontForMode, type VisualizerFont } from '@thockdown/visualizer/shared/visualizerFont'
 import { monoFontFamily } from '@thockdown/visualizer/visualizer/visualizerFonts'
-import { nativeSoundscape } from './backgroundAudioHost'
-import { holdFrameWhileTyping } from './keyboardSteadyFrame'
 
-export function VisualizerPage({ onExit, colors, mode, visualizer, beatSettings, font, scale, orbGestures, twoFingers }: {
-  onExit: () => void
+/** Drawn again only for a change of what it is given: the app over it renders for many things the scene does not show. */
+export const VisualizerPage = memo(function VisualizerPage({ colors, mode, visualizer, beatSettings, font, scale, orbGestures, twoFingers }: {
   colors: VisualizerColors
   mode: 'light' | 'dark'
   visualizer: VisualizerSettings
@@ -40,7 +38,7 @@ export function VisualizerPage({ onExit, colors, mode, visualizer, beatSettings,
 }) {
   // The phone's visualizer and beat settings (visualizerStore.ts) and the
   // look preset's own colors, fed exactly as the desktop feeds them.
-  useBeatFeedback(beatSettings, visualizer, colors, null, true, mode)
+  useBeatFeedback(beatSettings, visualizer, colors, null, true, mode, false)
   // The beat's EDGE and PANE, as the desktop's editor shell draws them over
   // its scene (SectionEditorArea.tsx): the edge reads --beat-edge, the pane
   // --beat-pane and is a copy of the scene's grid outline (useBeatGridMirror).
@@ -58,22 +56,9 @@ export function VisualizerPage({ onExit, colors, mode, visualizer, beatSettings,
   // rendered once the WebView has that mode's size.
   useEffect(() => measureVisualizerFrameRate(), [])
   useEffect(() => runLayerTest(), [])
-  // The back gesture leaves the visualizer rather than the app.
-  useEffect(() => {
-    if (!nativeSoundscape) return undefined
-    void nativeSoundscape.takeBack({ taken: true })
-    const handle = nativeSoundscape.addListener('back', onExit)
-    return () => {
-      void nativeSoundscape!.takeBack({ taken: false })
-      void handle.then((h) => h.remove())
-    }
-  }, [onExit])
-  // The keyboard must not relayout the scene (keyboardSteadyFrame.ts).
-  const pageRef = useRef<HTMLDivElement | null>(null)
   const pageFont = visualizerFontForMode(font, scale > 1)
-  useEffect(() => holdFrameWhileTyping(pageRef.current!), [])
   return (
-    <div ref={pageRef} className="visualizer-page">
+    <div className="visualizer-page">
       <div className="editor-stage is-visualizer">
       <VisualizerScene
         boxPx={visualizerBoxPx(pageFont)}
@@ -91,4 +76,4 @@ export function VisualizerPage({ onExit, colors, mode, visualizer, beatSettings,
       <div ref={setBeatPaneEl} className={`editor-beat-pane${hasGrid ? ' has-grid' : ''}`} aria-hidden="true" />
     </div>
   )
-}
+})

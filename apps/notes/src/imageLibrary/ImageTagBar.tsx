@@ -1,6 +1,6 @@
 import { useEffect, useState, type DragEvent, type KeyboardEvent } from 'react'
 import { armPointerDrag } from '@thockdown/interaction/pointerDrag'
-import { normalizeTagName } from '../shared/tags'
+import { normalizeTagName } from '@thockdown/notes/store/tags'
 import { renameImage, setImageTags, useLibraryImage } from './imageLibraryStore'
 
 // THE CHAPTER BAR WHILE A SLOT SHOWS AN IMAGE: the image's id, then its own
@@ -122,6 +122,7 @@ export function ImageTagBar({ imageId }: { imageId: string }) {
                 onDragEnd={() => setDraggedIndex(null)}
                 onDrop={(event) => dropTag(event, index)}
                 data-tooltip={primedTag === tag ? `Confirm removing ${tag}` : `Remove ${tag}`}
+                // mouse-default: ends the primed state, which a finger's lift must leave in place
                 onMouseLeave={() => { if (primedTag === tag) setPrimedTag(null) }}
                 onClick={() => {
                   if (primedTag !== tag) {

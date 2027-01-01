@@ -1,6 +1,6 @@
 import { useCallback, useRef, useState } from 'react'
 import { beginCursorHold, endCursorHold } from '@thockdown/interaction/cursorHoldFeedback'
-import { HOLD_COMMIT_MS } from '@thockdown/interaction/holdTiming'
+import { HOLD_COMMIT_MS, onPressLeave } from '@thockdown/interaction/holdTiming'
 
 // Right-click-and-hold gesture for "branch this snapshot into a new note".
 // A plain right-click still opens the context menu / does nothing special --
@@ -93,10 +93,6 @@ export function useHoldToBranch(onBranch: () => void, holdMs = DEFAULT_HOLD_MS) 
     clear()
   }, [clear])
 
-  const onPointerLeave = useCallback(() => {
-    clear()
-  }, [clear])
-
   return {
     isHolding,
     progress,
@@ -105,8 +101,8 @@ export function useHoldToBranch(onBranch: () => void, holdMs = DEFAULT_HOLD_MS) 
       onContextMenu,
       onPointerDown,
       onPointerUp,
-      onPointerLeave,
-      onPointerCancel: onPointerLeave,
+      onPointerLeave: onPressLeave(clear),
+      onPointerCancel: clear,
       // The whole gesture is a right press, so it must look pressed for one
       // (see `packages/interaction/pressTracking.ts`). Declared in the bundle rather than
       // at the call site because it is a property of this behaviour, and

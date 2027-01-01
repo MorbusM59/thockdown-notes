@@ -73,7 +73,7 @@ interface NonQuantizedSmoothScrollOptions {
    * The distance to plan the journey's SHAPE from, when the real one is not a
    * pixel distance in this scroller.
    *
-   * The windowed preview (editorSection/previewWindow.ts) mounts only a few
+   * The windowed preview (packages/notes/reader/previewWindow.ts) mounts only a few
    * screenfuls at a time, so a destination twenty thousand blocks away is
    * simply not in its scroll space -- `targetScrollTopPx` can only be the far
    * edge of the current window. Left to itself this would read that as a short
@@ -94,6 +94,9 @@ interface NonQuantizedSmoothScrollOptions {
   onBridgeCut?: () => number | null;
 }
 
+
+/** How soon the next frame surely comes, on a pane not yet busy: a cut waits a frame only if the curtain still covers then. */
+const CUT_WAIT_MS = 50;
 
 /**
  * Travels to `targetScrollTopPx`.
@@ -268,6 +271,7 @@ export function scrollToNonQuantizedSmooth(
     const totalMagnitudePx = Math.abs(totalVirtualPx);
     let sweep = sweepPx;
     let jumped = false;
+    let gliding = false;
     let startTimeMs: number | null = null;
     onCancel = () => bridge.end();
 
@@ -294,7 +298,17 @@ export function scrollToNonQuantizedSmooth(
       bridge.advance(travelledPx);
       const covering = bridge.isCovering(travelledPx);
 
-      if (!jumped && covering) {
+      // The cut mounts what lies at the far side, which can hold the page for
+      // several frames. A curtain that can move by itself is set going one
+      // frame before, unless it would no longer cover the pane by then.
+      const travelledAt = (aheadMs: number) =>
+        Math.abs(sampleJourneyDisplacement(journey, elapsedSec + (aheadMs / 1000))) - coverStartPx;
+      const canWait = covering && !jumped && !gliding && options?.onBridgeCut !== undefined
+        && bridge.isCovering(travelledAt(CUT_WAIT_MS));
+      if (canWait) gliding = bridge.glide?.(nowMs, (totalSec - elapsedSec) * 1000, travelledAt) ?? false;
+      const startsGliding = canWait && gliding;
+
+      if (!jumped && covering && !startsGliding) {
         jumped = true;
         traceScroll(() => `journey CUT     covered at traveled=${Math.round(travelledPx)}px,`
           + ` relocating destination`);

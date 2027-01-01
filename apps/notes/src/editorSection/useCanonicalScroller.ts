@@ -2,26 +2,21 @@ import { SCROLL_TRACK_EDGE_GAP_PX } from '@thockdown/interaction/scrollTrackGeom
 import { isFoldMovingWithin, subscribeFoldSettled } from '@thockdown/interaction/foldMotion'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { MouseEvent, MutableRefObject, PointerEvent } from 'react'
-import type { PreviewDocumentPositionApi } from './usePreviewMarkdownRendering'
-import { beginScrollTrackHold } from '../scroll/scrollTrackHold'
-import { registerScrollBridge } from '../scroll/scrollBridge'
+import type { PreviewDocumentPositionApi } from '@thockdown/notes/reader/useReaderPane'
+import { beginScrollTrackHold } from '@thockdown/interaction/scrollTrackHold'
+import { readReaderBridgeStyle, prewarmScrollBridge, registerScrollBridge, type ScrollBridgeSurface } from '@thockdown/notes/reader/scrollBridge'
 import { createThumbRubberBand } from '@thockdown/interaction/scrollThumbRubberBand'
 import { subscribeBridgedJourneys } from '@thockdown/interaction/journeyAnnouncements'
-import { createTrackRightHold } from '../scroll/trackRightHold'
-import { createCommittedThumbHeight } from '../scroll/scrollThumbMetrics'
-import { measureAverageCharWidthPx } from '../scroll/scrollBridgeTexture'
+import { createTrackRightHold } from '@thockdown/interaction/trackRightHold'
+import { createCommittedThumbHeight } from '@thockdown/interaction/scrollThumbMetrics'
 import { createContinuousWheel, type ContinuousWheel } from '../scroll/continuousWheel'
 import { borrowAutoScrollBehavior } from '@thockdown/interaction/scrollBehaviorLock'
 import { scrollToNonQuantizedSmooth } from '@thockdown/interaction/NonQuantizedSmoothScroll'
-import { createPageKeys, type PageKeys } from '../scroll/pageKeys'
+import { createPageKeys, type PageKeys } from '@thockdown/interaction/pageKeys'
 import { cancelSmoothScroll, isSmoothScrollActive, onSmoothScrollArrival } from '@thockdown/interaction/smoothScrollRegistry'
 import { clamp } from '@thockdown/interaction/clamp'
+import { syncTextureToScroll } from '@thockdown/interaction/scrollTexture'
 
-
-const syncTextureToScroll = (scrollTop: number, maskEl: HTMLElement) => {
-  maskEl.style.maskPosition = `0 ${-scrollTop}px`;
-  maskEl.style.webkitMaskPosition = `0 ${-scrollTop}px`;
-};
 
 export interface UseCanonicalScrollerOptions {
   /** Whether the scroller is on screen and taking input (the reader: its slot is in reader mode). */
@@ -55,7 +50,7 @@ export interface UseCanonicalScrollerOptions {
    */
   documentPositionRef?: MutableRefObject<PreviewDocumentPositionApi | null>
   /**
-   * The pane box the long-journey bridge draws into (scroll/scrollBridge.ts).
+   * The pane box the long-journey bridge draws into (packages/notes/reader/scrollBridge.ts).
    *
    * Deliberately the render CONTAINER rather than the scroller: a curtain
    * inside the scroller would scroll with the content and add its own height
@@ -86,7 +81,7 @@ export interface UseCanonicalScrollerOptions {
  * `documentPositionRef` and `bridgeHostRef`; a scroller without them is
  * driven by its pixels alone. The wheel and the page keys are the shared
  * drivers in scroll/ (continuousWheel.ts, pageKeys.ts), and the scrollbar's
- * right hold and rubber band are scroll/trackRightHold.ts and
+ * right hold and rubber band are @thockdown/interaction/trackRightHold.ts and
  * @thockdown/interaction/scrollThumbRubberBand.ts, which the editor's row-quantized
  * scrollbar uses too.
  *
@@ -142,8 +137,13 @@ export function useCanonicalScroller({
     thumbHeightRef.current = heightPx
     const thumbEl = scrollbarThumbRef.current
     if (!thumbEl) return
-    thumbEl.style.top = `${topPx}px`
-    thumbEl.style.height = `${Math.max(0, heightPx)}px`
+    // One scroll frame can ask twice (the driver that scrolled, then the
+    // scroll event), and the second asks for the place the first drew. The
+    // comparison reads the inline style, which costs no layout.
+    const top = `${topPx}px`
+    const height = `${Math.max(0, heightPx)}px`
+    if (thumbEl.style.top !== top) thumbEl.style.top = top
+    if (thumbEl.style.height !== height) thumbEl.style.height = height
   }, [])
   /**
    * Whether the thumb is drawn active, written to the element at once as well
@@ -168,7 +168,7 @@ export function useCanonicalScroller({
   }))
   useEffect(() => rubberBand.stop, [rubberBand])
 
-  const syncScrollbar = useCallback((options?: { force?: boolean }) => {
+  const syncThumb = useCallback((options?: { force?: boolean }) => {
     // The rubber band owns the thumb for the length of a bridged journey, the
     // same way a drag does. Both would otherwise be overwritten every frame by
     // a sync reading the real scroll position -- which during a bridge is
@@ -187,19 +187,10 @@ export function useCanonicalScroller({
     const track = scrollbarTrackRef.current
     if (!scroller) return
 
-    if (textureLayerRef.current) {
-      // Not scrollTop: on a windowed pane that number jumps every time the
-      // window's front edge moves, and the texture would slip against the
-      // text it is meant to be printed on.
-      const continuousOffsetPx = documentPositionRef?.current?.readContinuousScrollOffsetPx?.()
-      syncTextureToScroll(continuousOffsetPx ?? scroller.scrollTop, textureLayerRef.current)
-    }
-
     if (!track) return
     // While a fold inside this scroller animates, the content height is on
     // its way somewhere: the thumb waits and is drawn once, in the frame the
-    // fold settles (foldMotion.ts, subscribed below). The texture above still
-    // follows every scroll, since it is printed on the moving text.
+    // fold settles (foldMotion.ts, subscribed below).
     if (!options?.force && isFoldMovingWithin(scroller)) return
 
     const viewportHeight = scroller.clientHeight
@@ -218,14 +209,14 @@ export function useCanonicalScroller({
       return
     }
 
-    // Both numbers come from the document itself (editor/documentPosition.ts),
+    // Both numbers come from the document itself (packages/notes/reader/documentPosition.ts),
     // which answers in ratios and does not say whether this document is being
     // measured or modelled underneath. The pixel fallbacks below are for the
     // one frame before it can answer at all -- not a second opinion.
     const position = documentPositionRef?.current ?? null
 
     // SIZE is committed and held; POSITION stays live. See
-    // scroll/scrollThumbMetrics.ts. The signature is every input that may
+    // packages/interaction/scrollThumbMetrics.ts. The signature is every input that may
     // honestly change the size -- the document, the viewport, the track, and
     // the type geometry -- and deliberately not scrollHeight, which moves as
     // blocks are measured, nor the scroll position, which is none of the
@@ -258,7 +249,21 @@ export function useCanonicalScroller({
 
     paintThumb(nextThumbTop, nextThumbHeight)
     markThumbActive(true)
-  }, [paintThumb, markThumbActive, isDraggingThumb, isEnabled, scrollerRef, documentPositionRef, textureLayerRef, layoutKey, rubberBand])
+  }, [paintThumb, markThumbActive, isDraggingThumb, isEnabled, scrollerRef, documentPositionRef, layoutKey, rubberBand])
+
+  const syncScrollbar = useCallback((options?: { force?: boolean }) => {
+    // Not scrollTop: on a windowed pane that number jumps every time the
+    // window's front edge moves, and the texture would slip against it.
+    const textureOffsetPx = isEnabled && scrollerRef.current && textureLayerRef.current
+      ? documentPositionRef?.current?.readContinuousScrollOffsetPx?.() ?? scrollerRef.current.scrollTop
+      : null
+    syncThumb(options)
+    // Whether or not the thumb declined: the texture is printed on the text,
+    // which moves under a drag of the thumb and a bridged journey too. After
+    // the thumb, whose sync reads the layout: a style written before that
+    // read would have to be recalculated for it.
+    if (textureOffsetPx !== null && textureLayerRef.current) syncTextureToScroll(textureOffsetPx, textureLayerRef.current)
+  }, [syncThumb, isEnabled, scrollerRef, documentPositionRef, textureLayerRef])
 
   useEffect(() => { syncScrollbarRef.current = syncScrollbar }, [syncScrollbar])
 
@@ -368,7 +373,7 @@ export function useCanonicalScroller({
   }, [isEnabled, syncScrollbar, layoutKey])
 
   /**
-   * Offers this pane a curtain for long journeys (scroll/scrollBridge.ts).
+   * Offers this pane a curtain for long journeys (packages/notes/reader/scrollBridge.ts).
    *
    * Registered rather than passed: the engine that needs it is
    * scrollToNonQuantizedSmooth, and it is reached from half a dozen places
@@ -379,52 +384,34 @@ export function useCanonicalScroller({
    * `readStyle` is read fresh at the start of every journey, so a change of
    * font, size, spacing or theme needs no invalidation of its own.
    */
+  const bridgeRef = useRef<ScrollBridgeSurface | null>(null)
   useEffect(() => {
     const scroller = scrollerRef.current
     const host = bridgeHostRef?.current
     if (!scroller || !host || !readBridgeText) return undefined
 
-    return registerScrollBridge(scroller, {
+    const bridge: ScrollBridgeSurface = {
       host,
       // The scroller is what holds the text, so it is what gets clipped away
       // under the band. The texture behind it and the background behind that
       // are left alone, which is the whole point.
       textLayer: scroller,
-      readStyle: () => {
-        // Measured from a rendered paragraph, not from the scroller. The
-        // scroller carries the reader's font-size setting, but the markdown
-        // styles size actual body text off it -- measured at 16px/25.6px on
-        // the scroller against 12.8px/20.48px on a real paragraph, which drew
-        // a bridge a quarter too big and immediately obvious against the
-        // document either side of it.
-        const paragraph = scroller.querySelector('p')
-        const style = window.getComputedStyle(paragraph ?? scroller)
-        const scrollerStyle = window.getComputedStyle(scroller)
-        const fontPx = parseFloat(style.fontSize)
-        const lineHeightPx = parseFloat(style.lineHeight)
-        if (!(fontPx > 0) || !(lineHeightPx > 0)) return null
-
-        // Padding stays the scroller's: it is what insets the text from the
-        // pane's edge, and a paragraph has none of its own.
-        const paddingLeftPx = parseFloat(scrollerStyle.paddingLeft) || 0
-        const paddingRightPx = parseFloat(scrollerStyle.paddingRight) || 0
-        const averageCharWidthPx = measureAverageCharWidthPx(fontPx, style.fontFamily)
-        if (!averageCharWidthPx) return null
-
-        const usableWidthPx = Math.max(1, scroller.clientWidth - paddingLeftPx - paddingRightPx)
-        return {
-          text: readBridgeText(),
-          charsPerLine: Math.max(1, Math.round(usableWidthPx / averageCharWidthPx)),
-          lineHeightPx,
-          fontPx,
-          fontFamily: style.fontFamily,
-          color: style.color,
-          paddingLeftPx,
-          paddingRightPx,
-        }
-      },
-    })
+      readStyle: () => readReaderBridgeStyle(scroller, readBridgeText()),
+    }
+    bridgeRef.current = bridge
+    const unregister = registerScrollBridge(scroller, bridge)
+    return () => {
+      bridgeRef.current = null
+      unregister()
+    }
   }, [scrollerRef, bridgeHostRef, readBridgeText])
+
+  // Drawn ahead, so a journey's first frame does not have to.
+  useEffect(() => {
+    const scroller = scrollerRef.current
+    if (!isEnabled || !scroller || !bridgeRef.current) return undefined
+    return prewarmScrollBridge(scroller, bridgeRef.current)
+  }, [isEnabled, scrollerRef, layoutKey, readBridgeText])
 
   useEffect(() => {
     if (!isEnabled) return
@@ -559,7 +546,7 @@ export function useCanonicalScroller({
 
   // Right-click-and-hold on the track pages in the clicked direction for as
   // long as the button is held, exactly like holding PageUp/PageDown -- it's
-  // pressed through the same page keys (scroll/pageKeys.ts), published by the
+  // pressed through the same page keys (@thockdown/interaction/pageKeys.ts), published by the
   // key effect below. The track hold calls them directly rather than dispatching
   // a key on window: a window key would also reach every other scroller and
   // the editor, and would be refused here whenever this scroller does not
@@ -773,7 +760,7 @@ export function useCanonicalScroller({
   }, [isBlocked, stopWheelSpin])
 
   /**
-   * The page keys (scroll/pageKeys.ts): one page is 90% of the scroller's
+   * The page keys (@thockdown/interaction/pageKeys.ts): one page is 90% of the scroller's
    * height, written sub-pixel on the reader's own engine. A windowed
    * scroller's edge is the document's only where the window says so.
    */
@@ -897,12 +884,6 @@ export function useCanonicalScroller({
     layoutKey,
   ])
 
-  // Native scroll (covers mouse wheel, trackpad, keyboard when not intercepted)
-  const handleScroll = useCallback(() => {
-    if (!scrollerRef.current || !textureLayerRef.current) return;
-    syncTextureToScroll(scrollerRef.current.scrollTop, textureLayerRef.current);
-  }, [scrollerRef, textureLayerRef]);
-
   return {
     textureLayerRef,
     scrollbarTrackRef,
@@ -913,7 +894,6 @@ export function useCanonicalScroller({
     handleTrackPointerDown,
     handleTrackContextMenu,
     handleThumbPointerDown,
-    handleScroll,
     travelToRatio,
   }
 }

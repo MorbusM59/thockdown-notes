@@ -5,13 +5,18 @@
  * under both gestures, which is the mapping a later universal gesture table
  * will state for every control rather than this one.
  *
- * `active` is the pressed look (a menu open, the schedule playing); `dimmed`
+ * `hold` says which of the two hold thresholds the hold is (holdTiming.ts):
+ * `confirm` for "this one, not the one beside it", `commit` for a hold that
+ * cannot be undone (saving over a play preset). Required, so a control
+ * cannot inherit a threshold it never chose.
+ *
+ * `active` is the pressed look (a menu or page open); `dimmed`
  * fades the icon (a switch that is off, a log with no lines not yet shown).
  */
 import { type CSSProperties, type ReactNode, useEffect, useRef } from 'react'
-import { armHold, HOLD_CONFIRM_MS } from './holdTiming'
+import { armHold, HOLD_COMMIT_MS, HOLD_CONFIRM_MS, onPressLeave } from './holdTiming'
 
-export function TapHoldButton({ label, active, dimmed = false, className = '', style, onTap, onHold, children }: { label: string; active: boolean; dimmed?: boolean; className?: string; style?: CSSProperties; onTap: () => void; onHold: () => void; children: ReactNode }) {
+export function TapHoldButton({ hold, label, active, dimmed = false, className = '', style, onTap, onHold, children }: { hold: 'confirm' | 'commit'; label: string; active: boolean; dimmed?: boolean; className?: string; style?: CSSProperties; onTap: () => void; onHold: () => void; children: ReactNode }) {
   const holdRef = useRef<(() => void) | null>(null)
   const swallowRef = useRef(false)
   useEffect(() => () => holdRef.current?.(), [])
@@ -46,11 +51,11 @@ export function TapHoldButton({ label, active, dimmed = false, className = '', s
           holdRef.current = null
           swallowRef.current = true
           onHold()
-        }, HOLD_CONFIRM_MS)
+        }, hold === 'commit' ? HOLD_COMMIT_MS : HOLD_CONFIRM_MS)
       }}
       onPointerUp={end}
       onPointerCancel={end}
-      onPointerLeave={end}
+      onPointerLeave={onPressLeave(end)}
       onContextMenu={(event) => event.preventDefault()}
     >
       {children}

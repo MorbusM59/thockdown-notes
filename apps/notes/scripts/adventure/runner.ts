@@ -12,16 +12,16 @@
 // this, every simulated run shared one game seed -- one rolled catalogue,
 // one set of items -- and differed only in what the director dealt after.
 
-import { THOCKQUEST, catalogFor } from '../../src/adventure/content'
-import { choose, currentScreen, enterEntryScreen, enterInterlude, type DirectorDeps } from '../../src/adventure/core/director'
-import type { Screen } from '../../src/adventure/core/screen'
-import { nextFloat, toRngState, type RngState } from '../../src/adventure/core/rng'
-import { activeGame, applyEffects, emptySave, profileOf, type GameRecord, type GameSave } from '../../src/adventure/model/gameState'
-import { famePointsAvailable } from '../../src/adventure/model/gold'
-import type { ModifierEffect, ModifierKind } from '../../src/adventure/model/modifiers'
-import { statPointsAvailable } from '../../src/adventure/model/motes'
-import { ROOT_STAGE_ID, STAGES } from '../../src/adventure/stages'
-import { FAME_STAGE_ID, STAT_POINT_STAGE_ID } from '../../src/adventure/stages/ids'
+import { THOCKQUEST, catalogFor } from '@thockdown/adventure/content'
+import { choose, currentScreen, enterEntryScreen, enterInterlude, type DirectorDeps } from '@thockdown/adventure/core/director'
+import type { Screen } from '@thockdown/adventure/core/screen'
+import { nextFloat, toRngState, type RngState } from '@thockdown/adventure/core/rng'
+import { activeGame, applyEffects, emptySave, profileOf, type GameRecord, type GameSave } from '@thockdown/adventure/model/gameState'
+import { famePointsAvailable } from '@thockdown/adventure/model/gold'
+import type { ModifierEffect, ModifierKind } from '@thockdown/adventure/model/modifiers'
+import { statPointsAvailable } from '@thockdown/adventure/model/motes'
+import { ROOT_STAGE_ID, STAGES } from '@thockdown/adventure/stages'
+import { FAME_STAGE_ID, STAT_POINT_STAGE_ID } from '@thockdown/adventure/stages/ids'
 
 export const DEPS: DirectorDeps = {
   stages: STAGES,

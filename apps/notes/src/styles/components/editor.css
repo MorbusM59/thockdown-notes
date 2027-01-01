@@ -45,6 +45,11 @@
   display: block;
   pointer-events: auto;
 }
+/* A mode's bars span the whole slot, under the rail as well as the editor;
+   the rail ends above them (.editor-scrollbar-slot, below). */
+.editor-viewer-frame.is-mode > .chapter-panel {
+  right: 0;
+}
 
 /* The whole chapter-panel row: a left mini icon button (collapse the
    current chapter into the previous one), the boxed tab strip, then a right
@@ -77,15 +82,96 @@
   cursor: default;
 }
 
-/* A mode's identity pill, in the note-id position on the chapter bar. The
-   note's own pill (tags.css's .note-identity-tab) supplies every dimension --
-   including the fixed 120px that keeps the narration beside it from shifting
-   as the text changes -- so this adds only what a pill nobody presses needs:
-   the text centred and clipped rather than allowed to burst the fixed box. */
-.tag-pill.note-identity-tab.escape-menu-identity-tab {
-  display:       flex;
-  align-items:   center;
-  overflow:      hidden;
+.tag-pill.section-identity-tab.escape-menu-identity-tab {
+  display: flex;
+  min-width: 120px;
+  max-width: min(32vw, 260px);
+}
+
+/* The narration has the top row; the vitals share the width under it, or
+   stack, the enemy's above the player's, where they do not fit beside each
+   other (chapterBarRows.ts). --vitals-width is what one vitals box needs:
+   the visible pills, the gaps between them, the well's padding and its border. The
+   cqw in it resolves where it is used, on the row's children, so against the
+   row. */
+.chapter-bar-row:has(.escape-menu-vitals) {
+  --vital-gap: clamp(1px, 0.35cqw, 4px);
+  --vital-width: calc(var(--vital-content-width, 0px) + var(--vital-gap) + 2 * var(--spacing-regular) + 2px);
+  --vitals-width: calc(var(--vital-count, 4) * var(--vital-width) + (var(--vital-count, 4) + 1) * var(--spacing-small) + 2px);
+  container-type: inline-size;
+  position: relative;
+  flex-wrap: wrap;
+}
+
+/* What EscapeMenuStatus.tsx measures to choose the number of rows: the row's
+   inner width, and in it the width one vitals box needs. */
+.escape-menu-vitals-ruler {
+  position: absolute;
+  left: 0;
+  right: var(--spacing-regular);
+  height: 0;
+  overflow: hidden;
+  visibility: hidden;
+}
+.escape-menu-vitals-ruler > div {
+  width: var(--vitals-width, 0);
+}
+
+.chapter-tab-mode-shell.chapter-narration-well {
+  min-height: var(--ui-pill-bar-size);
+  flex: 1 1 100%;
+  overflow: hidden;
+}
+
+.chapter-narration-well .chapter-bar-display {
+  justify-content: safe center;
+}
+
+.chapter-tab-mode-shell.escape-menu-vitals {
+  display: grid;
+  grid-template-columns: repeat(var(--vital-count, 4), minmax(0, 1fr));
+  flex: 1 1 0;
+  min-height: var(--ui-pill-bar-size);
+  align-items: stretch;
+  font-size: clamp(9px, 1.65cqw, 12px);
+}
+.chapter-tab-mode-shell.escape-menu-vitals.is-exchange {
+  display: flex;
+  justify-content: safe center;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.escape-menu-vitals.is-exchange .escape-menu-readout {
+  flex: 1 0 auto;
+}
+.chapter-bar-row[data-rows='3'] > .escape-menu-vitals {
+  flex-basis: 100%;
+}
+.chapter-bar-row[data-rows='3'] > .escape-menu-vitals.is-leading {
+  order: 1;
+}
+/* The editor above ends where the panel begins, however many rows it has. */
+.editor-viewer-frame:has(> .chapter-panel > .chapter-bar-row[data-rows='2']) {
+  --chapter-bar-rows: 2;
+}
+.editor-viewer-frame:has(> .chapter-panel > .chapter-bar-row[data-rows='3']) {
+  --chapter-bar-rows: 3;
+}
+
+.escape-menu-vitals .escape-menu-readout {
+  min-width: 0;
+  justify-content: center;
+  font-size: inherit;
+  padding-inline: var(--spacing-regular);
+  gap: var(--vital-gap);
+}
+
+.escape-menu-vitals .escape-menu-readout > span {
+  flex: none;
+}
+
+.escape-menu-vitals.is-trailing .escape-menu-readout {
+  flex-direction: row-reverse;
 }
 
 /* THE ELLIPSIS CLIPS SIDEWAYS ONLY, and the padding is what makes that true.
@@ -105,7 +191,7 @@
    `overflow: hidden` is still there and is now what actually bounds the text
    vertically -- which is the tag bar's behaviour, arrived at deliberately
    rather than by both pills happening to agree. */
-.tag-pill.note-identity-tab.escape-menu-identity-tab .tag-pill-label {
+.tag-pill.section-identity-tab.escape-menu-identity-tab .tag-pill-label {
   overflow:      hidden;
   text-overflow: ellipsis;
   white-space:   nowrap;
@@ -122,17 +208,8 @@
    filling the bar; a pill in a scroller must NOT truncate, because the
    scroll is what reaches the rest of it. `nowrap` stays: the bar is one
    line high and a second would push the editor down. */
-.escape-menu-narration-text {
-  white-space: pre-wrap;
-}
-
 .escape-menu-narration-strong {
-  font-weight: 600;
   color: var(--color-text-100);
-}
-
-.escape-menu-narration-em {
-  font-style: italic;
 }
 
 /* An icon standing in for a word (narrationMarkup.ts). In a combat pill it
@@ -144,43 +221,75 @@
   color: var(--color-text-100);
 }
 
-.escape-menu-narration {
+/* The well contributes its padding and two borders to the bar. Keep
+   the larger game type and inline icons centered in the remaining space,
+   even when their line boxes are taller than a normal chapter label. */
+.chapter-bar-display > .escape-menu-narration {
+  height: calc(var(--ui-pill-bar-size) - 2 * var(--spacing-small) - 2px);
   white-space: nowrap;
   font-size: calc(12px * var(--ui-font-scale));
   color: var(--color-text-80);
 }
 
-/* What the cell the ring is sitting on would do, following the narration.
-   DASHED: it is the only thing on this bar that has not happened. Everything
-   else here is the state of the run; this is a preview of an option still
-   being weighed, and it goes away the moment the dial moves on. The border
-   carries that on its own -- a dashed pill among solid ones needs no second
-   marking, and it is the same box otherwise, so the bar's height cannot
-   change as it appears and disappears. */
-.escape-menu-choice-detail {
-  border-style: dashed;
-  white-space:  nowrap;
-  gap:          var(--spacing-small);
-  font-size:    calc(12px * var(--ui-font-scale));
-  color:        var(--color-text-80);
-}
-
-.escape-menu-choice-detail-line {
-  display:     inline-flex;
-  align-items: center;
-  gap:         var(--spacing-small);
-}
-
-/* Between effects, not around them: the dot separates two lines and must not
-   appear before the first or after the last, so it is drawn by each line
-   after the first rather than by the gap. */
-.escape-menu-choice-detail-sep {
-  color: var(--color-text-50);
-  /* The separator's spaces are part of its text (EscapeMenuStatus.tsx's
-     DETAIL_SEPARATOR), so they must not collapse the way HTML collapses
-     runs of whitespace -- otherwise the rendered row and the accessible
-     name would be spaced differently from the same string. */
+/* One line whatever room its pill is given: the row scrolls instead. */
+.chapter-bar-display > .escape-menu-narration > .escape-menu-narration-text {
   white-space: pre;
+}
+
+/* What the highlighted choice would do: dashed, because it has not happened. */
+.escape-menu-narration.is-preview {
+  border-style: dashed;
+}
+
+/* The stage ends just above the chapter bar. Center the preview in the
+   space between that edge and the lower edge of the ring. */
+.editor-stage .escape-menu-choice-preview {
+  container-type: size;
+  position: absolute;
+  inset: calc(50% + var(--circle-diameter) / 2) var(--spacing-regular) 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.tag-pill.escape-menu-choice-detail {
+  pointer-events: auto;
+  max-width: 100%;
+  max-height: 100%;
+  overflow: auto;
+  flex-wrap: wrap;
+  justify-content: center;
+  text-align: center;
+  gap: var(--spacing-small) var(--spacing-large);
+  border-style: dashed;
+  font: calc(12px * var(--ui-font-scale)) / var(--ui-pill-line-height) var(--ui-font-family);
+  color: var(--color-text-80);
+}
+
+.escape-menu-choice-detail .escape-menu-narration-text {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+/* Each region shows two paired emblems. Use the space below the ring without
+   enlarging icons embedded in text or pushing the second emblem off screen. */
+.escape-menu-choice-detail .escape-menu-narration-text:has(> [class*="tq-borders-"]:only-child) {
+  display: flex;
+  font-size: clamp(1em, min(58cqh, 18cqw), 3em);
+}
+
+/* Both drawings occupy the middle half of the square SVG canvas. */
+.escape-menu-choice-detail .escape-menu-narration-text > [class*="tq-borders-"]:only-child {
+  width: 2.15em;
+  height: 1em;
+  mask-size: 100% auto;
+}
+
+.escape-menu-narration-icon:is(.tq-controls-gain, .tq-controls-lose) {
+  font-size: 1.35em;
+  height: 1em;
 }
 
 /* State, in the tab bar's strip. The pills are the chapter bar's, unchanged;
@@ -528,7 +637,7 @@
    should simply appear settled on their first frame, so the margin change is
    deliberately instant -- no transition here or on the base rule. */
 .editor-shell.chapter-panel-is-open{
-  margin: 0 0 calc(var(--bottom-utility-bar-height) + var(--chapter-panel-clearance-estimate)) var(--spacing-regular);
+  margin: 0 0 calc(var(--bottom-utility-bar-height) + var(--chapter-bar-rows, 1) * var(--chapter-panel-clearance-estimate)) var(--spacing-regular);
 }
 
 .editor-shell::after {
@@ -558,46 +667,17 @@
    follows the music (`html[data-beat-edge]`, `html[data-beat-pane]`), and
    only then promoted (will-change), so the per-frame change is a compositor
    opacity rather than a repaint of the editor's area. The edge and the
-   pane's grid copy sit at the shell level (the pane's wash, behind the
-   stage, below), outside the edit pane's texture mask, which is what keeps the
+   pane's grid copy sit at the shell level, outside the edit pane's texture mask, which is what keeps the
    promotion from pulling the pane into a squashed overlap layer (the trap
    .thockdown-block-caret's note describes). Their colours are the layout's
    (--beat-edge-color, --beat-pane-color); the edge's geometry is the
    layout's too (--beat-edge-spread, --beat-edge-blur), written only when its
    slider moves, and a mode may scale it (--beat-edge-blur-scale,
-   --beat-edge-spread-extra; the visualizer does, visualizer.css), so a beat never changes anything but the opacity. */
-/* The two per-frame values are registered as NOT inherited. Each is set on
-   the one element that reads it, and an inherited custom property changing
-   there makes every descendant recompute its style once a frame, the pane's
-   masked pattern (::before) included, whose mask then repaints the page
-   (measured: one page repaint a frame while the pane followed the music,
-   none with these registered). */
-@property --beat-wash {
-  syntax: '<number>';
-  inherits: false;
-  initial-value: 0;
-}
-
-/* The pane in any view without a grid (render view, an empty slot, a mode
-   that empties it): a flat wash of its colour, one copy right after each
-   pane's texture layer and at the texture's z-index, so it paints OVER the
-   texture (a texture of high alpha hid a wash behind the stage) and under
-   the text (z-index 2 and up). Promoted while shown, so its opacity changing
-   repaints nothing. */
-.editor-beat-wash {
-  display:          none;
-  position:         absolute;
-  inset:            0;
-  border-radius:    var(--edge-inner-radius);
-  pointer-events:   none;
-  z-index:          1;
-  opacity:          var(--beat-wash, 0);
-  background-color: var(--beat-pane-color);
-}
-
+   --beat-edge-spread-extra; the visualizer does, visualizer.css), so a beat never changes anything but the opacity.
+   The reader has no grid: its text follows the beat instead
+   (.reader-text-layer, reader.css). */
 html[data-beat-edge] .editor-section-column.is-active .editor-beat-edge,
-html[data-beat-pane] .editor-section-column.is-active .editor-beat-pane.has-grid,
-html[data-beat-wash] .editor-section-column.is-active .editor-beat-wash.is-shown {
+html[data-beat-pane] .editor-section-column.is-active .editor-beat-pane.has-grid {
   display:     block;
   will-change: opacity;
 }
@@ -613,6 +693,11 @@ html[data-beat-wash] .editor-section-column.is-active .editor-beat-wash.is-shown
 
 .editor-scrollbar-slot.chapter-panel-is-open {
   margin: 0 0 var(--bottom-utility-bar-height);
+}
+
+/* Beside a mode's editor the rail ends where the editor does. */
+.editor-viewer-frame.is-mode > .editor-scrollbar-slot {
+  margin-bottom: calc(var(--bottom-utility-bar-height) + var(--chapter-bar-rows, 1) * var(--chapter-panel-clearance-estimate));
 }
 
 .editor-scrollbar-slot-inner {
@@ -641,23 +726,6 @@ html[data-beat-wash] .editor-section-column.is-active .editor-beat-wash.is-shown
   border-radius: var(--edge-inner-radius);
   overflow:      hidden;
   z-index:       1;
-}
-
-.markdown-editor-texture {
-  content:          '';
-  position:         absolute;
-  inset:            0;
-  pointer-events:   none;
-  z-index:          1;
-  background-color: var(--texture-editor-edit-tint);
-  -webkit-mask-image:    var(--texture-editor-edit);
-  -webkit-mask-repeat:   repeat;
-  -webkit-mask-size:     var(--texture-tile-size) var(--texture-tile-size);
-  -webkit-mask-position: 0 0;
-  mask-image:    var(--texture-editor-edit);
-  mask-repeat:   repeat;
-  mask-size:     var(--texture-tile-size) var(--texture-tile-size);
-  mask-position: 0 0;
 }
 
 .editor-stage > * {
@@ -811,6 +879,13 @@ html[data-beat-wash] .editor-section-column.is-active .editor-beat-wash.is-shown
 
 .editor-stage.is-preview-mode .editor-escape-hold-label {
   background: linear-gradient(var(--texture-editor-render-tint), var(--texture-editor-render-tint)), var(--palette-parchment-lightest);
+}
+
+/* A failed export or import, said in the circle itself rather than in the box that names a cell. */
+.editor-stage .editor-escape-hold-label.is-message {
+  font-size: calc(12px * var(--ui-font-scale));
+  line-height: 1.2;
+  overflow-wrap: anywhere;
 }
 
 .editor-escape-hold-label-box {
@@ -1002,7 +1077,7 @@ html[data-beat-wash] .editor-section-column.is-active .editor-beat-wash.is-shown
 }
 
 /* Preview mode edge fades: see .render-container's mask-image in
-   markdown.css for the true-alpha replacement of this old color-matched
+   reader.css for the true-alpha replacement of this old color-matched
    overlay. */
 
 /* --- A mode's chrome: the strip and the gauges -----------------------
@@ -1012,11 +1087,12 @@ html[data-beat-wash] .editor-section-column.is-active .editor-beat-wash.is-shown
  * use (a `tag-pill`, a `thockdown-scroll-track`/`thumb`) rather than a look
  * of their own. A second visual language in either column would read as a
  * second control rather than as the same one saying something else.
- * See src/escapeMenu/escapeMenuContract.ts's EscapeMenuModeChrome.
+ * See packages/interaction/escapeMenu/escapeMenuContract.ts's EscapeMenuModeChrome.
  */
 
 .escape-menu-chrome-strip {
-  display:         flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   align-items:     center;
   justify-content: space-between;
   gap:             var(--spacing-regular);
@@ -1063,6 +1139,41 @@ html[data-beat-wash] .editor-section-column.is-active .editor-beat-wash.is-shown
   display: inline-flex;
   align-items:     center;
   justify-content: center;
+}
+
+/* Keep both actors at the outside edges. A long list of tactics scrolls
+   independently, so it cannot push either fighter's chances out of view. */
+.escape-menu-chrome-strip.is-comparison {
+  grid-template-columns: max-content minmax(3.5em, 1fr) max-content;
+  gap: var(--spacing-small);
+  overflow-x: auto;
+  scrollbar-width: none;
+  font-size: clamp(9px, 1.4vw, 12px);
+}
+.is-comparison .escape-menu-chrome-strip-group {
+  flex-direction: row;
+  overflow: visible;
+}
+.is-comparison .escape-menu-chrome-strip-group.is-center {
+  justify-content: safe center;
+  overflow-x: auto;
+  scrollbar-width: none;
+  min-width: 3.5em;
+}
+.is-comparison .escape-menu-chrome-pill {
+  height: var(--bottom-utility-bar-content-height);
+  flex: none;
+  max-width: none;
+  width: auto;
+  min-width: 1.6em;
+  padding-inline: 0.25em;
+  gap: 0.2em;
+  font-size: inherit;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.is-comparison .is-trailing .escape-menu-chrome-pill {
+  flex-direction: row-reverse;
 }
 
 button.escape-menu-chrome-pill {
@@ -1195,7 +1306,7 @@ button.escape-menu-chrome-gauge[data-hovered] {
 
 button.escape-menu-chrome-gauge[data-hovered] .escape-menu-chrome-gauge-icon,
 button.escape-menu-chrome-gauge[data-hovered] .escape-menu-chrome-gauge-count {
-  color: var(--color-text);
+  color: var(--color-text-base);
 }
 
 /* `[data-pressed]`, never `:active`: Chromium sets `:active` on a mousedown of
@@ -1210,7 +1321,7 @@ button.escape-menu-chrome-gauge[data-pressed] {
 
 button.escape-menu-chrome-gauge[data-pressed] .escape-menu-chrome-gauge-icon,
 button.escape-menu-chrome-gauge[data-pressed] .escape-menu-chrome-gauge-count {
-  color: var(--color-text);
+  color: var(--color-text-base);
 }
 
 button.escape-menu-chrome-gauge[data-pressed] .escape-menu-chrome-gauge-fill {
@@ -1294,41 +1405,4 @@ button.escape-menu-chrome-gauge[data-pressed] .escape-menu-chrome-gauge-fill {
 
 .image-slot-view-missing {
   color: var(--color-text-60, inherit);
-}
-
-/* Speed reading's edit-view row (speedReading/SpeedReadingEditOverlay.tsx).
-   While the overlay is in the editor layer, everything else the layer draws
-   is faded out -- the note's text, the caret, the zones, the flow trail --
-   except the grid lines, which draw over the overlay's boxes as they do over
-   the zones'. Faded rather than hidden: a hidden element cannot keep focus,
-   and the editor keeps the keyboard throughout. */
-.cm6-editor-layer:has(> .speed-reading-overlay) > :not(.speed-reading-overlay, .thockdown-grid-lines, .thockdown-grid-outline-lines) {
-  opacity: 0;
-}
-
-.speed-reading-overlay {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-}
-
-.speed-reading-cover {
-  position: absolute;
-  inset: 0;
-  background-color: var(--color-bg-leading);
-  z-index: 2;
-}
-
-.speed-reading-row {
-  position: absolute;
-  background-color: var(--color-bg-regular);
-  z-index: 3;
-}
-
-.speed-reading-text {
-  position: absolute;
-  z-index: 10;
-  width: max-content;
-  white-space: pre !important;
-  color: var(--color-editor-edit-text);
 }

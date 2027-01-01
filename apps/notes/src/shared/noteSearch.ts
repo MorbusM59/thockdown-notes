@@ -1,29 +1,30 @@
 export interface NoteSearchCandidate {
   title: string
   fileName: string
-  tags: string[]
-  contentText?: string
+  tags: readonly string[]
+  /** The whole text in lower case, asked for only when nothing shorter matched. */
+  readLowerCaseText?: () => string
 }
 
-export function isNoteSearchQueryActive(query: string): boolean {
-  return query.trim().length > 0
-}
+export type NoteSearch = (note: NoteSearchCandidate) => boolean
 
-/** Whether a note (or anything shaped like one) matches the sidebar search. Always ignores letter case. */
-export function matchesNoteSearchQuery(note: NoteSearchCandidate, query: string): boolean {
-  const normalized = query.trim().toLowerCase()
-  if (!normalized) return true
-
-  if (normalized.startsWith('#')) {
-    const tagQuery = normalized.slice(1).trim()
-    if (!tagQuery) return true
-    return note.tags.some((tag) => tag.toLowerCase().includes(tagQuery))
+/**
+ * The sidebar search a query stands for, or null for an empty one, which
+ * finds everything. Always ignores letter case. A query that starts with `#`
+ * looks at tags alone.
+ */
+export function noteSearchOf(query: string): NoteSearch | null {
+  const wanted = query.trim().toLowerCase()
+  if (!wanted) return null
+  const hasTag = (tags: readonly string[], name: string) => tags.some((tag) => tag.toLowerCase().includes(name))
+  if (wanted.startsWith('#')) {
+    const tagQuery = wanted.slice(1).trim()
+    return (note) => tagQuery === '' || hasTag(note.tags, tagQuery)
   }
-
-  return (
-    note.title.toLowerCase().includes(normalized) ||
-    note.fileName.toLowerCase().includes(normalized) ||
-    (note.contentText ?? '').toLowerCase().includes(normalized) ||
-    note.tags.some((tag) => tag.toLowerCase().includes(normalized))
+  return (note) => (
+    note.title.toLowerCase().includes(wanted)
+    || note.fileName.toLowerCase().includes(wanted)
+    || hasTag(note.tags, wanted)
+    || Boolean(note.readLowerCaseText?.().includes(wanted))
   )
 }

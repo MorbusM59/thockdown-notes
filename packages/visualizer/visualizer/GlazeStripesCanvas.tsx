@@ -166,6 +166,8 @@ export function GlazeStripesCanvas({ stacks, sway, glaze, className }: {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST)
 
     const u = (name: string) => gl.getUniformLocation(program, name)
+    // Looked up once: `draw` writes these every frame.
+    const at = { turnScale: u('turnScale'), dir: u('dir'), normal: u('normal'), k: u('k'), linearScale: u('linearScale'), offset: u('offset') }
     gl.uniform1i(u('count'), used.length)
     const pad = (values: number[]) => { const out = new Float32Array(MAX_STACKS); out.set(values); return out }
     gl.uniform1fv(u('period'), pad(used.map((s) => s.periodPx)))
@@ -195,11 +197,11 @@ export function GlazeStripesCanvas({ stacks, sway, glaze, className }: {
         const moved = orbitGlazeRayFan(fan, share, orbit.offset)
         dir = moved.across
         fanUniforms = () => {
-          if (fan.k > 0) gl.uniform1f(u('turnScale'), glazeRayScale(fan))
-          gl.uniform2f(u('dir'), moved.across.x, moved.across.y)
-          gl.uniform2f(u('normal'), moved.normal.x, moved.normal.y)
-          gl.uniform1f(u('k'), moved.k)
-          gl.uniform1f(u('linearScale'), moved.linearScale)
+          if (fan.k > 0) gl.uniform1f(at.turnScale, glazeRayScale(fan))
+          gl.uniform2f(at.dir, moved.across.x, moved.across.y)
+          gl.uniform2f(at.normal, moved.normal.x, moved.normal.y)
+          gl.uniform1f(at.k, moved.k)
+          gl.uniform1f(at.linearScale, moved.linearScale)
         }
       }
       if (!force) {
@@ -213,7 +215,7 @@ export function GlazeStripesCanvas({ stacks, sway, glaze, className }: {
         if (movePx < MIN_VISIBLE_MOVE_DEVICE_PX) return
       }
       fanUniforms?.()
-      gl.uniform1fv(u('offset'), offsets)
+      gl.uniform1fv(at.offset, offsets)
       gl.drawArrays(gl.TRIANGLES, 0, 3)
       drawnOffsets.set(offsets)
       if (dir) { drawnDir.x = dir.x; drawnDir.y = dir.y }

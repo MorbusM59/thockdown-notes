@@ -15,6 +15,8 @@
  * the surface TEXTURE_WRITE_DEBOUNCE_MS after the last change, because a
  * written texture is regenerated on the surface itself; a pending change is
  * written at once when the link moves or the panel closes, so none is lost.
+ * One whose surface was changed from outside meanwhile (a layout switch) is
+ * dropped, as the colour link's is: it was made to the layout just left.
  */
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react'
 import { CompactScrollbarSlider } from '@thockdown/interaction/CompactScrollbarSlider'
@@ -47,6 +49,9 @@ const SURFACES: ReadonlyArray<{ surface: TextureSurfaceKey; glyph: string; name:
 
 const linkIdOf = (surface: TextureSurfaceKey) => `texture:${surface}`
 
+/** By value: any texture write hands every surface over as a new object. */
+const sameMaterial = (a: TextureMaterialSettings, b: TextureMaterialSettings) => JSON.stringify(a) === JSON.stringify(b)
+
 export function SurfaceTexturePicker({ materials, onWrite }: {
   materials: TextureMaterialsBySurface
   onWrite: (surface: TextureSurfaceKey, material: TextureMaterialSettings) => void
@@ -61,7 +66,8 @@ export function SurfaceTexturePicker({ materials, onWrite }: {
   const liveColor = useLinkedColor(active ? linkIdOf(active) : '')
   // The pending write, kept in a ref so a flush can run from a press, a
   // timer or an unmount with the same value in hand.
-  const pendingRef = useRef<{ surface: TextureSurfaceKey; material: TextureMaterialSettings; timer: number } | null>(null)
+  // `from` is what the surface held when the change began.
+  const pendingRef = useRef<{ surface: TextureSurfaceKey; from: TextureMaterialSettings; material: TextureMaterialSettings; timer: number } | null>(null)
   const onWriteRef = useRef(onWrite)
   onWriteRef.current = onWrite
   const materialsRef = useRef(materials)
@@ -76,6 +82,16 @@ export function SurfaceTexturePicker({ materials, onWrite }: {
   }, [])
 
   useEffect(() => flush, [flush])
+  // The surfaces changed: by the write of what was pending, or from outside.
+  // Either way they, and no longer the draft, are what to show. Runs before
+  // the link's own effect below, which would write the pending change.
+  useEffect(() => {
+    const pending = pendingRef.current
+    if (pending && sameMaterial(pending.from, materials[pending.surface])) return
+    if (pending) window.clearTimeout(pending.timer)
+    pendingRef.current = null
+    setDraft(null)
+  }, [materials])
   // The link moved: what was pending belongs to the surface it left.
   useEffect(() => {
     flush()
@@ -85,11 +101,12 @@ export function SurfaceTexturePicker({ materials, onWrite }: {
   /** Changes `surface`'s texture: shown at once, written after the debounce. */
   const edit = (surface: TextureSurfaceKey, update: (current: TextureMaterialSettings) => TextureMaterialSettings) => {
     const pending = pendingRef.current
-    const current = pending?.surface === surface ? pending.material : materialsRef.current[surface]
-    const next = update(current)
+    const held = materialsRef.current[surface]
+    const from = pending?.surface === surface ? pending.from : held
+    const next = update(pending?.surface === surface ? pending.material : held)
     if (pending) window.clearTimeout(pending.timer)
     if (pending && pending.surface !== surface) onWriteRef.current(pending.surface, pending.material)
-    pendingRef.current = { surface, material: next, timer: window.setTimeout(flush, TEXTURE_WRITE_DEBOUNCE_MS) }
+    pendingRef.current = { surface, from, material: next, timer: window.setTimeout(flush, TEXTURE_WRITE_DEBOUNCE_MS) }
     setDraft({ surface, material: next })
   }
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { deriveNoteTitleFromText } from './noteTitle'
-import { normalizeInternalText } from '../editor/TextPolicy'
+import { normalizeInternalText } from '@thockdown/notes/text/TextPolicy'
 import { truncateTitle } from '@thockdown/visualizer/shared/textSanitization'
 
 describe('deriveNoteTitleFromText', () => {

@@ -7,6 +7,10 @@ def localFile = rootProject.file("local.properties")
 if (localFile.exists()) localFile.withInputStream { local.load(it) }
 def devOnly = (findProperty("soundkeeperDev") ?: local.getProperty("soundkeeperDev", "false")).toBoolean()
 
+// A third app beside the two on a phone, with nothing in it, for what tries to
+// lose notes or removes the app (scripts/tryLosingNotes.mjs).
+def trial = findProperty("soundkeeperTrial")?.toBoolean() ?: false
+
 def soundscapesVersion = new groovy.json.JsonSlurper()
         .parse(rootProject.file('../package.json')).version as String
 def soundscapesVersionParts = soundscapesVersion.tokenize('.')*.toInteger()
@@ -80,11 +84,12 @@ android {
             }
         }
     }
+    if (devOnly) testBuildType "dev"
     buildTypes {
         if (devOnly) {
             dev {
                 debuggable true
-                applicationIdSuffix ".dev"
+                applicationIdSuffix(trial ? ".trial" : ".dev")
                 versionNameSuffix "-dev"
                 signingConfig signingConfigs.debug
                 matchingFallbacks = ['debug']
@@ -102,7 +107,7 @@ android {
 }
 
 if (devOnly) {
-    android.sourceSets.dev.jniLibs.srcDir rootProject.file(".dev/decoder")
+    android.sourceSets.dev.jniLibs.srcDirs rootProject.file(".dev/decoder"), rootProject.file(".dev/keysounds")
     androidComponents.beforeVariants(androidComponents.selector().all()) { variant ->
         variant.enable = variant.buildType == "dev"
     }
@@ -111,6 +116,9 @@ if (devOnly) {
             for (abi in android.defaultConfig.ndk.abiFilters) {
                 if (!rootProject.file(".dev/decoder/$abi/libsongfallback.so").isFile()) {
                     throw new GradleException("Missing $abi decoder. Run dev.ps1 -Prepare first.")
+                }
+                if (!rootProject.file(".dev/keysounds/$abi/libkeysounds.so").isFile()) {
+                    throw new GradleException("Missing $abi key sounds. Run dev.ps1, which compiles them.")
                 }
             }
         }
@@ -134,6 +142,9 @@ dependencies {
     implementation project(':capacitor-android')
     // Runs the soundscape renderer outside the WebView (SoundscapeRenderer).
     implementation "androidx.javascriptengine:javascriptengine:1.0.0-rc01"
+
+    // The app's own SQLite, for the note database (NoteDatabase).
+    implementation "androidx.sqlite:sqlite-bundled:2.7.1"
 
     testImplementation "junit:junit:$junitVersion"
     // A real org.json for unit tests (android.jar's is a stub): ScheduleConformanceTest reads the shared cases with it.

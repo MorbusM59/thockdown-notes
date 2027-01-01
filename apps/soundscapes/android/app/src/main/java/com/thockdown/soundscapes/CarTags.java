@@ -68,8 +68,9 @@ final class CarTags {
     private final List<Row> rows = new ArrayList<>();
     private final JSONArray filters;
 
-    CarTags(String json) throws JSONException {
-        catalog = new JSONObject(json);
+    /** `catalog` is read, never changed: it is the session's own (MusicSession.library). */
+    CarTags(JSONObject catalog) throws JSONException {
+        this.catalog = catalog;
         filters = catalog.has("tagFilters") ? catalog.getJSONArray("tagFilters") : new JSONArray();
         Pool pool = new Pool(catalog);
         Map<String, Row> available = new TreeMap<>();
@@ -156,15 +157,19 @@ final class CarTags {
 
     List<Row> rows() { return rows; }
 
-    String select(String id) throws JSONException {
+    /** The catalog narrowed by the tag `id` names too, or by none for CLEAR; null for a tag this pool does not offer. */
+    JSONObject select(String id) throws JSONException {
+        JSONObject next = CatalogDocument.shallowCopy(catalog);
         if (CLEAR.equals(id)) {
-            catalog.remove("tagFilters");
-            return catalog.toString();
+            next.remove("tagFilters");
+            return next;
         }
         for (Row row : rows) {
             if (!row.id.equals(id)) continue;
-            filters.put(new JSONObject().put("kind", row.kind.key).put("name", row.name));
-            return catalog.put("tagFilters", filters).toString();
+            JSONArray narrowed = new JSONArray();
+            for (int i = 0; i < filters.length(); i++) narrowed.put(filters.get(i));
+            narrowed.put(new JSONObject().put("kind", row.kind.key).put("name", row.name));
+            return next.put("tagFilters", narrowed);
         }
         return null; // A cached button from a different pool.
     }

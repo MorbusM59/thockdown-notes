@@ -1,4 +1,5 @@
-import type { KeystrokeSoundPreferences } from './keystrokeSounds';
+import type { ReaderStyleKey } from '@thockdown/notes/reader/readerStyles'
+import type { KeystrokeSoundPreferences } from '@thockdown/keystrokes/keystrokeSounds';
 import type { OptionsSectionId } from './optionsSections';
 import type { MusicSetListGrouping } from '@thockdown/visualizer/shared/musicSetList';
 import type { PlayMode, PlayOrder } from '@thockdown/visualizer/shared/musicPool';
@@ -10,17 +11,18 @@ import type { Schedule } from '@thockdown/visualizer/schedule/schedule';
 import type { MusicPoolFilter } from '@thockdown/visualizer/shared/audioPlayer';
 import type { PoolTag } from '@thockdown/visualizer/shared/songTags';
 import type { LibraryChoice } from '@thockdown/visualizer/shared/poolSources';
+import type { PlayPresetSlot } from '@thockdown/visualizer/soundkeeper/playPresetSlots';
 import type { FeatureToggles } from './features';
-import type { TypingTrailSettings } from './typingTrailSettings';
+import type { TypingTrailSettings } from '@thockdown/notes/editor/typingTrailSettings';
 import type { VisualizerFont } from '@thockdown/visualizer/shared/visualizerFont';
 import type { VisualizerSettings } from '@thockdown/look/visualizer';
 import type { VisualizerPresetPreferences } from '@thockdown/visualizer/shared/visualizerPresets';
-import type { SpeedReadingSettings } from '../speedReading/speedReadingSettings';
+import type { SpeedReadingSettings } from '@thockdown/notes/speedReading/speedReadingSettings';
 import type { BeatSettings } from '@thockdown/visualizer/shared/beatSettings';
 import type { FlashShapePreferences } from '@thockdown/visualizer/shared/flashing';
 import type { TooltipSettings } from './tooltipSettings';
 import type { InvokeChannels } from '@thockdown/visualizer/shared/ipcContract';
-import type { GameSave } from '../adventure/model/gameState';
+import type { GameSave } from '@thockdown/adventure/model/gameState';
 import type { SlotOverlay } from './slotOverlay';
 import type { TextureMaterialsBySurface, TextureSurfaceKey } from '@thockdown/look/textureTypes';
 import type { GlazeSettings } from '@thockdown/look/glaze';
@@ -63,19 +65,7 @@ export interface PersistedMenuState {
   documentFindCaseSensitive?: boolean;
   documentFindWholeWord?: boolean;
   isPreviewMode?: boolean;
-  viewStyle?:
-    | 'modern'
-    | 'narrow'
-    | 'cute'
-    | 'boogaloo'
-    | 'print'
-    | 'calibrilight'
-    | 'opensans'
-    | 'notoserif'
-    | 'neuton'
-    | 'faunaone'
-    | 'fredericka'
-    | 'bubblerone';
+  viewStyle?: ReaderStyleKey;
   viewFontSize?: number;
   viewSpacing?: number;
   viewLetterSpacingEm?: number;
@@ -205,9 +195,9 @@ export interface PersistedMenuState {
   sidebarShowsImages?: boolean;
   /** Reading a Markdown backup back renames the existing notes and images on an id conflict (`-OLD`) rather than the incoming ones (`-NEW`); shared/notesBackup.ts. */
   importRenamesExisting?: boolean;
-  /** Remote (http/https) images in notes load. Off unless the reader held the toggle on; see src/shared/remoteImages.ts. */
+  /** Remote (http/https) images in notes load. Off unless the reader held the toggle on; see packages/notes/images/remoteImages.ts. */
   allowRemoteImages?: boolean;
-  /** The keystroke sound presets (shared/keystrokeSounds.ts); the live settings are the active one's. */
+  /** The keystroke sound presets (packages/keystrokes/keystrokeSounds.ts); the live settings are the active one's. */
   keystrokeSoundPresets?: KeystrokeSoundPreferences;
   /**
    * Music LEVELS, always 0–1 and always the value the user set — never zeroed
@@ -240,6 +230,8 @@ export interface PersistedMenuState {
   musicPoolTags?: PoolTag[];
   /** The library choice narrowing the pool (`shared/poolSources.ts`'s `LibraryChoice`), null for none. */
   musicLibraryChoice?: LibraryChoice | null;
+  /** The dashboard dock's six play preset slots (`playPresetSlots.ts`), each a preset or null for an empty slot. */
+  soundkeeperPlayPresets?: (PlayPresetSlot | null)[];
   /** The audio output picked on the dashboard: a media device id, '' for the system's default. */
   audioOutputDeviceId?: string;
   /** The order the pool plays in (`musicPool.ts`'s `PlayMode`). */
@@ -269,7 +261,7 @@ export interface PersistedMenuState {
   features?: FeatureToggles;
   /** The spell checker's active dictionaries by id (Options > Spell Checking; on/off is `features.spellCheck`); see shared/spellCheck.ts. Absent: `DEFAULT_SPELL_CHECK_DICTIONARIES`. */
   spellCheckDictionaries?: string[];
-  /** The typing trail's tuning (Options > Typing Trail; on/off is `features.typingTrail`); see typingTrail/typingTrail.ts. Saved as `flow` before 0.7.4, read from there by `sanitizeMenu`. */
+  /** The typing trail's tuning (Options > Typing Trail; on/off is `features.typingTrail`); see packages/notes/editor/typingTrail.ts. Saved as `flow` before 0.7.4, read from there by `sanitizeMenu`. */
   typingTrail?: TypingTrailSettings;
   speedReading?: SpeedReadingSettings;
   /** The visualizer's per-device delay (Soundkeeper > Visualization); see sound/musicBeat.ts. */
@@ -318,7 +310,7 @@ export interface PersistedMenuState {
    */
   emptySceneStepBySection?: Record<string, number>;
   /**
-   * The saved adventure game (src/adventure), or null when there is none.
+   * The saved adventure game (packages/adventure), or null when there is none.
    * Structurally sanitized on both sides of the bridge -- sanitizeMenu in
    * electron/stateService.ts for the real app, and again in App.tsx's
    * restore, since the browser-mode mock never calls sanitizeMenu at all.
@@ -326,26 +318,8 @@ export interface PersistedMenuState {
   adventure?: GameSave | null;
 }
 
-// Persisted boundary/scroll position as integer line counts. See
-// EditorViewportLines in EditorContract.ts for the rationale: line counts
-// are resolution-independent and never need validation against a live DOM
-// measurement, eliminating the corrupt-restore class of bugs that pixel
-// values were prone to.
-//
-// Older saved states may still contain the previous pixel-based shape
-// (topBoundaryPx/bottomBoundaryPx/scrollTopPx). That shape is intentionally
-// not migrated — if loadAppState() returns an object missing the line-based
-// fields, callers should treat the viewport as absent and default to
-// 0/0/0 (the same default used for a fresh install).
-export interface PersistedViewportState {
-  topBoundaryLines: number;
-  bottomBoundaryLines: number;
-  scrollTopLines: number;
-}
-
 export interface AppState {
   selectedNoteId: string | null;
-  viewport?: PersistedViewportState;
   menu?: PersistedMenuState;
 }
 

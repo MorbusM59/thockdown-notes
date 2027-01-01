@@ -1,11 +1,6 @@
 package com.thockdown.soundscapes;
 
-import android.app.Activity;
-import android.content.ClipData;
-import android.content.Intent;
-import android.database.Cursor;
 import android.net.Uri;
-import android.provider.OpenableColumns;
 import androidx.activity.result.ActivityResult;
 import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
@@ -113,7 +108,8 @@ public class MusicPlugin extends Plugin {
             JSObject data = new JSObject();
             data.put("heardNanos", heardNanos);
             data.put("sentNanos", System.nanoTime());
-            data.put("songId", songId);
+            // Explicitly null: JSONObject.put drops a key given Java's null, and the page would read `undefined`.
+            data.put("songId", songId == null ? JSONObject.NULL : songId);
             data.put("seconds", seconds);
             data.put("frame", frame);
             data.put("sampleRate", sampleRate);
@@ -130,9 +126,10 @@ public class MusicPlugin extends Plugin {
         }
 
         @Override
-        public void onFailure(String message) {
+        public void onFailure(String message, Integer unopenedSong) {
             JSObject data = new JSObject();
             data.put("message", message);
+            if (unopenedSong != null) data.put("unopenedSong", unopenedSong.intValue());
             notifyListeners("failure", data);
         }
 
@@ -188,6 +185,27 @@ public class MusicPlugin extends Plugin {
         PlaybackLog.setListener(() -> notifyListeners("playbackLogged", new JSObject()));
     }
 
+    /** The app was left: its page, paused in the background, could not stop the loop. Coming back, a page still running it plays it again (nativeBeatLoop.ts). */
+    @Override
+    protected void handleOnStop() {
+        synchronized (loopLock) {
+            stopped = true;
+            stopLoopNow();
+        }
+    }
+
+    @Override
+    protected void handleOnStart() {
+        synchronized (loopLock) {
+            stopped = false;
+        }
+    }
+
+    /** The app is not on screen: no loop starts, one the page was still decoding as it was left included. */
+    private boolean stopped = false;
+    /** Holds `loop` and `stopped`: the page's calls and the app's coming and going are different threads. */
+    private final Object loopLock = new Object();
+
     @Override
     protected void handleOnDestroy() {
         session.setListener(null);
@@ -195,94 +213,79 @@ public class MusicPlugin extends Plugin {
         stopLoopNow();
     }
 
-    /** The system's folder picker; resolves `{ uri }`, or `{}` when the reader backs out. */
+    /** The system's folder picker; resolves `{ uri, held }`, without `uri` when the reader backs out. */
     @PluginMethod
     public void pickFolder(PluginCall call) {
-        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
-        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
-        startActivityForResult(call, intent, "folderPicked");
+        startActivityForResult(call, DocumentPicker.folder(false), "folderPicked");
     }
 
     @ActivityCallback
     private void folderPicked(PluginCall call, ActivityResult result) {
-        Intent data = result.getData();
-        Uri tree = result.getResultCode() == Activity.RESULT_OK && data != null ? data.getData() : null;
+        List<Uri> picked = DocumentPicker.picked(result);
         JSObject out = new JSObject();
-        if (tree != null) {
-            // Kept across restarts: the songs are played from it later.
-            getContext().getContentResolver().takePersistableUriPermission(tree, Intent.FLAG_GRANT_READ_URI_PERMISSION);
-            out.put("uri", tree.toString());
-        }
+        if (!picked.isEmpty()) out.put("uri", picked.get(0).toString());
+        out.put("held", heldSources());
         call.resolve(out);
     }
 
     /**
      * The system's file picker, several audio files at once; resolves
-     * `{ files: [{ uri, name }] }`, empty when the reader backs out. Each file
-     * keeps its own grant across restarts. The system holds at most 512 kept
-     * grants per app (128 before Android 11); a file past that is left out
-     * rather than added unplayable.
+     * `{ files: [{ uri, name }], held }`, `files` empty when the reader backs
+     * out. Like `pickFolder` it keeps nothing: the page says which picks need
+     * a permission of their own (`keepSources`), given the sources already
+     * `held`.
      */
     @PluginMethod
     public void pickFiles(PluginCall call) {
-        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
-        intent.addCategory(Intent.CATEGORY_OPENABLE);
-        intent.setType("audio/*");
-        intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
-        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
-        startActivityForResult(call, intent, "filesPicked");
+        // Android knows no audio type for APE, WavPack, DSD and others, and offers them as plain data; the page keeps
+        // the files whose name is a format the app plays.
+        String[] types = { "audio/*", "application/ogg", "application/octet-stream" };
+        startActivityForResult(call, DocumentPicker.files(types, false), "filesPicked");
     }
 
     @ActivityCallback
     private void filesPicked(PluginCall call, ActivityResult result) {
-        Intent data = result.getData();
-        List<Uri> picked = new ArrayList<>();
-        if (result.getResultCode() == Activity.RESULT_OK && data != null) {
-            ClipData clip = data.getClipData();
-            if (clip != null) {
-                for (int index = 0; index < clip.getItemCount(); index += 1) picked.add(clip.getItemAt(index).getUri());
-            } else if (data.getData() != null) {
-                picked.add(data.getData());
-            }
-        }
         JSArray files = new JSArray();
-        for (Uri file : picked) {
-            try {
-                getContext().getContentResolver().takePersistableUriPermission(file, Intent.FLAG_GRANT_READ_URI_PERMISSION);
-            } catch (SecurityException full) {
-                continue;
-            }
+        for (Uri file : DocumentPicker.picked(result)) {
             JSObject entry = new JSObject();
             entry.put("uri", file.toString());
-            entry.put("name", displayNameOf(file));
+            entry.put("name", DocumentPicker.nameOf(getContext(), file));
             files.put(entry);
         }
         JSObject out = new JSObject();
         out.put("files", files);
+        out.put("held", heldSources());
         call.resolve(out);
     }
 
-    /** A document's file name, "" when the provider gives none. */
-    private String displayNameOf(Uri document) {
-        try (Cursor cursor = getContext().getContentResolver().query(document, new String[] { OpenableColumns.DISPLAY_NAME }, null, null, null)) {
-            if (cursor != null && cursor.moveToFirst()) {
-                String name = cursor.getString(0);
-                return name == null ? "" : name;
-            }
-        } catch (RuntimeException unreadable) {
-            // No name: the page falls back on the document's id.
-        }
-        return "";
+    /**
+     * Keep the permission for the picked folders and files `{ uris }` across
+     * restarts, so their songs still play then; resolves `{ held, leftOut,
+     * limit }`, `held` all the music may read now. A source the system has no
+     * room for (DocumentGrants) is left out and counted, for the page to tell
+     * the reader.
+     */
+    @PluginMethod
+    public void keepSources(PluginCall call) {
+        JSArray uris = call.getArray("uris", new JSArray());
+        List<Uri> sources = new ArrayList<>();
+        for (int index = 0; index < uris.length(); index += 1) sources.add(Uri.parse(uris.optString(index)));
+        JSObject out = new JSObject();
+        out.put("leftOut", DocumentGrants.keep(getContext(), DocumentGrants.MUSIC, sources, false));
+        out.put("held", heldSources());
+        out.put("limit", DocumentGrants.LIMIT);
+        call.resolve(out);
     }
 
-    /** Give a folder or a file up: its grant is released. */
+    /** The folders and files the music may read now, as the page writes them. */
+    private JSArray heldSources() {
+        return new JSArray(DocumentGrants.held(getContext(), DocumentGrants.MUSIC));
+    }
+
+    /** The music gives a folder or a file up. */
     @PluginMethod
     public void releaseFolder(PluginCall call) {
-        try {
-            getContext().getContentResolver().releasePersistableUriPermission(Uri.parse(call.getString("uri", "")), Intent.FLAG_GRANT_READ_URI_PERMISSION);
-        } catch (RuntimeException notHeld) {
-            // Nothing held for it: already released.
-        }
+        DocumentGrants.release(getContext(), DocumentGrants.MUSIC, Uri.parse(call.getString("uri", "")));
         call.resolve();
     }
 
@@ -359,6 +362,17 @@ public class MusicPlugin extends Plugin {
         call.resolve();
     }
 
+    /** `{ change }`: what the page changed in the catalog since it last wrote it (musicLibrary.ts's CatalogChange), as JSON text. */
+    @PluginMethod
+    public void changeCatalog(PluginCall call) {
+        try {
+            session.changeCatalog(call.getString("change", ""));
+            call.resolve();
+        } catch (org.json.JSONException unreadable) {
+            call.reject("Could not change the catalog: " + unreadable);
+        }
+    }
+
     /** `{ stage }`: play (or carry on) with this soundstage, a MusicStage as JSON text. */
     @PluginMethod
     public void play(PluginCall call) {
@@ -422,11 +436,12 @@ public class MusicPlugin extends Plugin {
         call.resolve();
     }
 
-    /** `{ songId }`: play this song now, chosen from the list. */
+    /** `{ songId, picked }`: play this song now, chosen from the list; `picked` as MusicSession.choose. */
     @PluginMethod
     public void choose(PluginCall call) {
         int songId = call.getInt("songId", -1);
-        Transport.request(getContext(), Transport.Source.APP, Transport.Intent.PICK_SONG, String.valueOf(songId), () -> session.choose(songId));
+        boolean picked = call.getBoolean("picked", true);
+        Transport.request(getContext(), Transport.Source.APP, Transport.Intent.PICK_SONG, String.valueOf(songId), () -> session.choose(songId, picked));
         call.resolve();
     }
 
@@ -476,9 +491,16 @@ public class MusicPlugin extends Plugin {
      */
     @PluginMethod
     public void playLoop(PluginCall call) {
-        stopLoopNow();
         short[] pcm = SharedSandbox.decodeHalfScale(call.getString("pcm", ""));
-        loop = new CalibrationLoop(pcm, (frame, sampleRate, heardNanos) -> {
+        synchronized (loopLock) {
+            stopLoopNow();
+            if (!stopped) loop = startLoop(pcm);
+        }
+        call.resolve();
+    }
+
+    private CalibrationLoop startLoop(short[] pcm) {
+        return new CalibrationLoop(pcm, (frame, sampleRate, heardNanos) -> {
             JSObject data = new JSObject();
             data.put("heardNanos", heardNanos);
             data.put("sentNanos", System.nanoTime());
@@ -486,15 +508,17 @@ public class MusicPlugin extends Plugin {
             data.put("sampleRate", sampleRate);
             notifyListeners("loopHeard", data);
         });
-        call.resolve();
     }
 
     @PluginMethod
     public void stopLoop(PluginCall call) {
-        stopLoopNow();
+        synchronized (loopLock) {
+            stopLoopNow();
+        }
         call.resolve();
     }
 
+    /** Called with loopLock held. */
     private void stopLoopNow() {
         if (loop != null) loop.close();
         loop = null;
@@ -534,18 +558,6 @@ public class MusicPlugin extends Plugin {
         call.resolve(out);
     }
 
-    /**
-     * Put `text` on the clipboard. The page's navigator.clipboard is refused
-     * when the write comes from a hold (a timer, not a user gesture), so the
-     * Debugging section copies through here.
-     */
-    @PluginMethod
-    public void copyText(PluginCall call) {
-        android.content.ClipboardManager clipboard = (android.content.ClipboardManager) getContext().getSystemService(android.content.Context.CLIPBOARD_SERVICE);
-        clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Thockdown log", call.getString("text", "")));
-        call.resolve();
-    }
-
     @PluginMethod
     public void clearPlaybackLog(PluginCall call) {
         PlaybackLog.clear();
@@ -559,8 +571,10 @@ public class MusicPlugin extends Plugin {
         call.resolve(out);
     }
 
+    /** The state, after a `heard` report of what is heard now: a page that starts would otherwise wait for the next change to hear of a paused song. */
     @PluginMethod
     public void getState(PluginCall call) {
+        session.tell();
         JSObject out = new JSObject();
         out.put("playing", session.isPlaying());
         out.put("channel", session.channelOn());

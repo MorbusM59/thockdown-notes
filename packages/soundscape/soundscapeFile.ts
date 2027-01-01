@@ -102,12 +102,11 @@ export function parseSoundscapeFile(content: string): Array<{ name: string; sett
  * Preferences with the imported soundscapes added as custom ones: each that
  * does not already sound like a custom soundscape (by signature), in file
  * order, until MAX_SOUNDSCAPE_CUSTOM_PRESETS are held. Nothing else changes --
- * the active soundscape stays active. `makeId` gives each a fresh id.
+ * the active soundscape stays active.
  */
 export function mergeImportedSoundscapes(
   preferences: SoundscapePreferences,
-  imported: ReadonlyArray<{ name: string; settings: SoundscapeSettings }>,
-  makeId: () => string,
+  imported: ReadonlyArray<{ id: string; name: string; settings: SoundscapeSettings }>,
 ): SoundscapePreferences {
   const signatures = new Set(preferences.customPresets.map((preset) => soundscapeSettingsSignature(preset.settings)));
   const customPresets = [...preferences.customPresets];
@@ -116,7 +115,7 @@ export function mergeImportedSoundscapes(
     const signature = soundscapeSettingsSignature(soundscape.settings);
     if (signatures.has(signature)) continue;
     signatures.add(signature);
-    customPresets.push({ id: makeId(), name: soundscape.name, icon: null, settings: cloneSettings(soundscape.settings) });
+    customPresets.push({ id: soundscape.id, name: soundscape.name, icon: null, settings: cloneSettings(soundscape.settings) });
   }
   return { ...preferences, customPresets };
 }

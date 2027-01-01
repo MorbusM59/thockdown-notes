@@ -1,5 +1,5 @@
-import { imagesOnLine } from './MarkdownImageTransforms'
-import { EMPTY_IMAGE_LAYOUT, formatImageLayout, parseImageTitle, type ImageAlignment, type ImageLayout } from '../shared/imageLayout'
+import { imagesOnLine } from '@thockdown/notes/editor/MarkdownImageTransforms'
+import { EMPTY_IMAGE_LAYOUT, formatImageLayout, parseImageTitle, type ImageAlignment, type ImageLayout } from '@thockdown/notes/images/imageLayout'
 
 // WHERE AN IMAGE IN THE RENDER VIEW IS IN THE TEXT, and the two edits the
 // render view's image gestures make (useImagePreviewGestures): reshaping an

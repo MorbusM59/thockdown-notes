@@ -1,8 +1,10 @@
-import { memo } from 'react'
+import { memo, useRef } from 'react'
 import gearSvgSource from '@fortawesome/fontawesome-free/svgs/solid/gear.svg?raw'
-import { useWorkIndicatorAngle } from '../shared/useWorkIndicatorAngle'
+import { useWorkIndicatorSpin } from '../shared/useWorkIndicatorSpin'
 
 interface WorkIndicatorGlyphProps {
+  /** Whether the wheel is on screen: off it, nothing is drawn. */
+  isShown: boolean
   speedX: number
   ramp: number
   skew: number
@@ -10,14 +12,6 @@ interface WorkIndicatorGlyphProps {
 
 /**
  * The sidebar's options cogwheel, which turns while the app is working.
- *
- * ## Why this is its own component
- *
- * The angle changes every frame while the wheel moves, and the hook that
- * produces it holds React state. Calling it in App.tsx would re-render the
- * entire application sixty times a second to rotate one glyph -- an
- * indicator whose whole message is "the app is busy" must not be a reason the
- * app is busy. Here, the re-render is this span and nothing else.
  *
  * ## Why the glyph and not the button
  *
@@ -36,8 +30,9 @@ interface WorkIndicatorGlyphProps {
  */
 const GEAR_PATH = /\sd="([^"]+)"/.exec(gearSvgSource)?.[1] ?? ''
 
-export const WorkIndicatorGlyph = memo(function WorkIndicatorGlyph({ speedX, ramp, skew }: WorkIndicatorGlyphProps) {
-  const angleDeg = useWorkIndicatorAngle(speedX, ramp, skew)
+export const WorkIndicatorGlyph = memo(function WorkIndicatorGlyph({ isShown, speedX, ramp, skew }: WorkIndicatorGlyphProps) {
+  const wheelRef = useRef<SVGSVGElement | null>(null)
+  useWorkIndicatorSpin(wheelRef, isShown, speedX, ramp, skew)
   // AN SVG, NOT THE FONT GLYPH. Rotating text rotated a glyph Chromium
   // places on the pixel grid (baseline and glyph origin snapped) inside a box
   // whose centre -- the rotation's pivot -- sits at a fractional position, and
@@ -54,20 +49,13 @@ export const WorkIndicatorGlyph = memo(function WorkIndicatorGlyph({ speedX, ram
   return (
     <span className="view-toggle-options-glyph-frame">
     <svg
+      ref={wheelRef}
       className="view-toggle-options-glyph"
       viewBox="-64 0 640 512"
       width="1.25em"
       height="1em"
       aria-hidden="true"
       focusable="false"
-      // Inline because it is a continuously varying value; a class could only
-      // express a fixed animation, and the timing here is derived from the
-      // reader's own animation settings rather than from a keyframe.
-      //
-      // Applied at rest too (rotate(0deg)), not dropped: an element with no
-      // transform is rasterised on a different path from one with any, and
-      // the wheel coming to rest would then shift by a fraction of a pixel.
-      style={{ transform: `rotate(${angleDeg}deg)` }}
     >
       <path fill="currentColor" d={GEAR_PATH} />
     </svg>

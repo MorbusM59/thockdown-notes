@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { DEFAULT_SOUNDSCAPE_PREFERENCES, moveSoundscapePreset, orderedSoundscapePresets, SOUNDSCAPE_FACTORY_PRESETS } from './soundscape'
+import { applySoundscapePreset, DEFAULT_SOUNDSCAPE_PREFERENCES, moveSoundscapePreset, nextSoundscapePreset, orderedSoundscapePresets, SOUNDSCAPE_FACTORY_PRESETS } from './soundscape'
 
 const ids = (preferences: typeof DEFAULT_SOUNDSCAPE_PREFERENCES) => orderedSoundscapePresets(preferences).map((preset) => preset.id)
 const natural = SOUNDSCAPE_FACTORY_PRESETS.map((preset) => preset.id)
@@ -15,6 +15,19 @@ describe('the soundscapes order', () => {
     expect(ids(later).slice(0, 4)).toEqual([b, c, a, d])
     const earlier = moveSoundscapePreset(DEFAULT_SOUNDSCAPE_PREFERENCES, d, b)
     expect(ids(earlier).slice(0, 4)).toEqual([a, d, b, c])
+  })
+
+  it('is what stepping to the next soundscape follows, wrapping at the end', () => {
+    let preferences = moveSoundscapePreset(DEFAULT_SOUNDSCAPE_PREFERENCES, natural[0], natural[3])
+    const order = ids(preferences)
+    preferences = applySoundscapePreset(preferences, orderedSoundscapePresets(preferences)[0])
+    const heard = order.map(() => {
+      const id = preferences.activePresetId
+      preferences = applySoundscapePreset(preferences, nextSoundscapePreset(preferences))
+      return id
+    })
+    expect(heard).toEqual(order)
+    expect(preferences.activePresetId).toBe(order[0])
   })
 
   it('places a soundscape the order does not name after the ones it does', () => {

@@ -117,8 +117,10 @@ export function compareDue(a: Pick<QueuedSong, 'id' | 'due'>, b: Pick<QueuedSong
  * JavaScript engine that is not promised to carry `Intl`.
  */
 export function comparePaths(a: string, b: string): number {
-  const left = a.toLowerCase()
-  const right = b.toLowerCase()
+  return compareLowerCasePaths(a.toLowerCase(), b.toLowerCase())
+}
+
+function compareLowerCasePaths(left: string, right: string): number {
   let i = 0
   let j = 0
   while (i < left.length && j < right.length) {
@@ -149,43 +151,46 @@ function isDigit(code: number): boolean {
   return code >= 48 && code <= 57
 }
 
-/** Folder order: decoded path components (`comparePaths`), then id. */
-export function comparePath(a: Pick<QueuedSong, 'id' | 'filePath'>, b: Pick<QueuedSong, 'id' | 'filePath'>): number {
-  const left = songPathParts(a.filePath).join('/')
-  const right = songPathParts(b.filePath).join('/')
-  return comparePaths(left, right) || compareExact(left, right) || a.id - b.id
-}
-
 function compareExact(a: string, b: string): number {
   return a < b ? -1 : a > b ? 1 : 0
 }
 
-function compareDisplayedText(a: string, b: string): number {
-  return comparePaths(a, b) || compareExact(a, b)
+/** What a song is ordered by outside the mix, the first difference deciding. */
+type SortKey = { text: string; lowerCase: string }
+
+/**
+ * Folder order: the decoded path. Artist order: artist, album and title as
+ * the lists show them, then the path.
+ */
+function sortKeysOf(song: QueuedSong, order: PlayOrder): SortKey[] {
+  const path = songPathParts(song.filePath).join('/')
+  const texts = order === 'folder' ? [path] : [
+    songArtistText({ artist: song.artist ?? '' }),
+    songAlbumText({ album: song.album ?? '' }),
+    songListTitleText({ title: song.title ?? '', filePath: song.filePath }),
+    path,
+  ]
+  return texts.map((text) => ({ text, lowerCase: text.toLowerCase() }))
 }
 
-/** Artist/album order, using the same fallback text the lists show. */
-export function compareArtistAlbum<T extends QueuedSong>(a: T, b: T): number {
-  const artist = compareDisplayedText(
-    songArtistText({ artist: a.artist ?? '' }),
-    songArtistText({ artist: b.artist ?? '' }),
-  )
-  if (artist !== 0) return artist
-  const album = compareDisplayedText(
-    songAlbumText({ album: a.album ?? '' }),
-    songAlbumText({ album: b.album ?? '' }),
-  )
-  if (album !== 0) return album
-  const title = compareDisplayedText(
-    songListTitleText({ title: a.title ?? '', filePath: a.filePath }),
-    songListTitleText({ title: b.title ?? '', filePath: b.filePath }),
-  )
-  return title || comparePath(a, b)
+function compareSortKeys(a: readonly SortKey[], b: readonly SortKey[]): number {
+  for (let index = 0; index < a.length; index += 1) {
+    const difference = compareLowerCasePaths(a[index].lowerCase, b[index].lowerCase) || compareExact(a[index].text, b[index].text)
+    if (difference !== 0) return difference
+  }
+  return 0
 }
 
-/** The pool in its selected play order, from its head. */
+/**
+ * The pool in its selected play order, from its head. The keys are made once
+ * per song: made inside the comparison they were derived some fifteen times
+ * each, which was three quarters of the sort.
+ */
 export function queueOrder<T extends QueuedSong>(pool: readonly T[], mode: PlayMode): T[] {
-  return [...pool].sort(mode === 'mix' ? compareDue : mode === 'folder' ? comparePath : compareArtistAlbum)
+  if (mode === 'mix') return [...pool].sort(compareDue)
+  return pool.map((song) => ({ song, keys: sortKeysOf(song, mode) }))
+    .sort((a, b) => compareSortKeys(a.keys, b.keys) || a.song.id - b.song.id)
+    .map(({ song }) => song)
 }
 
 /**
@@ -396,15 +401,27 @@ export function twinKeyOf(song: RecordingFacts): string | null {
   return key
 }
 
-/** `songs` with each recording once: the first copy (lowest id) stands for the rest. */
+/**
+ * `songs` with each recording once: the first copy (lowest id) stands for the
+ * rest. Copies share their length, so only songs that share one are compared.
+ */
 export function oneEntryPerRecording<T extends RecordingFacts & { id: number }>(songs: readonly T[]): T[] {
+  const lengthOf = (song: T) => Math.round(song.durationSec * 1000)
+  const lengths = new Set<number>()
+  const shared = new Set<number>()
+  for (const song of songs) {
+    const length = lengthOf(song)
+    if (lengths.has(length)) shared.add(length)
+    else lengths.add(length)
+  }
+  const keyOf = (song: T) => (shared.has(lengthOf(song)) ? twinKeyOf(song) : null)
   const first = new Map<string, number>()
   for (const song of songs) {
-    const key = twinKeyOf(song)
+    const key = keyOf(song)
     if (key !== null && (first.get(key) ?? Infinity) > song.id) first.set(key, song.id)
   }
   return songs.filter((song) => {
-    const key = twinKeyOf(song)
+    const key = keyOf(song)
     return key === null || first.get(key) === song.id
   })
 }

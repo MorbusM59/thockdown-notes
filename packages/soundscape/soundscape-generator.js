@@ -851,6 +851,15 @@ const SIGNAL_GUST_BLOCKS = 16;
 /** The time constant of a layer's floor, in seconds. */
 const SIGNAL_FLOOR_SEC = 0.5;
 
+/**
+ * The noise loops and their gains, kept for every generator of this scope
+ * (`keepNoise`). Processor options are copied into the audio thread, and the
+ * loops are nearly 6 MB, so the desktop sends them with its first generator
+ * and the later ones (one per change of soundscape) read that same copy.
+ * Nothing writes to the loops.
+ */
+let keptNoise = null;
+
 class SoundscapeGenerator extends AudioWorkletProcessor {
   constructor(options) {
     super();
@@ -859,8 +868,12 @@ class SoundscapeGenerator extends AudioWorkletProcessor {
     // One seamless loop per noise type, rendered on the main thread
     // (packages/soundscape/soundscapeNoiseLoops.ts), and the gain that brings each to
     // the same audible level (noiseLoopGains).
-    this.noiseLoops = processorOptions.noiseLoops ?? {};
-    this.noiseGains = processorOptions.noiseGains ?? {};
+    if (processorOptions.keepNoise && processorOptions.noiseLoops) {
+      keptNoise = { noiseLoops: processorOptions.noiseLoops, noiseGains: processorOptions.noiseGains };
+    }
+    const noise = processorOptions.keepNoise ? keptNoise : processorOptions;
+    this.noiseLoops = noise?.noiseLoops ?? {};
+    this.noiseGains = noise?.noiseGains ?? {};
     // A rewindable generator's recordings, which copies of its state share
     // (see the header). Null where recordings are recycled instead. A
     // recording still being made is shared too: a restored copy rewrites it

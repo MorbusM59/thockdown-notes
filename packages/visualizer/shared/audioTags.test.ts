@@ -133,6 +133,59 @@ describe('readAudioTags', () => {
     expect((await readAudioTags(source(page([identification, comment])))).title).toBe('T'.repeat(300))
   })
 
+  /** An Ogg stream of two packets, the second cut into pages of `pagePayload` bytes at most. */
+  const oggOf = (first: Buffer, second: Buffer, pagePayload: number) => {
+    const page = (lacing: number[], body: Buffer) => {
+      const header = Buffer.alloc(27)
+      header.write('OggS', 0, 'latin1')
+      header[26] = lacing.length
+      return Buffer.concat([header, Buffer.from(lacing), body])
+    }
+    const pages = [page([first.length], first)]
+    const perPage = Math.floor(pagePayload / 255)
+    for (let at = 0; at <= second.length;) {
+      const lacing: number[] = []
+      let length = 0
+      while (lacing.length < perPage && at + length <= second.length) {
+        const segment = Math.min(255, second.length - at - length)
+        lacing.push(segment)
+        length += segment
+        if (segment < 255) break
+      }
+      pages.push(page(lacing, second.subarray(at, at + length)))
+      at += length
+      if (lacing[lacing.length - 1] < 255) break
+    }
+    return Buffer.concat(pages)
+  }
+
+  it('reads an Opus file whose cover art runs over hundreds of pages, names before and after it', async () => {
+    const cover = 'METADATA_BLOCK_PICTURE=' + 'A'.repeat(2_000_000)
+    const packet = Buffer.concat([Buffer.from('OpusTags', 'latin1'), vorbisComments(['TITLE=Title', cover, 'ARTIST=Artist', 'ALBUM=Album'])])
+    for (const pagePayload of [4096, 65025]) {
+      let fetched = 0
+      const bytes = oggOf(Buffer.from('OpusHead', 'latin1'), packet, pagePayload)
+      const counted = readAheadSource(bytes.length, async (offset, length) => { fetched += length; return bytes.subarray(offset, offset + length) }, 64)
+      expect(await readAudioTags(counted)).toEqual({ title: 'Title', artist: 'Artist', album: 'Album' })
+      // The cover is stepped over, not read.
+      expect(fetched).toBeLessThan(200_000)
+    }
+  })
+
+  it('stops at a comment cut off by the end of the file, keeping the ones before it', async () => {
+    const packet = Buffer.concat([Buffer.from('OpusTags', 'latin1'), vorbisComments(['TITLE=Title', 'ARTIST=' + 'A'.repeat(1000)])])
+    const bytes = oggOf(Buffer.from('OpusHead', 'latin1'), packet, 65025)
+    expect(await readAudioTags(source(bytes.subarray(0, bytes.length - 500)))).toEqual({ title: 'Title', artist: '', album: '' })
+  })
+
+  it('does not search the audio of a WAV recording that was cut off', async () => {
+    const riff = Buffer.concat([Buffer.from('RIFF', 'latin1'), u32le(0), Buffer.from('WAVE', 'latin1'), Buffer.from('data', 'latin1'), u32le(0), Buffer.alloc(100_000)])
+    let reads = 0
+    const counted: AudioFileSource = { size: riff.length, read: async (offset, length) => { reads += 1; return riff.subarray(offset, offset + length) } }
+    expect(await readAudioTags(counted)).toEqual(NONE)
+    expect(reads).toBeLessThan(10)
+  })
+
   it('reads an M4A ilst', async () => {
     const item = (type: string, text: string) => atom(type, atom('data', Buffer.from([0, 0, 0, 1, 0, 0, 0, 0]), Buffer.from(text, 'utf8')))
     const meta = atom('meta', Buffer.alloc(4), atom('hdlr', Buffer.alloc(24)), atom('ilst', item('©nam', 'Title'), item('©ART', 'Artist'), item('©alb', 'Album')))

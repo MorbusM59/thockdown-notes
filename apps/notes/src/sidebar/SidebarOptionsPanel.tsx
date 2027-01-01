@@ -1,6 +1,8 @@
+import type { ReaderStyleKey } from '@thockdown/notes/reader/readerStyles'
+import { readerFontControls } from '@thockdown/notes/reader/readerFont'
 import { DebugLogPanel } from '@thockdown/interaction/DebugLogPanel'
 import { encodeTooltip } from '@thockdown/interaction/tooltipContent'
-import type { MouseEvent, MutableRefObject, PointerEvent } from 'react'
+import type { Dispatch, MouseEvent, MutableRefObject, PointerEvent, SetStateAction } from 'react'
 import { IS_LINUX_DESKTOP } from '../shared/platform'
 import { useRef, useState, useSyncExternalStore } from 'react'
 import { createDictionary, readDictionaries, renameDictionary, subscribeDictionaries } from '../spellCheck/dictionaryStore'
@@ -26,7 +28,7 @@ import { OptionsSliderRows } from '@thockdown/interaction/OptionsSliderRows'
 import { readNowPlaying } from '@thockdown/visualizer/sound/nowPlaying'
 import type { EqPoint } from '@thockdown/visualizer/shared/musicEqCurve'
 import { SoundstageControls } from '@thockdown/visualizer/soundstage/SoundstageControls'
-import { SOUNDSTAGE_KIND, type SoundstagePreferences } from '@thockdown/visualizer/shared/soundstages'
+import { SOUNDSTAGE_KIND, type SoundstagePreferences, type SoundstageSettings } from '@thockdown/visualizer/shared/soundstages'
 import { sanitizeBoxBevel, type BoxBevelSettings } from '@thockdown/look/boxBevel'
 
 /** The box bevel's sliders, top to bottom (packages/look/boxBevel.ts). */
@@ -44,7 +46,7 @@ import {
   TRAIL_EFFECT_PERCENT_MIN,
   TRAIL_EFFECT_PERCENT_MAX, TRAIL_GAIN_PERCENT_MIN,
   type TypingTrailSettings,
-} from '../shared/typingTrailSettings'
+} from '@thockdown/notes/editor/typingTrailSettings'
 import {
   type BeatSettings,
 } from '@thockdown/visualizer/shared/beatSettings'
@@ -102,28 +104,8 @@ import {
   type TextureMaterialsBySurface,
   type TextureMaterialSettings,
 } from '@thockdown/look/textureTypes'
-import {
-  EDITOR_GLYPH_PADDING_MIN_PX,
-  EDITOR_GLYPH_PADDING_MAX_PX,
-  EDITOR_GLYPH_PADDING_STEP_PX,
-  roundEditorGlyphPaddingPx,
-  DEFAULT_EDITOR_GLYPH_SIDE_GAP_PX,
-  EDITOR_FONT_SIZE_MIN_PX,
-  EDITOR_FONT_SIZE_MAX_PX,
-  EDITOR_FONT_SIZE_STEP_PX,
-  EDITOR_LINE_HEIGHT_MULTIPLIER_MIN,
-  EDITOR_LINE_HEIGHT_MULTIPLIER_MAX,
-  EDITOR_LINE_HEIGHT_MULTIPLIER_STEP,
-  DEFAULT_EDITOR_LINE_HEIGHT_MULTIPLIER,
-  roundEditorFontSizePx,
-  roundLineHeightMultiplier,
-  VIEW_LETTER_SPACING_MIN_EM,
-  VIEW_LETTER_SPACING_MAX_EM,
-  VIEW_LETTER_SPACING_STEP_EM,
-  DEFAULT_VIEW_LETTER_SPACING_EM,
-  roundViewLetterSpacingEm,
-} from '../editor/EditorTypography'
-import { MONO_FONTS, monoFontFamily, type MonoFontKey } from '@thockdown/visualizer/visualizer/visualizerFonts'
+import { editorFontControls } from '@thockdown/notes/editor/editorFont'
+import { monoFontFamily, type MonoFontKey } from '@thockdown/visualizer/visualizer/visualizerFonts'
 import {
   UI_FONT_OPTIONS,
   UI_FONT_SCALE_MIN,
@@ -208,8 +190,9 @@ import {
 } from '@thockdown/look/glaze'
 import type { UiLoadoutEntry } from '@thockdown/look/loadouts'
 import { VISUALIZER_PRESET_KIND, type VisualizerPresetPreferences } from '@thockdown/visualizer/shared/visualizerPresets'
-import { KEYSTROKE_SOUND_KIND, KEYSTROKE_SOUND_RANGES, type KeystrokeSoundPreferences, type KeystrokeSoundSettings } from '../shared/keystrokeSounds'
-import { KeystrokeChannelOptions } from './KeystrokeChannelOptions'
+import { KEYSTROKE_SOUND_KIND, type KeystrokeSoundPreferences, type KeystrokeSoundSettings } from '@thockdown/keystrokes/keystrokeSounds'
+import { KeystrokeChannelOptions } from '@thockdown/keystrokes/KeystrokeChannelOptions'
+import { KeystrokeMixOptions } from '@thockdown/keystrokes/KeystrokeMixOptions'
 import { LayoutPresetGrid } from './LayoutPresetGrid'
 import { useOutputDevice } from '@thockdown/visualizer/sound/outputDevice'
 import { BeatLoopCalibration } from '@thockdown/visualizer/beat/BeatLoopCalibration'
@@ -240,15 +223,16 @@ import {
   WHEEL_STEP_ROWS_MIN,
   WHEEL_STEP_ROWS_STEP,
 } from '@thockdown/visualizer/scroll/wheelStep'
-import type { GameSettings } from '../adventure/model/gameState'
+import type { GameSettings } from '@thockdown/adventure/model/gameState'
 import {
   DEFAULT_PROGRESSION, PROGRESSION_MAX, PROGRESSION_MIN, PROGRESSION_STEP,
-} from '../adventure/model/difficulty'
+} from '@thockdown/adventure/model/difficulty'
 import {
   AUTO_ADVANCE_LABELS, AUTO_ADVANCE_MAX_MS, AUTO_ADVANCE_MIN_MS, AUTO_ADVANCE_SCOPES, AUTO_ADVANCE_STEP_MS,
   DEFAULT_AUTO_ADVANCE_MS, DEFAULT_AUTO_ADVANCE_SCOPE, indexOfScope, scopeAtIndex,
-} from '../adventure/model/autoAdvance'
-import { armHold, HOLD_COMMIT_MS } from '@thockdown/interaction/holdTiming'
+} from '@thockdown/adventure/model/autoAdvance'
+import { armHold, HOLD_COMMIT_MS, onPressLeave } from '@thockdown/interaction/holdTiming'
+import { reportActionFailure } from '@thockdown/interaction/actionFailures'
 import { clamp } from '@thockdown/interaction/clamp'
 import {
   DEFAULT_SPEED_READING_SETTINGS,
@@ -264,7 +248,7 @@ import {
   SPEED_READING_FIXATION_MAX_MS,
   SPEED_READING_WPM_STEP,
   type SpeedReadingSettings,
-} from '../speedReading/speedReadingSettings'
+} from '@thockdown/notes/speedReading/speedReadingSettings'
 
 
 // ── Locally-scoped types ───────────────────────────────────────────────────
@@ -272,39 +256,11 @@ import {
 // App.tsx, to avoid a circular module dependency (App.tsx renders this
 // component). Keep in sync with the equivalents in App.tsx if either changes.
 
-type ViewStyleKey =
-  | 'modern'
-  | 'narrow'
-  | 'cute'
-  | 'boogaloo'
-  | 'print'
-  | 'calibrilight'
-  | 'opensans'
-  | 'notoserif'
-  | 'neuton'
-  | 'faunaone'
-  | 'fredericka'
-  | 'bubblerone'
 type EditorTextColorTargetKey = 'editorEditText' | 'editorRenderText'
 // ── Panel-local option/lookup data ─────────────────────────────────────────
 // Only ever read by this panel, so these live here rather than in a shared
 // module (unlike the analogous MONO_FONTS etc., which App.tsx
 // also needs for the editor itself).
-
-const VIEW_STYLE_OPTIONS: Array<{ key: ViewStyleKey; label: string; family: string }> = [
-  { key: 'modern', label: 'Quicksand', family: "'Quicksand', 'Segoe UI', sans-serif" },
-  { key: 'narrow', label: 'Roboto Condensed', family: "'Roboto Condensed', 'Segoe UI', sans-serif" },
-  { key: 'cute', label: 'Sour Gummy', family: "'Sour Gummy', 'Quicksand', 'Segoe UI', sans-serif" },
-  { key: 'boogaloo', label: 'Boogaloo', family: "'Boogaloo', 'Comic Sans MS', 'Chalkboard SE', cursive" },
-  { key: 'print', label: 'Big Shoulders', family: "'Big Shoulders', 'Times New Roman', Georgia, serif" },
-  { key: 'calibrilight', label: 'Carlito', family: "'Carlito', 'Calibri Light', 'Segoe UI', sans-serif" },
-  { key: 'opensans', label: 'Open Sans', family: "'Open Sans', 'Segoe UI', sans-serif" },
-  { key: 'notoserif', label: 'Noto Serif', family: "'Noto Serif', Georgia, serif" },
-  { key: 'neuton', label: 'Neuton', family: "'Neuton', Georgia, serif" },
-  { key: 'faunaone', label: 'Fauna One', family: "'Fauna One', Georgia, serif" },
-  { key: 'fredericka', label: 'Fredericka', family: "'Fredericka the Great', 'Comic Sans MS', cursive" },
-  { key: 'bubblerone', label: 'Bubbler One', family: "'Bubbler One', 'Segoe UI', sans-serif" },
-]
 
 /** A dictionary's name, typed over in place: committed on Enter or leaving the field, put back on Escape or when left empty. */
 function DictionaryNameField({ label, onRename }: { label: string; onRename: (label: string) => void }) {
@@ -416,8 +372,8 @@ export interface SidebarOptionsPanelProps {
   /** The section the selector bar shows (shared/optionsSections.ts); a search looks through all of them. */
   optionsSection: OptionsSectionId
 
-  viewStyle: ViewStyleKey
-  setViewStyle: (key: ViewStyleKey) => void
+  viewStyle: ReaderStyleKey
+  setViewStyle: (key: ReaderStyleKey) => void
   viewFontSize: number
   setViewFontSize: (px: number) => void
   viewSpacing: number
@@ -529,15 +485,14 @@ export interface SidebarOptionsPanelProps {
   openPresetSubsection: PresetSubsectionId | null
   onOpenPresetSubsectionChange: (open: PresetSubsectionId | null) => void
   soundscapePreferences: SoundscapePreferences
-  onSoundscapePreferencesChange: (preferences: SoundscapePreferences) => void
+  onSoundscapePreferencesChange: Dispatch<SetStateAction<SoundscapePreferences>>
   musicReverbFoliage: number
-  setMusicReverbFoliage: (value: number) => void
   musicStereoWidth: number
-  setMusicStereoWidth: (value: number) => void
   musicReverbAmount: number
   musicReverbRoom: number
   musicEqCurve: EqPoint[]
-  setMusicEqCurve: (value: EqPoint[]) => void
+  /** One step of a stage control: the live setting and the active stage together. */
+  editSoundstage: (patch: Partial<SoundstageSettings>) => void
   soundstagePreferences: SoundstagePreferences
   changeSoundstages: (next: SoundstagePreferences) => void
   allowRemoteImages: boolean
@@ -679,6 +634,12 @@ const PERFORMANCE_SWITCHES: { id: FeatureId; label: string; icon: string }[] = [
   { id: 'customCursor', label: 'Custom cursor', icon: 'fa-arrow-pointer' },
 ]
 
+async function exportAllNotes(): Promise<void> {
+  const result = await window.thockdownExport?.exportAllNotesMarkdown()
+  // Without an error the reader closed the folder dialog.
+  if (result && !result.ok && result.error) reportActionFailure('Notes not exported', result.error)
+}
+
 export function SidebarOptionsPanel({
   uiMode,
   optionsContentRef,
@@ -783,13 +744,11 @@ export function SidebarOptionsPanel({
   soundscapePreferences,
   onSoundscapePreferencesChange,
   musicReverbFoliage,
-  setMusicReverbFoliage,
   musicStereoWidth,
-  setMusicStereoWidth,
   musicReverbAmount,
   musicReverbRoom,
   musicEqCurve,
-  setMusicEqCurve,
+  editSoundstage,
   soundstagePreferences,
   changeSoundstages,
   allowRemoteImages,
@@ -984,112 +943,33 @@ export function SidebarOptionsPanel({
         className="sidebar-options-section-editor-font"
         heading="Editor Font"
         icon="fa-keyboard"
-        pickerLabel="Editor typography"
-        options={MONO_FONTS}
-        activeKey={editorStyle}
-        onSelect={(key) => {
-          setEditorStyle(key)
-          scheduleFocusEditorInEditMode()
-        }}
-        sliders={[
-          {
-            id: 'typography-font-size',
-            min: EDITOR_FONT_SIZE_MIN_PX,
-            max: EDITOR_FONT_SIZE_MAX_PX,
-            step: EDITOR_FONT_SIZE_STEP_PX,
-            value: editorFontSize,
-            trackLabel: 'size',
-            ariaLabel: 'Editor font size',
-            defaultValue: fontSizeDefaults.editorFontSize,
-            onCommit: (value) => {
-              setEditorFontSize(clamp(roundEditorFontSizePx(value), EDITOR_FONT_SIZE_MIN_PX, EDITOR_FONT_SIZE_MAX_PX))
-              scheduleFocusEditorInEditMode()
-            },
+        {...editorFontControls(
+          { style: editorStyle, sizePx: editorFontSize, boxPaddingPx: editorGlyphPaddingPx, lineHeight: editorSpacing },
+          (change) => {
+            if (change.style !== undefined) setEditorStyle(change.style)
+            if (change.sizePx !== undefined) setEditorFontSize(change.sizePx)
+            if (change.boxPaddingPx !== undefined) setEditorGlyphPaddingPx(change.boxPaddingPx)
+            if (change.lineHeight !== undefined) setEditorSpacing(change.lineHeight)
+            scheduleFocusEditorInEditMode()
           },
-          {
-            id: 'editor-glyph-padding',
-            min: EDITOR_GLYPH_PADDING_MIN_PX,
-            max: EDITOR_GLYPH_PADDING_MAX_PX,
-            step: EDITOR_GLYPH_PADDING_STEP_PX,
-            value: editorGlyphPaddingPx,
-            trackLabel: 'x-box',
-            ariaLabel: 'Editor glyph box horizontal padding in pixels',
-            defaultValue: DEFAULT_EDITOR_GLYPH_SIDE_GAP_PX,
-            onCommit: (value) => {
-              setEditorGlyphPaddingPx(
-                clamp(roundEditorGlyphPaddingPx(value), EDITOR_GLYPH_PADDING_MIN_PX, EDITOR_GLYPH_PADDING_MAX_PX),
-              )
-              scheduleFocusEditorInEditMode()
-            },
-          },
-          {
-            id: 'typography-spacing',
-            min: EDITOR_LINE_HEIGHT_MULTIPLIER_MIN,
-            max: EDITOR_LINE_HEIGHT_MULTIPLIER_MAX,
-            step: EDITOR_LINE_HEIGHT_MULTIPLIER_STEP,
-            value: editorSpacing,
-            trackLabel: 'y-box',
-            ariaLabel: 'Editor spacing',
-            defaultValue: DEFAULT_EDITOR_LINE_HEIGHT_MULTIPLIER,
-            onCommit: (value) => {
-              setEditorSpacing(
-                clamp(roundLineHeightMultiplier(value), EDITOR_LINE_HEIGHT_MULTIPLIER_MIN, EDITOR_LINE_HEIGHT_MULTIPLIER_MAX),
-              )
-              scheduleFocusEditorInEditMode()
-            },
-          },
-        ]}
+          fontSizeDefaults.editorFontSize,
+        )}
       />
 
       <FontSection
         className="sidebar-options-section-reader-font"
         heading="Reader Font"
         icon="fa-book-open"
-        pickerLabel="Reader typography"
-        options={VIEW_STYLE_OPTIONS}
-        activeKey={viewStyle}
-        onSelect={setViewStyle}
-        sliders={[
-          {
-            id: 'reader-font-size',
-            min: EDITOR_FONT_SIZE_MIN_PX,
-            max: EDITOR_FONT_SIZE_MAX_PX,
-            step: EDITOR_FONT_SIZE_STEP_PX,
-            value: viewFontSize,
-            trackLabel: 'size',
-            ariaLabel: 'Render font size',
-            defaultValue: fontSizeDefaults.viewFontSize,
-            onCommit: (value) => setViewFontSize(
-              clamp(roundEditorFontSizePx(value), EDITOR_FONT_SIZE_MIN_PX, EDITOR_FONT_SIZE_MAX_PX),
-            ),
+        {...readerFontControls(
+          { style: viewStyle, sizePx: viewFontSize, letterSpacingEm: viewLetterSpacingEm, lineHeight: viewSpacing },
+          (change) => {
+            if (change.style !== undefined) setViewStyle(change.style)
+            if (change.sizePx !== undefined) setViewFontSize(change.sizePx)
+            if (change.letterSpacingEm !== undefined) setViewLetterSpacingEm(change.letterSpacingEm)
+            if (change.lineHeight !== undefined) setViewSpacing(change.lineHeight)
           },
-          {
-            id: 'view-letter-spacing',
-            min: VIEW_LETTER_SPACING_MIN_EM,
-            max: VIEW_LETTER_SPACING_MAX_EM,
-            step: VIEW_LETTER_SPACING_STEP_EM,
-            value: viewLetterSpacingEm,
-            trackLabel: 'spacing',
-            ariaLabel: 'Render letter spacing in em',
-            defaultValue: DEFAULT_VIEW_LETTER_SPACING_EM,
-            onCommit: (value) => setViewLetterSpacingEm(
-              clamp(roundViewLetterSpacingEm(value), VIEW_LETTER_SPACING_MIN_EM, VIEW_LETTER_SPACING_MAX_EM),
-            ),
-          },
-          {
-            id: 'reader-line-height',
-            min: EDITOR_LINE_HEIGHT_MULTIPLIER_MIN,
-            max: EDITOR_LINE_HEIGHT_MULTIPLIER_MAX,
-            step: EDITOR_LINE_HEIGHT_MULTIPLIER_STEP,
-            value: viewSpacing,
-            trackLabel: 'height',
-            ariaLabel: 'Render line height',
-            defaultValue: DEFAULT_EDITOR_LINE_HEIGHT_MULTIPLIER,
-            onCommit: (value) => setViewSpacing(
-              clamp(roundLineHeightMultiplier(value), EDITOR_LINE_HEIGHT_MULTIPLIER_MIN, EDITOR_LINE_HEIGHT_MULTIPLIER_MAX),
-            ),
-          },
-        ]}
+          fontSizeDefaults.viewFontSize,
+        )}
       />
 
       <FontSection
@@ -2037,11 +1917,9 @@ export function SidebarOptionsPanel({
         <SoundstageControls
           stage={{ eq: musicEqCurve, width: musicStereoWidth, reverb: musicReverbAmount, size: musicReverbRoom, room: musicReverbFoliage }}
           onEdit={(field, value) => {
-            if (field === 'eq') setMusicEqCurve(value as EqPoint[])
-            else if (field === 'width') setMusicStereoWidth(value as number)
-            else if (field === 'reverb') readNowPlaying().setLevel('reverb', value as number)
+            if (field === 'reverb') readNowPlaying().setLevel('reverb', value as number)
             else if (field === 'size') readNowPlaying().setLevel('room', value as number)
-            else setMusicReverbFoliage(value as number)
+            else editSoundstage({ [field]: value })
           }}
         />
       </>) : null}
@@ -2064,76 +1942,7 @@ export function SidebarOptionsPanel({
           <KeystrokeChannelOptions settings={keystrokeSound} onChange={(channels) => setKeystrokeSound({ channels })} />
         </OptionsFixedSection>
         <OptionsFixedSection heading="Mix" iconClass="fa-sliders">
-          {/* What every channel goes through together: level and pitch, then the space. */}
-          <OptionsSliderRows rows={[3, 3]}>
-            <CompactScrollbarSlider
-              id="keystroke-volume"
-              min={KEYSTROKE_SOUND_RANGES.volume[0]}
-              max={KEYSTROKE_SOUND_RANGES.volume[1]}
-              step={0.01}
-              value={keystrokeSound.volume}
-              trackLabel="volume"
-              ariaLabel="Keystroke volume, all channels"
-              defaultValue={1}
-              onCommit={(value) => setKeystrokeSound({ volume: clamp(value, KEYSTROKE_SOUND_RANGES.volume[0], KEYSTROKE_SOUND_RANGES.volume[1]) })}
-            />
-            <CompactScrollbarSlider
-              id="keystroke-pitch"
-              min={KEYSTROKE_SOUND_RANGES.pitch[0]}
-              max={KEYSTROKE_SOUND_RANGES.pitch[1]}
-              step={1}
-              value={keystrokeSound.pitch}
-              trackLabel="pitch"
-              ariaLabel="Pitch of every channel"
-              defaultValue={0}
-              onCommit={(value) => setKeystrokeSound({ pitch: clamp(value, KEYSTROKE_SOUND_RANGES.pitch[0], KEYSTROKE_SOUND_RANGES.pitch[1]) })}
-            />
-            <CompactScrollbarSlider
-              id="keystroke-variance"
-              min={KEYSTROKE_SOUND_RANGES.variance[0]}
-              max={KEYSTROKE_SOUND_RANGES.variance[1]}
-              step={0.005}
-              value={keystrokeSound.variance}
-              trackLabel="variance"
-              tooltipLabel="Variance"
-              ariaLabel="How far each key is pitched apart from the others, fixed per key"
-              defaultValue={0}
-              onCommit={(value) => setKeystrokeSound({ variance: clamp(value, KEYSTROKE_SOUND_RANGES.variance[0], KEYSTROKE_SOUND_RANGES.variance[1]) })}
-            />
-            <CompactScrollbarSlider
-              id="keystroke-reverb"
-              min={KEYSTROKE_SOUND_RANGES.reverb[0]}
-              max={KEYSTROKE_SOUND_RANGES.reverb[1]}
-              step={0.01}
-              value={keystrokeSound.reverb}
-              trackLabel="reverb"
-              ariaLabel="Reverb strength"
-              defaultValue={0}
-              onCommit={(value) => setKeystrokeSound({ reverb: clamp(value, KEYSTROKE_SOUND_RANGES.reverb[0], KEYSTROKE_SOUND_RANGES.reverb[1]) })}
-            />
-            <CompactScrollbarSlider
-              id="keystroke-room"
-              min={KEYSTROKE_SOUND_RANGES.room[0]}
-              max={KEYSTROKE_SOUND_RANGES.room[1]}
-              step={0.01}
-              value={keystrokeSound.room}
-              trackLabel="room"
-              ariaLabel="Reverb space"
-              defaultValue={0}
-              onCommit={(value) => setKeystrokeSound({ room: clamp(value, KEYSTROKE_SOUND_RANGES.room[0], KEYSTROKE_SOUND_RANGES.room[1]) })}
-            />
-            <CompactScrollbarSlider
-              id="keystroke-spatial"
-              min={KEYSTROKE_SOUND_RANGES.spatial[0]}
-              max={KEYSTROKE_SOUND_RANGES.spatial[1]}
-              step={1}
-              value={keystrokeSound.spatial}
-              trackLabel="spatial"
-              ariaLabel="Stereo spatial mode: left of center pans by keyboard key position, right of center pans by caret position on the line"
-              defaultValue={0}
-              onCommit={(value) => setKeystrokeSound({ spatial: clamp(value, KEYSTROKE_SOUND_RANGES.spatial[0], KEYSTROKE_SOUND_RANGES.spatial[1]) })}
-            />
-          </OptionsSliderRows>
+          <KeystrokeMixOptions settings={keystrokeSound} onChange={setKeystrokeSound} />
         </OptionsFixedSection>
 
       </>) : null}
@@ -2333,7 +2142,7 @@ export function SidebarOptionsPanel({
         iconClass="fa-wand-sparkles"
       >
           <div className="utility-setting-slider-stack" aria-label="Typing trail settings">
-            {/* How strong the trail is, 0 being off (effect), how a trail mark fades (fade, shape) and how many characters the trail takes to reach full strength (gain); typingTrail/typingTrail.ts. */}
+            {/* How strong the trail is, 0 being off (effect), how a trail mark fades (fade, shape) and how many characters the trail takes to reach full strength (gain); packages/notes/editor/typingTrail.ts. */}
             <OptionsSliderRows rows={[2, 2]}>
               <CompactScrollbarSlider
                 id="typing-trail-effect"
@@ -2456,7 +2265,7 @@ export function SidebarOptionsPanel({
           and the one curve both views ease with -- the same three numbers as
           Animations above, kept apart from them because a reading pace's ease
           is seconds long where a page key's journey is a fraction of one
-          (speedReading/speedReadingSettings.ts). Grouped by where
+          (packages/notes/speedReading/speedReadingSettings.ts). Grouped by where
           each applies: the editor's, the reader's, and the curve both
           share. */}
       <AccordionSection
@@ -2620,7 +2429,7 @@ export function SidebarOptionsPanel({
           <button
             type="button"
             className="btn-icon options-chip options-loadout-btn"
-            onClick={() => { void window.thockdownExport?.exportAllNotesMarkdown() }}
+            onClick={() => { void exportAllNotes() }}
             data-tooltip="Export all notes and images"
             aria-label="Export all notes and images"
           >
@@ -2697,8 +2506,8 @@ export function SidebarOptionsPanel({
             type="button"
             className="btn-icon options-chip options-loadout-btn"
             onClick={() => {
-              void importSoundscapes(soundscapePreferences).then((next) => {
-                if (next) onSoundscapePreferencesChange(next)
+              void importSoundscapes().then((addImported) => {
+                if (addImported) onSoundscapePreferencesChange(addImported)
               })
             }}
             data-tooltip="Import soundscapes from a .tds file"
@@ -2742,11 +2551,11 @@ export function SidebarOptionsPanel({
               remoteImagesHoldRef.current = null
               remoteImagesHoldPressRef.current = false
             }}
-            onPointerLeave={() => {
+            onPointerLeave={onPressLeave(() => {
               remoteImagesHoldRef.current?.()
               remoteImagesHoldRef.current = null
               remoteImagesHoldPressRef.current = false
-            }}
+            })}
             onClick={() => {
               if (remoteImagesHoldPressRef.current) {
                 remoteImagesHoldPressRef.current = false
@@ -2946,7 +2755,7 @@ export function SidebarOptionsPanel({
                 trueModeHoldRef.current = null
               }
             }}
-            onPointerLeave={() => {
+            onPointerLeave={onPressLeave(() => {
               if (trueModeHoldRef.current) {
                 trueModeHoldRef.current()
                 trueModeHoldRef.current = null
@@ -2954,7 +2763,7 @@ export function SidebarOptionsPanel({
               // A press abandoned off the button produces no click, so the
               // answer it left behind has nobody to read it.
               trueModeGuardedPressRef.current = false
-            }}
+            })}
             onClick={() => {
               // A guarded press is the hold's alone -- whether it completed
               // or was let go early -- and the click that trails it is not a
@@ -3082,7 +2891,7 @@ export function SidebarOptionsPanel({
       >
           {beatChannelControls('grid-beat-edge', 'Edge', 'the active editor\'s edge shows', shownGrid.edge, gridDefaults.edge, setGrid('edge'))}
           {beatChannelControls('grid-beat-editor-pane', 'Editor Pane', 'the box outlines show in the editor', shownGrid.editorPane, gridDefaults.editorPane, setGrid('editorPane'))}
-          {beatChannelControls('grid-beat-reader-pane', 'Reader Pane', 'a flat wash of the pane color shows in the reader', shownGrid.readerPane, gridDefaults.readerPane, setGrid('readerPane'))}
+          {beatChannelControls('grid-beat-reader-text', 'Reader Text', 'the reader\'s text lights up', shownGrid.readerText, gridDefaults.readerText, setGrid('readerText'), undefined, 'How much opacity a hit adds to the reader\'s text. Left of center it is inverted, resting there while music plays and a hit takes it away; the center turns it off. Text at full opacity already (Layouts > Colors > Reader Text) shows no beat')}
       </AccordionSection>
       </>) : null}
 

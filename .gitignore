@@ -27,3 +27,6 @@ release
 
 # TypeScript incremental build cache (composite: true in tsconfig.node.json)
 *.tsbuildinfo
+
+# A test run's report, written by hand-run reporters
+.vitest-output.json

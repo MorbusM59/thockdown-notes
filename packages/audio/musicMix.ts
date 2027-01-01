@@ -215,19 +215,27 @@ export class MusicMix {
     this.foliage.process(0, left);
     this.foliage.process(1, right);
 
-    if (this.roomKey === null) {
-      this.wetLeft.fill(0);
-      this.wetRight.fill(0);
-    } else {
-      this.convolvers[0].process(left, this.wetLeft);
-      this.convolvers[1].process(right, this.wetRight);
-    }
     const wetFrom = Number.isNaN(this.wet) ? this.wetTarget : this.wet;
-    const wetStep = (this.wetTarget - wetFrom) / MUSIC_MIX_BLOCK;
-    for (let index = 0; index < MUSIC_MIX_BLOCK; index += 1) {
-      const wet = wetFrom + (wetStep * (index + 1));
-      left[index] = ((1 - wet) * left[index]) + (wet * this.wetLeft[index]);
-      right[index] = ((1 - wet) * right[index]) + (wet * this.wetRight[index]);
+    if (wetFrom === 0 && this.wetTarget === 0) {
+      // No reverb: the room only takes the song in, to have it when the amount rises.
+      if (this.roomKey !== null) {
+        this.convolvers[0].absorb(left);
+        this.convolvers[1].absorb(right);
+      }
+    } else {
+      if (this.roomKey === null) {
+        this.wetLeft.fill(0);
+        this.wetRight.fill(0);
+      } else {
+        this.convolvers[0].process(left, this.wetLeft);
+        this.convolvers[1].process(right, this.wetRight);
+      }
+      const wetStep = (this.wetTarget - wetFrom) / MUSIC_MIX_BLOCK;
+      for (let index = 0; index < MUSIC_MIX_BLOCK; index += 1) {
+        const wet = wetFrom + (wetStep * (index + 1));
+        left[index] = ((1 - wet) * left[index]) + (wet * this.wetLeft[index]);
+        right[index] = ((1 - wet) * right[index]) + (wet * this.wetRight[index]);
+      }
     }
     this.wet = this.wetTarget;
 

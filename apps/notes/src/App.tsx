@@ -1,6 +1,10 @@
+import { DEFAULT_READER_FONT, READER_LETTER_SPACING_EM, TEXT_LINE_HEIGHT, TEXT_SIZE_PX } from '@thockdown/notes/reader/readerFont'
+import type { ReaderStyleKey } from '@thockdown/notes/reader/readerStyles'
 import { volumeGain } from '@thockdown/audio/volumeLaw'
 import { playOrderOf, sanitizePlayMode, sanitizePlayOrder, type PlayMode, type PlayOrder } from '@thockdown/visualizer/shared/musicPool'
-import { installMixSoundscape, playFrom } from '@thockdown/visualizer/sound/mixTransport'
+import { useSoundscapeEditor } from '@thockdown/soundscape/soundscapePreview'
+import { useSongPreview } from '@thockdown/visualizer/library/useSongPreview'
+import { installMixSoundscape } from '@thockdown/visualizer/sound/mixTransport'
 import { encodeTooltip } from '@thockdown/interaction/tooltipContent'
 import { DEFAULT_VISUALIZER_STATE, NEUTRAL_VISUALIZER_PRESET, VISUALIZER_PRESET_KIND, editVisualizerState, sanitizeVisualizerPresetPreferences, shownVisualizer, type VisualizerPresetPreferences, type VisualizerState } from '@thockdown/visualizer/shared/visualizerPresets'
 import { DEFAULT_VISUALIZER_FONT, sanitizeVisualizerFont, visualizerFontForMode, type VisualizerFont } from '@thockdown/visualizer/shared/visualizerFont'
@@ -12,9 +16,7 @@ import { IS_LINUX_DESKTOP } from './shared/platform'
 import { useTypographyWheel } from './editorSection/typographyWheel'
 import { installScrollTrackTokens, scrollTrackSizeFor } from '@thockdown/interaction/scrollTrackGeometry'
 import { flushSync } from 'react-dom'
-import { renderToStaticMarkup } from 'react-dom/server'
 import type { CSSProperties, DragEvent, KeyboardEvent, MouseEvent, PointerEvent, SetStateAction } from 'react'
-import ReactMarkdown from 'react-markdown'
 import { ColorPickerRow } from './colorPicker/ColorPickerRow'
 import { SidebarOptionsPanel } from './sidebar/SidebarOptionsPanel'
 import { AudioControls } from './components/AudioControls'
@@ -23,27 +25,31 @@ import { RESTORE_FADE_IN_SEC } from '@thockdown/soundscape/audioOutputBus'
 import {
   EMPTY_POOL_FILTER,
   FACTORY_MUSIC_SETS,
+  samePoolFilter,
   sanitizePoolFilter,
   type MusicPoolFilter,
   type MusicSet,
 } from '@thockdown/visualizer/shared/audioPlayer'
 import { readPanelsShown, setPanelsShown } from '@thockdown/visualizer/visualizer/panelsShown'
 import { sanitizePoolTags, type PoolTag } from '@thockdown/visualizer/shared/songTags'
-import { sanitizeLibraryChoice, type LibraryChoice } from '@thockdown/visualizer/shared/poolSources'
+import { sameLibraryChoice, sanitizeLibraryChoice, type LibraryChoice } from '@thockdown/visualizer/shared/poolSources'
 
 /** No Thockdown Tag narrows the pool; one array, so a render without tags hands AudioControls the same value. */
 const NO_POOL_TAGS: PoolTag[] = []
 import { applyPoolFilterDraft, clearPoolFilter, endPoolFilterEdit, readPoolFilterFields, readShownPoolFilter, setPoolFilterQuery, subscribePoolFilterDraft } from '@thockdown/visualizer/visualizer/poolFilterDraft'
 import { FLAT_EQ_CURVE, sanitizeEqCurve, type EqPoint } from '@thockdown/visualizer/shared/musicEqCurve'
-import { DEFAULT_KEYSTROKE_SOUND_PREFERENCES, KEYSTROKE_CHANNEL_IDS, KEYSTROKE_SOUND_KIND, NEUTRAL_KEYSTROKE_SOUND, sanitizeKeystrokeSoundPreferences, type KeystrokeSoundPreferences, type KeystrokeSoundSettings } from './shared/keystrokeSounds'
+import { DEFAULT_KEYSTROKE_SOUND_PREFERENCES, isKeystrokeSoundAudible, KEYSTROKE_SOUND_KIND, NEUTRAL_KEYSTROKE_SOUND, sanitizeKeystrokeSoundPreferences, type KeystrokeSoundPreferences, type KeystrokeSoundSettings } from '@thockdown/keystrokes/keystrokeSounds'
 import { activeSoundstage, DEFAULT_SOUNDSTAGE_PREFERENCES, isFactorySoundstageId, NEUTRAL_SOUNDSTAGE, sameSoundstage, sanitizeSoundstagePreferences, SOUNDSTAGE_KIND, withActiveSoundstage, type SoundstagePreferences, type SoundstageSettings } from '@thockdown/visualizer/shared/soundstages'
-import { activePreset, editActivePreset, presetsOf, selectPreset, type PresetList } from '@thockdown/interaction/presetList'
+import { activePreset, editActivePreset, newPresetId, presetsOf, selectPreset, type PresetList } from '@thockdown/interaction/presetList'
 import { PresetMark } from '@thockdown/interaction/PresetMark'
 import { SoundstagesDock } from '@thockdown/visualizer/soundstage/SoundstagesTab'
 import { ScheduleDock } from '@thockdown/visualizer/schedule/ScheduleRows'
-import { CountdownDock, DashboardDock, DashboardSets, DashboardSoundscapes, type DockChoice } from '@thockdown/visualizer/soundkeeper/Dashboard'
+import { CountdownDock, DashboardDock, DashboardSets, DashboardSoundscapes, type PlayPresetRow } from '@thockdown/visualizer/soundkeeper/Dashboard'
+import type { DockChoice } from '@thockdown/visualizer/soundkeeper/dockPieces'
+import { slotsOf, snapshotOf, type PlayPresetSettings, type PlayPresetSlot } from '@thockdown/visualizer/soundkeeper/playPresetSlots'
+import { desktopPlayPresets } from './sound/desktopPlayPresets'
 import { readDashboardPage, showDashboardPage, subscribeDashboardPage } from '@thockdown/visualizer/soundkeeper/dashboardPage'
-import { FADE_INSTANT_SEC, FADE_LONG_SEC, timerEndFadeSec } from '@thockdown/audio/fades'
+import { FADE_INSTANT_SEC, FADE_LONG_SEC, FADE_SHORT_SEC, timerEndFadeSec } from '@thockdown/audio/fades'
 import { publishSoundstageControls, soundstageControlsFor } from '@thockdown/visualizer/sound/soundstageControls'
 import { readNowPlaying, subscribeNowPlaying } from '@thockdown/visualizer/sound/nowPlaying'
 import { activeTimerSeconds, DEFAULT_TIMER, sanitizeTimer, type TimerSettings } from '@thockdown/visualizer/schedule/timer'
@@ -51,9 +57,10 @@ import { TimerPicker } from '@thockdown/visualizer/schedule/TimerPicker'
 import { OutputPicker } from '@thockdown/visualizer/soundkeeper/OutputPicker'
 import { installDesktopAudioConnection, setRememberedOutput } from './sound/desktopAudioConnection'
 import { ScheduleRows } from '@thockdown/visualizer/schedule/ScheduleRows'
-import { musicScheduleEvents, sanitizeSchedule, scheduleEvents, type Schedule, type ScheduleEntry } from '@thockdown/visualizer/schedule/schedule'
-import { eventBegins, holdingAt, SECONDS_PER_WEEK } from '@thockdown/visualizer/schedule/scheduleClock'
+import { musicScheduleEvents, sanitizeSchedule, scheduleEvents, withKnownSoundscapes, type Schedule, type ScheduleEntry } from '@thockdown/visualizer/schedule/schedule'
+import { eventBegins, runAt, SECONDS_PER_WEEK } from '@thockdown/visualizer/schedule/scheduleClock'
 import { setOutputMaster } from '@thockdown/soundscape/audioOutputBus'
+import { useSchedulePreview } from './sound/useSchedulePreview'
 import { advance, INITIAL_SESSION, nextDeadline, pause as pauseSession, play as playSession, setScheduleEnabled, soundscapeChanged, sourceOf } from './sound/soundkeeperSession'
 import { isTextEntryElement, keepFocusOnPress, mayHoldKeyboard } from '@thockdown/interaction/focusOwnership'
 import { focusEscapeHoldRing } from './editorSection/escapeHoldRingFocus'
@@ -71,10 +78,9 @@ import { DragLayer } from '@thockdown/interaction/DragLayer'
 import { DEFAULT_TOOLTIP_SETTINGS, sanitizeTooltipSettings, type TooltipSettings } from './shared/tooltipSettings'
 import { useWindowDragRegion } from './window/useWindowDragRegion'
 import './App.css'
-import { buildExportCss, type ExportViewStyle } from './exportStyles'
 import {
   typingSoundManager,
-} from './sound/TypingSoundManager'
+} from '@thockdown/keystrokes/TypingSoundManager'
 import type { PersistedMenuState, PersistedSidebarViewState, SidebarMode } from './shared/appState'
 import {
   DEFAULT_SIDEBAR_SECTIONS, isPagedNoteSection, isSidebarListSection, isSoundkeeperSection, rememberSidebarSection, sanitizeSidebarSections, sidebarListViewOf,
@@ -82,7 +88,7 @@ import {
   isSidebarPanelMode,
 } from './shared/sidebarSections'
 import { OptionsSectionBar } from './sidebar/OptionsSectionBar'
-import { SECTION_SELECTOR_GAP, SectionSelector, type SectionSelectorEntry, SectionRowGap } from './sidebar/SectionSelector'
+import { SECTION_SELECTOR_GAP, SectionRow, SectionRowGap, SectionSelector, type SectionSelectorEntry } from '@thockdown/interaction/SectionSelector'
 import { SoundscapeDock, SoundscapeIconPicker, SoundscapesView } from './sidebar/SoundscapesView'
 import { PresetDock, PresetGrid, PresetIconPicker } from '@thockdown/interaction/PresetListControls'
 import { LayoutPresetGrid } from './sidebar/LayoutPresetGrid'
@@ -95,26 +101,27 @@ import {
 } from '@thockdown/look/glaze'
 import { DEFAULT_BOX_BEVEL, sanitizeBoxBevel, type BoxBevelSettings } from '@thockdown/look/boxBevel'
 import { usePublishLayoutScene } from '@thockdown/visualizer/shared/publishLayoutScene'
-import type { UiLayoutLoadout, UiLoadoutEntry, UiLoadoutListResult, UiLoadoutMode } from '@thockdown/look/loadouts'
+import type { UiLayoutLoadout, UiLoadoutApi, UiLoadoutEntry, UiLoadoutListResult, UiLoadoutMode } from '@thockdown/look/loadouts'
 import {
   idKind,
-  idMode,
   modeSign,
-  LOADOUT_FACTORY_PRESET_COUNT,
 } from '@thockdown/look/loadouts'
 import { NEUTRAL_LOADOUT } from '@thockdown/look/presets'
-import type { NoteSummary } from './shared/noteLifecycle'
-import { isArchivedNote, isChapterOnlyNote, isDeletedNote, isExternalNote, isSameNoteSummary } from './shared/noteLifecycle'
-import { adoptNoteSummaries, keepIfUnchanged, withSavedNote } from './shared/noteContentStore'
+import type { NoteSummary } from '@thockdown/notes/store/noteLifecycle'
+import { isArchivedNote, isDeletedNote, isExternalNote } from '@thockdown/notes/store/noteLifecycle'
+import { noteById, notesByIdOf } from '@thockdown/notes/store/noteById'
+import { adoptNoteSummaries, keepIfUnchanged, mergeNoteListing, withSavedNote } from './shared/noteContentStore'
 import { applyNonOverlappingChanges, createNoteDocumentStore } from './editorSection/noteDocumentStore'
-import { DEFAULT_MUSIC_PLAYER_CONFIG, musicPlayerService } from '@thockdown/visualizer/sound/MusicPlayerService'
+import { DEFAULT_MUSIC_PLAYER_CONFIG, musicPlayerService, toMusicUrl } from '@thockdown/visualizer/sound/MusicPlayerService'
 import { sanitizeStereoWidth } from '@thockdown/audio/stereoWidth'
 import { registerQuitParticipant, settleForQuit } from './shared/quitParticipants'
+import { createTransitionLock } from './shared/transitionLock'
+import { CLOCK_CHECK_MS, setWallClockTimeout } from './shared/wallClockTimeout'
 import { installExternalFileSync } from './editorSection/externalFileSync'
 import { getNoteListMetaKind } from './shared/noteListMeta'
-import { DEFAULT_CONTINUOUS_DOCUMENT_MAX_BLOCKS } from './editor/documentPosition'
-import { resolveIdentityLabel } from './shared/tabLabels'
-import { formatIdWithSigil } from './shared/assignedIds'
+import { DEFAULT_CONTINUOUS_DOCUMENT_MAX_BLOCKS } from '@thockdown/notes/reader/documentPosition'
+import { resolveIdentityLabel } from '@thockdown/notes/store/tabLabels'
+import { formatIdWithSigil } from '@thockdown/notes/store/assignedIds'
 import { NOTE_DRAG_MIME_TYPE, serializeNoteDragPayload } from './shared/noteDrag'
 import type { HighlightColorKey, HighlightColors } from './shared/highlightColors'
 import {
@@ -156,6 +163,7 @@ import {
   CURSOR_CLICK_BALANCE_MAX,
 } from '@thockdown/look/cursorSettings'
 import {
+  caretVariables,
   DEFAULT_CARET_SETTINGS,
   CARET_SIZE_DEVIATION_MIN_PX, CARET_SIZE_DEVIATION_MAX_PX,
   CARET_OUTLINE_WIDTH_MIN_PX, CARET_OUTLINE_WIDTH_MAX_PX,
@@ -189,11 +197,14 @@ import { applyDocumentTheme, FALLBACK_SPELL_CHECK_COLOR, themeFrame } from '@tho
 import { DEFAULT_SPELL_CHECK_DICTIONARIES } from './shared/spellCheck'
 import { spellCheckClient } from './spellCheck/spellCheckClient'
 import { ImageCorrectionFilter, ThemeColorizeOverlay, ThemeGlazeLayers, ThemeInvertOverlay } from '@thockdown/look/ThemeLayers'
+import { GlareLight } from './components/GlareLight'
+import { drawsGlareAsLight } from './components/glareLightRows'
 import { VisualizerGlaze } from '@thockdown/visualizer/visualizer/VisualizerGlaze'
-import { DEFAULT_TYPING_TRAIL_SETTINGS, sanitizeTypingTrailSettings, type TypingTrailSettings } from './shared/typingTrailSettings'
-import { typingTrail } from './typingTrail/typingTrail'
-import { DEFAULT_SPEED_READING_SETTINGS, sanitizeSpeedReadingSettings, type SpeedReadingSettings } from './speedReading/speedReadingSettings'
-import { onSpeedReadingSettingsCommit, setSpeedReadingSettings as applySpeedReadingSettings } from './speedReading/speedReadingStore'
+import { DEFAULT_TYPING_TRAIL_SETTINGS, sanitizeTypingTrailSettings, type TypingTrailSettings } from '@thockdown/notes/editor/typingTrailSettings'
+import { typingTrail } from '@thockdown/notes/editor/typingTrail'
+import { DEFAULT_SPEED_READING_SETTINGS, sanitizeSpeedReadingSettings, type SpeedReadingSettings } from '@thockdown/notes/speedReading/speedReadingSettings'
+import { onSpeedReadingSettingsCommit, setSpeedReadingSettings as applySpeedReadingSettings } from '@thockdown/notes/speedReading/speedReadingStore'
+import { parseCssColorToRgba } from '@thockdown/look/colorMath'
 import { useBeatFeedback } from '@thockdown/visualizer/beat/useBeatFeedback'
 import { DEFAULT_BEAT_SETTINGS, sanitizeBeatSettings, type BeatSettings } from '@thockdown/visualizer/shared/beatSettings'
 import { DEFAULT_FEATURE_TOGGLES, sanitizeFeatureToggles, type FeatureId, type FeatureToggles } from './shared/features'
@@ -213,14 +224,13 @@ import { FieldActionButton } from '@thockdown/interaction/FieldActionButton'
 import { Pager } from './components/Pager'
 import { pagerFigure } from './shared/pagerFigure'
 import { useFieldDraft } from './shared/useFieldDraft'
-import { MAX_FIND_HITS } from './editor/FindReplaceEngine'
+import { findSnippetOf, MAX_FIND_HITS } from '@thockdown/notes/text/FindReplaceEngine'
 import { DEFAULT_VISUALIZER, defaultVisualizerColors, sanitizeVisualizerColors, type VisualizerColors, type VisualizerSettings } from '@thockdown/look/visualizer'
 import { EditorSection } from './editorSection/EditorSection'
-import type { EscapeMenuContribution } from './escapeMenu/escapeMenuContract'
+import type { EscapeMenuContribution } from '@thockdown/interaction/escapeMenu/escapeMenuContract'
 import { EditorToolbar } from './toolbar/EditorToolbar'
 import { DEFAULT_EDITOR_SECTION_ID, type EditorSectionEntry } from './shared/sections'
 import { computeSlotWidthsForCloseFlexAware, computeSlotWidthsForNewSlotFlexAware, computeSlotWidthsPx, type SlotWidthPx } from './shared/slotWidths'
-import type { TextureCacheRequest } from './shared/textures'
 import {
   DEFAULT_EDITOR_GLYPH_SIDE_GAP_PX,
   DEFAULT_EDITOR_FONT_SIZE_PX,
@@ -229,20 +239,10 @@ import {
   DEFAULT_EDITOR_STYLE,
   EDITOR_GLYPH_PADDING_MIN_PX,
   EDITOR_GLYPH_PADDING_MAX_PX,
-  EDITOR_FONT_SIZE_MIN_PX,
-  EDITOR_FONT_SIZE_MAX_PX,
-  EDITOR_LINE_HEIGHT_MULTIPLIER_MIN,
-  EDITOR_LINE_HEIGHT_MULTIPLIER_MAX,
-  VIEW_LETTER_SPACING_MIN_EM,
-  VIEW_LETTER_SPACING_MAX_EM,
-  DEFAULT_VIEW_LETTER_SPACING_EM,
   roundEditorGlyphPaddingPx,
-  roundEditorFontSizePx,
-  roundLineHeightMultiplier,
-  roundViewLetterSpacingEm,
   resolveEditorFontFamily,
   resolveEditorRuntimeMetrics,
-} from './editor/EditorTypography'
+} from '@thockdown/notes/editor/EditorTypography'
 import type { MonoFontKey } from '@thockdown/visualizer/visualizer/visualizerFonts'
 import {
   DEFAULT_UI_FONT_KEY,
@@ -255,33 +255,31 @@ import {
   resolveUiFontFamily,
   type UiFontKey,
 } from '@thockdown/look/uiTypography'
-import { getActiveSectionHandle, type SectionHandle } from './editorSection/sectionRegistry'
-import { type TextDecorationFormat } from './editorSection/useMarkdownFormattingToolbar'
-import {
-  createPreviewMarkdownComponents,
-  PREVIEW_MARKDOWN_REMARK_PLUGINS,
-  PREVIEW_MARKDOWN_NOOP_NAVIGATE,
-  previewUrlTransform,
-} from './editor/PreviewMarkdown'
-import { setRemoteImagesAllowed, useRemoteImagesAllowed } from './shared/remoteImages'
-import { imageUsesIn, isImageFile, type NoteImageUse } from './shared/images'
-import { storeImageSources } from './shared/storedImages'
+import { getActiveSectionHandle, sectionViewOf, type SectionHandle, type SectionView } from './editorSection/sectionRegistry'
+import type { TextDecorationFormat } from '@thockdown/notes/editor/ToolbarTransforms'
+import { getRemoteImagesAllowed, setRemoteImagesAllowed, useRemoteImagesAllowed } from '@thockdown/notes/images/remoteImages'
+import type { NoteSurroundings } from '@thockdown/notes/reader/besideNote'
+import { fileSurroundings } from './shared/fileSurroundings'
+import { isImageFile, type NoteImageUse } from '@thockdown/notes/images/images'
+import { storeImageSources } from '@thockdown/notes/images/storedImages'
+import { dismissActionFailure, readActionFailure, reportActionFailure, subscribeActionFailure } from '@thockdown/interaction/actionFailures'
 import { imageSourcesToStore, rewriteToStored } from './editor/ImageStorageRewrite'
-import { parseImageMarkdown } from './editor/MarkdownImageTransforms'
+import { parseImageMarkdown } from '@thockdown/notes/editor/MarkdownImageTransforms'
 import { resolveSourceLineForOffset } from './editorSection/PreviewFindHitLocator'
-import { normalizeInternalText } from './editor/TextPolicy'
+import { normalizeInternalText } from '@thockdown/notes/text/TextPolicy'
 import { readPageZoomFactor } from './window/pageZoom'
-import { splitChapterFamily } from './shared/chapters'
+import { splitChapterFamily } from '@thockdown/notes/store/chapters'
+import { chapterLists } from './chapters/chapterLists'
 import { trimBlankLines } from './chapters/chapterExtraction'
 import type { ExportScope } from './editorSection/EscapeHoldPanel'
 import { sanitizeDocumentText, truncateTitle } from '@thockdown/visualizer/shared/textSanitization'
 import { deriveNoteTitleFromText } from './shared/noteTitle'
-import { isNoteSearchQueryActive, matchesNoteSearchQuery } from './shared/noteSearch'
-import { useAdventureEscapeMenu } from './adventure/useAdventureEscapeMenu'
-import { sanitizeGameSave } from './adventure/save'
-import { activeGame, emptySave, withTrueMode, withTuning, type GameSave } from './adventure/model/gameState'
-import { createSeed } from './adventure/core/rng'
-import { DEFAULT_SETTINGS } from './adventure/model/gameState'
+import { useNoteList } from './sidebar/useNoteList'
+import { useAdventureEscapeMenu } from '@thockdown/adventure/useAdventureEscapeMenu'
+import { sanitizeGameSave } from '@thockdown/adventure/save'
+import { emptySave, trueModeCostsProgress, withTrueMode, withTuning, type GameSave } from '@thockdown/adventure/model/gameState'
+import { createSeed } from '@thockdown/adventure/core/rng'
+import { DEFAULT_SETTINGS } from '@thockdown/adventure/model/gameState'
 import { ESCAPE_HOLD_MS } from './shared/escapeHold'
 import { matchShortcut, type ShortcutId } from './shared/keyboardShortcuts'
 import { useHelpKey } from './shared/useHelpKey'
@@ -349,15 +347,15 @@ import {
   TEXTURE_VSTEPS_MIN,
   TEXTURE_VSTEPS_MAX,
 } from '@thockdown/look/textureTypes'
-import { prepareLookTextures, TEXTURE_ALGORITHM_VERSION, TEXTURE_REPEAT_TILE_SIZE } from '@thockdown/look/textures/textureStore'
+import { prepareLookTextures } from '@thockdown/look/textures/textureStore'
 import { lookTextureRequests, useLookTextures } from '@thockdown/look/textures/useLookTextures'
-import { armHold, HOLD_COMMIT_MS } from '@thockdown/interaction/holdTiming'
+import { armHold, HOLD_COMMIT_MS, onPressLeave } from '@thockdown/interaction/holdTiming'
 import { HoverActions, type HoverAction } from '@thockdown/interaction/HoverActions'
 import { WorkIndicatorGlyph } from './components/WorkIndicatorGlyph'
-import { ImageLibraryList } from './imageLibrary/ImageLibraryList'
+import { NoteImageLibraryList, type FollowedNote } from './imageLibrary/NoteImageLibraryList'
 import { CategoryTree, type CategoryTreeFolds } from './components/CategoryTree'
 import { areStringArraysEqual } from './shared/stringArrays'
-import { buildTagHierarchy, type TagPrimaryGroup } from './shared/tagHierarchy'
+import type { TagPrimaryGroup } from './shared/tagHierarchy'
 import { applyBackupRenames, importDroppedImageFiles, openNoteEditors, registerImageLibraryHost } from './imageLibrary/imageLibraryStore'
 import type { ImageLibraryView } from './imageLibrary/imageLibraryViews'
 import { armPointerDrag, armTouchPickup } from '@thockdown/interaction/pointerDrag'
@@ -367,8 +365,8 @@ import { stableStringify } from './shared/stableStringify'
 const NEW_NOTE_TEMPLATE = '# '
 const FALLBACK_NEW_NOTE_TITLE = 'Untitled'
 const GRID_DIVIDER_PX = 8
-/** How long the app state waits after its last change before it is written. */
-const APP_STATE_SAVE_DEBOUNCE_MS = 500
+/** The longest a change to the app state waits before it is written. */
+const APP_STATE_SAVE_DELAY_MS = 500
 // Sidebar width is derived (see sidebarWidthPx below), not a flat constant --
 // it has to fit the options panel's always-visible top section (font
 // settings + preset buttons), which is a 6-column grid of
@@ -455,6 +453,16 @@ function resolvePersistedFontSizesByMode(menu: PersistedMenuState): FontSizesByM
     },
   }
 }
+/** The layout rows and the mode, which together say which layout is active. */
+interface LayoutTarget {
+  entries: UiLoadoutEntry[]
+  mode: UiLoadoutMode
+}
+/** A mode's layouts in the order the options panel lists them: the factory presets, then the reader's own. */
+const layoutsOfMode = ({ entries, mode }: LayoutTarget): UiLoadoutEntry[] => entries
+  .filter((entry) => entry.id * modeSign(mode) > 0)
+  .sort((a, b) => Math.abs(a.id) - Math.abs(b.id))
+const activeLayoutOf = (target: LayoutTarget): UiLoadoutEntry | null => layoutsOfMode(target).find((entry) => entry.isActive) ?? null
 /** How long the live layout rests before an edit is written into the active layout. */
 const LAYOUT_EDIT_DEBOUNCE_MS = 400
 const DEFAULT_HIGHLIGHT_COLORS: HighlightColors = {
@@ -495,19 +503,6 @@ const DEFAULT_EDITOR_TEXT_COLORS: Record<EditorTextColorTargetKey, string> = {
   editorRenderText: '#000000DD',
 }
 
-type ViewStyleKey =
-  | 'modern'
-  | 'narrow'
-  | 'cute'
-  | 'boogaloo'
-  | 'print'
-  | 'calibrilight'
-  | 'opensans'
-  | 'notoserif'
-  | 'neuton'
-  | 'faunaone'
-  | 'fredericka'
-  | 'bubblerone'
 type EditorTextColorTargetKey = 'editorEditText' | 'editorRenderText'
 
 
@@ -515,8 +510,6 @@ type EditorTextColorTargetKey = 'editorEditText' | 'editorRenderText'
 // section has registered -- never actually hit in practice (registration
 // happens earlier in the same render this is read in), but keeps the read
 // side honest about what "no active section yet" looks like.
-const noop = () => {}
-const noopAsync = async () => {}
 const EMPTY_DECORATION_FORMATS = new Set<TextDecorationFormat>()
 
 type DarkModeKey = 'none' | 'mono' | 'red' | 'dusk' | 'neon' | 'matrix'
@@ -552,10 +545,6 @@ type SidebarViewState = {
 
 type SidebarViewStateByMode = Record<SidebarMode, SidebarViewState>
 
-const NO_IMAGE_USES: NoteImageUse[] = []
-/** The sidebar's pool list is never asked to show a song (the phone's dashboard asks after a pick). */
-/** The desktop's soundscape volume needs no resting-value hold (the phone's renderer does). */
-const noVolumeDragging = () => {}
 /** Seconds since Monday 00:00 of this week, local time: the schedule's clock (schedule.ts's week minutes). */
 function secondOfWeekNow(): number {
   const now = new Date()
@@ -637,13 +626,6 @@ function createDefaultSidebarViewStateByMode(): SidebarViewStateByMode {
   }
 }
 
-type PrimaryGroup = TagPrimaryGroup<NoteSummary>
-
-function buildHierarchyGroups(notes: NoteSummary[]): PrimaryGroup[] {
-  const byTitle = [...notes].sort((a, b) => a.title.localeCompare(b.title, undefined, { sensitivity: 'base' }))
-  return buildTagHierarchy(byTitle, (note) => note.tags)
-}
-
 function sanitizeClipboardTitle(raw: string): string {
   const normalized = normalizeInternalText(raw)
   const firstLine = normalized.split('\n').map((line) => line.trim()).find((line) => line.length > 0)
@@ -663,34 +645,6 @@ function titleFromFileBasename(fileName: string): string {
   return normalized || FALLBACK_NEW_NOTE_TITLE
 }
 
-function mergeNoteSummaries(previous: NoteSummary[], next: NoteSummary[]): NoteSummary[] {
-  const previousById = new Map(previous.map((note) => [note.id, note]))
-  const merged: NoteSummary[] = []
-  let changed = previous.length !== next.length
-
-  for (let index = 0; index < next.length; index += 1) {
-    const nextNote = next[index]
-    const existing = previousById.get(nextNote.id)
-    const nextCandidate = (existing && existing.hasUnsavedChanges && !nextNote.hasUnsavedChanges && isExternalNote(existing))
-      ? { ...nextNote, hasUnsavedChanges: existing.hasUnsavedChanges }
-      : nextNote
-
-    if (existing && isSameNoteSummary(existing, nextCandidate)) {
-      merged.push(existing)
-      if (previous[index] !== existing) {
-        changed = true
-      }
-      continue
-    }
-
-    merged.push(nextCandidate)
-    changed = true
-  }
-
-  return changed ? merged : previous
-}
-
-
 /**
  * A saved font size, or `fallback` for anything that is not one. Only a finite
  * number is accepted, rounded to the slider's step and kept inside its range:
@@ -700,7 +654,7 @@ function mergeNoteSummaries(previous: NoteSummary[], next: NoteSummary[]): NoteS
  */
 function resolvePersistedFontSizePx(value: unknown, fallback: number): number {
   if (typeof value === 'number' && Number.isFinite(value)) {
-    return clamp(roundEditorFontSizePx(value), EDITOR_FONT_SIZE_MIN_PX, EDITOR_FONT_SIZE_MAX_PX)
+    return TEXT_SIZE_PX.fit(value)
   }
   return fallback
 }
@@ -721,14 +675,14 @@ function resolvePersistedUiFontScale(value: unknown, fallback: number): number {
  */
 function resolvePersistedLineHeightMultiplier(value: unknown, fallback: number): number {
   if (typeof value === 'number' && Number.isFinite(value)) {
-    return clamp(roundLineHeightMultiplier(value), EDITOR_LINE_HEIGHT_MULTIPLIER_MIN, EDITOR_LINE_HEIGHT_MULTIPLIER_MAX)
+    return TEXT_LINE_HEIGHT.fit(value)
   }
   return fallback
 }
 
 function resolvePersistedViewLetterSpacingEm(value: unknown, fallback: number): number {
   if (typeof value === 'number' && Number.isFinite(value)) {
-    return clamp(roundViewLetterSpacingEm(value), VIEW_LETTER_SPACING_MIN_EM, VIEW_LETTER_SPACING_MAX_EM)
+    return READER_LETTER_SPACING_EM.fit(value)
   }
   return fallback
 }
@@ -737,7 +691,7 @@ function resolvePersistedViewLetterSpacingEm(value: unknown, fallback: number): 
 
 // Converts a pixel scroll position (e.g. from the legacy per-note SQLite
 // scrollTop column) to an integer line count for storage in
-// PersistedViewportState/EditRestoreSnapshot.viewport.
+// EditorViewportLines/EditRestoreSnapshot.viewport.
 function pad2(value: number): string {
   return String(value).padStart(2, '0')
 }
@@ -1209,7 +1163,7 @@ const NoteListItem = memo(function NoteListItem({
 })
 
 type CategoryTreeViewProps = {
-  groups: PrimaryGroup[]
+  groups: ReadonlyArray<TagPrimaryGroup<NoteSummary>>
   activeNoteId: string | null
   persistedUnfoldedPrimary: string[]
   persistedUnfoldedSecondary: string[]
@@ -1217,7 +1171,7 @@ type CategoryTreeViewProps = {
   onSelect: (noteId: string) => void
   actions: NoteRowActions
   /** Archive mode only: a non-self-archived parent's own archived chapters, keyed by parent note id -- see App.tsx's own doc comment on the memo that builds this. Undefined in Category mode, where chapters never appear at all. */
-  archivedChaptersByParentId?: Map<string, NoteSummary[]>
+  archivedChaptersByParentId?: ReadonlyMap<string, readonly NoteSummary[]>
 }
 
 const CategoryTreeView = memo(function CategoryTreeView({
@@ -1306,10 +1260,6 @@ const CategoryTreeView = memo(function CategoryTreeView({
 })
 
 
-function compareNewestFirst(a: NoteSummary, b: NoteSummary): number {
-  return b.updatedAtMs - a.updatedAtMs
-}
-
 function App() {
   useWindowDragRegion()
 
@@ -1335,10 +1285,10 @@ function App() {
    */
   const noteContentByIdRef = useRef(new Map<string, string>())
   const setNotes = useCallback((next: SetStateAction<NoteSummary[]>) => {
-    setNoteSummaries((previous) => keepIfUnchanged(adoptNoteSummaries(
-      typeof next === 'function' ? next(previous) : next,
-      noteContentByIdRef.current,
-    ), previous))
+    setNoteSummaries((previous) => {
+      const entries = typeof next === 'function' ? next(previous) : next
+      return entries === previous ? previous : keepIfUnchanged(adoptNoteSummaries(entries, noteContentByIdRef.current), previous)
+    })
   }, [])
   const readNoteContent = useCallback((noteId: string) => noteContentByIdRef.current.get(noteId) ?? '', [])
   /**
@@ -1361,6 +1311,8 @@ function App() {
    * listing taken before a deletion re-adds the deleted note.
    */
   const noteListingEpochRef = useRef(0)
+  /** What the last merged listing covers, so the next asks only for what changed after it. */
+  const noteListingRevisionRef = useRef<number | undefined>(undefined)
   // A deleted note is let go of wherever it is open, however it was deleted
   // (a purge, a chapter merged away, a parent taking its chapters with it, an
   // empty Open Items chapter removed by a save) -- and that includes the
@@ -1377,10 +1329,29 @@ function App() {
       : previous))
   }), [noteDocuments, setNotes])
   const notesRef = useRef<NoteSummary[]>([])
+  const [noteTransitionLockRef] = useState(createTransitionLock)
 
   useEffect(() => {
     notesRef.current = notes
   }, [notes])
+
+  // A chapter the main process made by itself (the Open Items a save calls
+  // for, a contents chapter) is a note the list does not have yet, and the
+  // chapter bar shows none it cannot find there. A change the reader asked
+  // for lists the notes itself while it holds the lock, so it is waited for
+  // rather than listed twice; a note not listed itself is on its way in with
+  // its chapters.
+  useEffect(() => chapterLists.subscribe((parentNoteId) => {
+    const isMissingOne = () => {
+      const noteIds = new Set(notesRef.current.map((note) => note.id))
+      return parentNoteId !== null && noteIds.has(parentNoteId)
+        && Boolean(chapterLists.of(parentNoteId)?.some((chapter) => !noteIds.has(chapter.chapterNoteId)))
+    }
+    if (!isMissingOne()) return
+    void noteTransitionLockRef.whenLetGo().then(() => {
+      if (isMissingOne()) void refreshNotesRef.current()
+    })
+  }), [noteTransitionLockRef])
   const [searchQuery, setSearchQuery] = useState('')
   // The options panel's own search term, kept apart from the note search so
   // that leaving the options for a note list (and coming back) costs neither.
@@ -1443,9 +1414,6 @@ function App() {
   useEffect(() => {
     typingTrail.configure(typingTrailSettings)
   }, [typingTrailSettings])
-  // Every change is persisted at once, through the one sanctioned path (see
-  // persistMenuStateNowRef). An effect rather than a call in the setter, so
-  // the snapshot is built from the render that already holds the new value.
   const [beatSettings, setBeatSettings] = useState<BeatSettings>(DEFAULT_BEAT_SETTINGS)
   // Global, not the layout's: how flashing elements (the caret's blink) flash,
   // and the presets of its shape (shared/flashing.ts). Soundkeeper > Visualization >
@@ -1477,9 +1445,6 @@ function App() {
     applySpeedReadingSettings(speedReadingSettings)
   }, [speedReadingSettings])
   useEffect(() => onSpeedReadingSettingsCommit(setSpeedReadingSettings), [])
-  useEffect(() => {
-    void persistMenuStateNowRef.current()
-  }, [typingTrailSettings, beatSettings, speedReadingSettings, features])
   const customCursorEnabled = features.customCursor
   const toggleFeature = useCallback((id: FeatureId) => setFeatures((previous) => ({ ...previous, [id]: !previous[id] })), [])
   const [customCursorDotColor, setCustomCursorDotColor] = useState(DEFAULT_CUSTOM_CURSOR_SETTINGS.dotColor)
@@ -1530,9 +1495,9 @@ function App() {
   const [windowIsMaximized, setWindowIsMaximized] = useState(false)
   const [windowIsCollapsed, setWindowIsCollapsed] = useState(false)
   const [windowModeTransitionOverlayNonce, setWindowModeTransitionOverlayNonce] = useState(0)
-  const [viewStyle, setViewStyle] = useState<ViewStyleKey>('calibrilight')
+  const [viewStyle, setViewStyle] = useState<ReaderStyleKey>(DEFAULT_READER_FONT.style)
   const [viewSpacing, setViewSpacing] = useState<number>(DEFAULT_EDITOR_LINE_HEIGHT_MULTIPLIER)
-  const [viewLetterSpacingEm, setViewLetterSpacingEm] = useState<number>(DEFAULT_VIEW_LETTER_SPACING_EM)
+  const [viewLetterSpacingEm, setViewLetterSpacingEm] = useState<number>(READER_LETTER_SPACING_EM.initial)
   const [editorStyle, setEditorStyle] = useState<MonoFontKey>(DEFAULT_EDITOR_STYLE)
   const [editorSpacing, setEditorSpacing] = useState<number>(DEFAULT_EDITOR_LINE_HEIGHT_MULTIPLIER)
   // The visualizer's font: one setting for both size modes; double size mode doubles its boxes and keeps its text size (visualizerFontForMode).
@@ -1706,7 +1671,8 @@ function App() {
 
     return Math.ceil(computedChromePx + fourCardsPx + SUB_PIXEL_QUANTUM_PX)
   }, [measuredMinHeightPx, sidebarWidthPx, spacingRegularPx, uiScale])
-  const [editorFontLoadVersion, setEditorFontLoadVersion] = useState(0)
+  /** The editor font last seen loaded; null, and the text hidden, until the first is. */
+  const [loadedEditorFont, setLoadedEditorFont] = useState<string | null>(null)
   const [sidebarMode, setSidebarMode] = useState<SidebarMode>('date')
   // Whether the four list sections (date, category, archive, trash) are the
   // IMAGES view's (stored images, imageLibrary/) rather than the NOTES
@@ -1747,7 +1713,6 @@ function App() {
   // app looking "half broken" (no active note, so word count/timeline/tag
   // input all stayed empty) with no indication anything was wrong.
   const [bootstrapError, setBootstrapError] = useState<string | null>(null)
-  const activeNoteExternalPathRef = useRef<string | null>(null)
   const [persistenceReady, setPersistenceReady] = useState(false)
   // Seeded at the shell's own minimum; the real width lands on the first
   // ResizeObserver callback (see appShellMinWidthPx).
@@ -1866,7 +1831,6 @@ function App() {
     if (!available && isDoubleSizeModeRef.current) {
       isDoubleSizeModeRef.current = false
       setIsDoubleSizeMode(false)
-      persistMenuStateNowRef.current({ isDoubleSizeMode: false })
     }
   }), [])
   const setActiveModeFontSize = useCallback((key: keyof FontSizeSet, value: number) => {
@@ -1922,7 +1886,7 @@ function App() {
     { id: DEFAULT_EDITOR_SECTION_ID, name: null, position: 0, widthFraction: null, fixedWidthPx: null, lastActiveNoteId: null, noteSlotInitialized: false },
   ])
   /**
-   * The saved adventure run, if any (src/adventure). Lives here rather than
+   * The saved adventure run, if any (packages/adventure). Lives here rather than
    * inside the game module because it is persisted app state like
    * everything else around it, and a run has exactly one home; see
    * useAdventureEscapeMenu.ts's module comment.
@@ -1989,8 +1953,10 @@ function App() {
     // clear as a switch would close the ring on the way in.
     // A hold still pending goes with it, or the menu would rise again over
     // the note that just arrived.
+    // A ring that tells of a failure the reader has not answered stays: of two
+    // files opened together, the second arrives over the word on the first.
     if (arrival?.arrivedNoteId) {
-      setIsEscapeHoldPanelOpen(false)
+      if (readActionFailure() === null) setIsEscapeHoldPanelOpen(false)
       clearEscapeHoldTimer()
     }
 
@@ -2014,9 +1980,7 @@ function App() {
     if (!arrival || occupancy.kind !== 'guide') return
     setSlotOverlay((previous) => {
       if (previous?.kind === 'guide' && previous.sectionId === sectionId) return previous
-      const overlay: SlotOverlay = { kind: 'guide', sectionId, previousNoteId: arrival.displacedNoteId }
-      void persistMenuStateNowRef.current({ slotOverlay: overlay })
-      return overlay
+      return { kind: 'guide', sectionId, previousNoteId: arrival.displacedNoteId }
     })
   }, [clearEscapeHoldTimer])
 
@@ -2104,23 +2068,24 @@ function App() {
     void sectionRegistryRef.current.get(sectionId)?.unpinNoteTab(noteId)
   }, [])
 
-  // Reactive counterpart to the plain registry above: each <EditorSection>
-  // instance calls this from its own effect every render (see its
-  // reportSectionHandle prop). A plain Map read during the parent's render
-  // body only works when the hooks producing the data live in the same
-  // component; once they live in a child, the parent can only learn about a
-  // change via an effect -- a shallow-equality guard here (not a dependency
-  // array) is what keeps that from looping forever.
-  const [activeSectionSnapshot, setActiveSectionSnapshot] = useState<SectionHandle | undefined>(undefined)
-  const lastReportedSectionHandleRef = useRef<SectionHandle | undefined>(undefined)
+  // The part of the active slot that App draws (sectionRegistry.ts's
+  // SectionView), told by the slot after each of its renders. App renders
+  // when that part changed and not for every caret move and typed character.
+  const [activeSection, setActiveSection] = useState<SectionView | undefined>(undefined)
+  const activeSectionViewRef = useRef<SectionView | undefined>(undefined)
+  // Told after every render of the active slot, for what follows its text without App rendering for it (NoteImageLibraryList).
+  const activeSectionListenersRef = useRef(new Set<() => void>())
+  const subscribeActiveSection = useCallback((listener: () => void) => {
+    activeSectionListenersRef.current.add(listener)
+    return () => { activeSectionListenersRef.current.delete(listener) }
+  }, [])
   const reportSectionHandle = useCallback((sectionId: string, handle: SectionHandle) => {
     if (sectionId !== activeSectionId) return
-    const previous = lastReportedSectionHandleRef.current
-    const changed = !previous || (Object.keys(handle) as (keyof SectionHandle)[])
-      .some((key) => previous[key] !== handle[key])
-    if (!changed) return
-    lastReportedSectionHandleRef.current = handle
-    setActiveSectionSnapshot(handle)
+    for (const listener of activeSectionListenersRef.current) listener()
+    const view = sectionViewOf(handle, activeSectionViewRef.current)
+    if (view === activeSectionViewRef.current) return
+    activeSectionViewRef.current = view
+    setActiveSection(view)
   }, [activeSectionId])
   useEffect(() => {
     window.windowControls?.setSectionCount?.(editorSections.length)
@@ -2158,17 +2123,11 @@ function App() {
       // ignore
     }
 
-    // Persisted once, always through persistMenuStateNow (via a ref proxy:
-    // see persistMenuStateNowRef's doc comment). Hiding the sidebar while the
-    // options panel is selected also restores the last non-options mode, so
-    // the gear icon is not left highlighted on a hidden sidebar; that
-    // transition persists the new visibility with the mode in one write
-    // (persistMenuStateOnce's extraOverrides), because two immediate persists
-    // from one handler are what reverted settings on restart before.
+    // Hiding the sidebar while the options panel is selected also restores the
+    // last non-options mode, so the gear icon is not left highlighted on a
+    // hidden sidebar.
     if (!next && sidebarMode === 'options') {
-      runSidebarMenuTransitionRef.current(lastSidebarModeBeforeOptions ?? 'date', { isSidebarVisible: next })
-    } else {
-      persistMenuStateNowRef.current({ isSidebarVisible: next })
+      runSidebarMenuTransitionRef.current(lastSidebarModeBeforeOptions ?? 'date')
     }
   }, [sidebarMode, lastSidebarModeBeforeOptions, isImmersiveMode, isSidebarVisible, setImmersiveMode])
 
@@ -2190,15 +2149,6 @@ function App() {
       window.windowControls.setDoubleSizeMode(next)
     }
     setIsDoubleSizeMode(next)
-    // Persisted through persistMenuStateNow via its ref proxy (see
-    // persistMenuStateNowRef's own doc comment: this handler is declared
-    // before it, the same TDZ/staleness situation as toggleSidebarVisible).
-    persistMenuStateNowRef.current({ isDoubleSizeMode: next })
-    // buildMenuStateSnapshot/persistMenuStateNow are declared later in this
-    // component (via useCallback further down), so listing them here would
-    // throw a TDZ ReferenceError the moment this dependency array is
-    // evaluated during render -- referencing them inside the callback
-    // *body* is fine (see the identical note on toggleSidebarVisible above).
   }, [])
 
   const [renderScrollDynamic, setRenderScrollDynamic] = useState(() => getRenderScrollDynamic())
@@ -2237,7 +2187,7 @@ function App() {
   const [filterSaturate, setFilterSaturate] = useState(1)
   const [filterColorize, setFilterColorize] = useState(0)
   const [filterColorizeHue, setFilterColorizeHue] = useState(0)
-  // Keystroke sounds: app-wide, a preset list of their own (shared/keystrokeSounds.ts);
+  // Keystroke sounds: app-wide, a preset list of their own (packages/keystrokes/keystrokeSounds.ts);
   // the live settings ARE the active preset's.
   const [keystrokeSoundPreferences, setKeystrokeSoundPreferences] = useState<KeystrokeSoundPreferences>(DEFAULT_KEYSTROKE_SOUND_PREFERENCES)
   const keystrokeSound = useMemo(() => activePreset(KEYSTROKE_SOUND_KIND, keystrokeSoundPreferences).settings, [keystrokeSoundPreferences])
@@ -2247,12 +2197,14 @@ function App() {
     setKeystrokeSoundPreferences(list)
     setFeatures((previous) => (previous.keySounds ? previous : { ...previous, keySounds: true }))
   }, [])
-  useBeatFeedback(beatSettings, visualizer, visualizerColors, flashClock, isVisualizerMode, uiMode)
+  // Whether a hit has any opacity to add to the reader's text.
+  const readerTextLifts = (parseCssColorToRgba(editorTextColors.editorRenderText)?.a ?? 1) < 1
+  useBeatFeedback(beatSettings, visualizer, visualizerColors, flashClock, isVisualizerMode, uiMode, readerTextLifts)
   // The setting lives in a module store (the preview's img component and the
   // export read it there); App subscribes so the persisted snapshot follows it.
   const allowRemoteImages = useRemoteImagesAllowed()
   // Where a note stops being measured in pixels and its scrollbar counts
-  // characters instead (editor/documentPosition.ts), and whether every note
+  // characters instead (packages/notes/reader/documentPosition.ts), and whether every note
   // counts characters. These were reader settings and are fixed now, at the
   // largest threshold; they stay props so the line can be tuned here.
   const noteSizeThresholdBlocks = DEFAULT_CONTINUOUS_DOCUMENT_MAX_BLOCKS
@@ -2271,6 +2223,9 @@ function App() {
   // this one effect, so there is no path that updates the sound without the
   // state or the state without the sound.
   const [soundscapePreferences, setSoundscapePreferences] = useState<SoundscapePreferences>(DEFAULT_SOUNDSCAPE_PREFERENCES)
+  const editingSoundscapes = isSidebarShown && !windowIsCollapsed && sidebarMode === 'soundscapes'
+  const { editorSoundscape, changeEditorSoundscape } = useSoundscapeEditor(editingSoundscapes, soundscapePreferences, setSoundscapePreferences)
+  const { previewSong, previewing } = useSongPreview(isSidebarShown && !windowIsCollapsed && sidebarMode === 'songs', toMusicUrl, () => (musicMuted ? 0 : musicVolume))
   // The soundscape's channel switch: switched out, a playing soundscape is silent (the phone's model, mixTransport.ts).
   const [soundscapeChannel, setSoundscapeChannel] = useState(true)
   // THE TIMER (docs/soundkeeper-session.md, T1-T3): it counts while the mix is
@@ -2279,11 +2234,22 @@ function App() {
   const [timer, setTimer] = useState<TimerSettings>(DEFAULT_TIMER)
   const musicHeard = useSyncExternalStore(subscribeNowPlaying, () => readNowPlaying().musicPlaying)
   // THE SCHEDULE (Soundkeeper's Schedules section, as on the phone).
-  const soundscapePresetList = useMemo(() => soundscapePresets(soundscapePreferences), [soundscapePreferences])
+  const { customPresets, factoryEdits } = soundscapePreferences
+  const soundscapePresetList = useMemo(() => soundscapePresets({ customPresets, factoryEdits }), [customPresets, factoryEdits])
   const [schedule, setSchedule] = useState<Schedule>(() => sanitizeSchedule(null, []))
   // A deleted soundscape leaves the entries that held it empty.
-  useEffect(() => setSchedule((current) => sanitizeSchedule(current, soundscapePresetList)), [soundscapePresetList])
+  useEffect(() => setSchedule((current) => withKnownSoundscapes(current, soundscapePresetList)), [soundscapePresetList])
   const [editingScheduleEntryId, setEditingScheduleEntryId] = useState<string | null>(null)
+  // Edit auditions the entry even when its days, power or the schedule itself are off.
+  const audition = isSidebarShown && !windowIsCollapsed && sidebarMode === 'schedules' && editingScheduleEntryId !== null
+    ? schedule.entries.find(entry => entry.id === editingScheduleEntryId) ?? null
+    : null
+  const holdingMusic = previewing || audition !== null
+  useEffect(() => {
+    if (!holdingMusic) return
+    musicPlayerService.setPreviewing(true)
+    return () => musicPlayerService.setPreviewing(false)
+  }, [holdingMusic])
   // The entry whose run the schedule is in now (scheduleClock.ts, the rule the
   // shared cases hold), followed by one timeout to the next event's start.
   const [runEntryId, setRunEntryId] = useState<string | null>(null)
@@ -2299,7 +2265,6 @@ function App() {
     const soundscapeEvents = scheduleEvents(schedule)
     const musicEvents = musicScheduleEvents(schedule)
     const begins = [...soundscapeEvents, ...musicEvents].map(eventBegins)
-    const ownerOf = (event: { kind: string; entryId: string | null } | null) => (event === null || event.kind === 'stop' ? null : event.entryId)
     let handle = 0
     // The shared rule (scheduleClock.ts) already places every event so that
     // its fade is COMPLETE at its minute: a change of entry, and a stop,
@@ -2307,23 +2272,15 @@ function App() {
     // one heard, fading out (`runEndsAt` is its minute); at the minute it ends.
     const stopMinutes = [...soundscapeEvents, ...musicEvents].filter((event) => event.kind === 'stop').map((event) => event.minute * 60)
     const wakes = [...begins, ...stopMinutes]
-    const laneAt = (events: ReadonlyArray<{ minute: number; kind: 'start' | 'stop' | 'switch'; fadeSec: number; entryId: string | null }>, second: number): { owner: string | null; endsInSec: number | null } => {
-      const held = holdingAt(events, second)
-      if (held === null || held.kind !== 'stop') return { owner: ownerOf(held), endsInSec: null }
-      const into = (second - eventBegins(held) + SECONDS_PER_WEEK) % SECONDS_PER_WEEK
-      const lead = Math.round(held.fadeSec)
-      if (into >= lead) return { owner: null, endsInSec: null }
-      return { owner: ownerOf(holdingAt(events, (eventBegins(held) - 1 + SECONDS_PER_WEEK) % SECONDS_PER_WEEK)), endsInSec: lead - into }
-    }
     const follow = () => {
       const second = secondOfWeekNow()
-      const soundscapeLane = laneAt(soundscapeEvents, second)
-      const lane = soundscapeLane.owner !== null ? soundscapeLane : laneAt(musicEvents, second)
-      setRunEntryId(lane.owner)
-      setRunEndsAt(lane.owner !== null && lane.endsInSec !== null ? Date.now() + lane.endsInSec * 1000 - (Date.now() % 1000) : null)
+      const run = runAt(soundscapeEvents, musicEvents, second)
+      setRunEntryId(run?.entryId ?? null)
+      setRunEndsAt(run !== null && run.endsInSec !== null ? Date.now() + run.endsInSec * 1000 - (Date.now() % 1000) : null)
       if (wakes.length === 0) return
       const wait = Math.min(...wakes.map((at) => ((at - second - 1 + SECONDS_PER_WEEK) % SECONDS_PER_WEEK) + 1))
-      handle = window.setTimeout(follow, wait * 1000 - (Date.now() % 1000))
+      // Never one long timeout: it would come late by as long as the computer slept (wallClockTimeout.ts).
+      handle = window.setTimeout(follow, Math.min(wait * 1000 - (Date.now() % 1000), CLOCK_CHECK_MS))
     }
     follow()
     return () => window.clearTimeout(handle)
@@ -2340,13 +2297,12 @@ function App() {
   useEffect(() => {
     if (!musicHeard) setMusicIsScheduled(false)
   }, [musicHeard])
-  // The soundscape as a pick reaches it (mixTransport.ts's playFrom).
+  // The soundscape as a pick reaches it (mixTransport.ts's playFromDashboard).
   const desktopSoundscapeHeard = scheduleRunHeard || (soundscapePreferences.enabled && soundscapeChannel)
   useEffect(() => {
     installMixSoundscape({
       heard: desktopSoundscapeHeard,
       set: (mode) => setSoundscapePreferences((current) => ({ ...current, enabled: mode === 'playing' })),
-      setChannel: setSoundscapeChannel,
     })
     return () => installMixSoundscape(null)
   }, [desktopSoundscapeHeard])
@@ -2394,7 +2350,7 @@ function App() {
     // LONG early, as at the timer's end.
     const handsOver = sessionRef.current.timerEndsAt === sessionDeadline && sessionRef.current.scheduledId !== null
     const at = handsOver ? sessionDeadline - FADE_LONG_SEC * 1000 : sessionDeadline
-    const handle = window.setTimeout(() => {
+    return setWallClockTimeout(() => {
       const before = sessionRef.current
       sessionRef.current = advance(before, handsOver ? sessionDeadline : Date.now(), before.scheduledId)
       // A run waiting behind the timer takes over by crossfading (AudioControls'
@@ -2405,20 +2361,25 @@ function App() {
         setSoundscapePreferences((current) => (current.enabled ? { ...current, enabled: false } : current))
       }
       publishSession()
-    }, Math.max(0, at - Date.now()))
-    return () => window.clearTimeout(handle)
+    }, at)
   }, [sessionDeadline, runEntryId, publishSession])
   // What the run plays (R2): its entry's soundscape, song set and volumes,
   // whatever the live switches and volumes say; its soundstage is playedSoundstage below.
   const runEntry: ScheduleEntry | null = scheduleRunHeard ? schedule.entries.find((entry) => entry.id === runEntryId) ?? null : null
-  const runPreset = runEntry?.presetId == null ? null : soundscapePresetList.find((preset) => preset.id === runEntry.presetId) ?? null
+  const wasAuditioning = useRef(false)
+  const heardEntry = audition ?? runEntry
+  const heardPreset = heardEntry?.presetId == null ? null : soundscapePresetList.find((preset) => preset.id === heardEntry.presetId) ?? null
   useEffect(() => {
-    soundscapeEngine.apply(runEntry !== null
-      ? (runPreset !== null ? { ...applySoundscapePreset(soundscapePreferences, runPreset, true), masterVolume: runEntry.mix.soundscape } : { ...soundscapePreferences, enabled: false })
+    if (editingSoundscapes) {
+      soundscapeEngine.apply(editorSoundscape)
+      return
+    }
+    soundscapeEngine.apply(heardEntry !== null
+      ? (heardPreset !== null ? { ...applySoundscapePreset(soundscapePreferences, heardPreset, true), masterVolume: heardEntry.mix.soundscape } : { ...soundscapePreferences, enabled: false })
       : soundscapeChannel ? soundscapePreferences : { ...soundscapePreferences, enabled: false },
     // Into or between runs a change of soundscape is a LONG crossfade (docs/fades.md).
-    runEntry !== null ? FADE_LONG_SEC : undefined)
-  }, [soundscapePreferences, soundscapeChannel, runEntry, runPreset])
+    audition || wasAuditioning.current ? FADE_SHORT_SEC : heardEntry !== null ? FADE_LONG_SEC : undefined)
+  }, [editingSoundscapes, editorSoundscape, soundscapePreferences, soundscapeChannel, heardEntry, heardPreset, audition])
   // The entry's master volume: the desktop's stand-in for the phone's media
   // volume (Joe, 2026-12-06), and the stage every whole-output fade of
   // docs/fades.md is drawn on. A run fades in LONG from its start and a
@@ -2429,15 +2390,22 @@ function App() {
   // ramps from the level reached, so a change mid-fade carries on from there.
   const runMaster = runEntry === null ? 1 : volumeGain(runEntry.mix.device ?? 1)
   const [fadingOut, setFadingOut] = useState(false)
-  const outputMaster = fadingOut ? 0 : runMaster
+  const outputMaster = audition ? volumeGain(audition.mix.device ?? 1) : fadingOut ? 0 : runMaster
   const previousRunIdRef = useRef<string | null>(null)
   useEffect(() => {
     const runId = runEntry?.id ?? null
     const runStarted = runId !== null && previousRunIdRef.current === null
     previousRunIdRef.current = runId
+    // Returning to a scheduled run should be as quick as opening the editor.
+    const returning = wasAuditioning.current
+    wasAuditioning.current = audition !== null
+    if (audition || returning) {
+      setOutputMaster(outputMaster, FADE_INSTANT_SEC)
+      return
+    }
     if (runStarted) setOutputMaster(0, FADE_INSTANT_SEC)
     setOutputMaster(outputMaster, fadingOut || runId !== null ? FADE_LONG_SEC : FADE_INSTANT_SEC)
-  }, [outputMaster, fadingOut, runEntry?.id])
+  }, [outputMaster, fadingOut, runEntry?.id, audition])
   // Something STARTING to be heard (a run beginning, the listener pressing
   // play) ends a fade-out; what was already playing as it began does not.
   const heardKey = `${regularHeard}:${runEntry?.id ?? ''}`
@@ -2451,8 +2419,7 @@ function App() {
       : timerEndsAt !== null && timerEndFadeSec(activeTimerSeconds(timer)) === FADE_LONG_SEC && !(schedule.enabled && runEntryId !== null) ? timerEndsAt
       : null
     if (endsAt === null) return
-    const handle = window.setTimeout(() => setFadingOut(true), Math.max(0, endsAt - FADE_LONG_SEC * 1000 - Date.now()))
-    return () => window.clearTimeout(handle)
+    return setWallClockTimeout(() => setFadingOut(true), endsAt - FADE_LONG_SEC * 1000)
   }, [runEntry, runEndsAt, timerEndsAt, timer, schedule.enabled, runEntryId])
   const runSetId = runEntry?.setId ?? null
   const runKey = runEntry === null ? null : `${runEntry.id}:${runSetId}`
@@ -2465,7 +2432,8 @@ function App() {
       setMusicIsScheduled(true)
       void readNowPlaying().startMusic()
     } else if (previous !== null) {
-      readNowPlaying().pauseMusic()
+      // A run without music following one with it takes the music out over the LONG fade (docs/fades.md).
+      readNowPlaying().pauseMusic(runKey !== null ? FADE_LONG_SEC : undefined)
     }
   }, [runKey, runSetId])
   // The Dashboard's page: the pool list, or the timer's lengths (its dock's hourglass).
@@ -2501,6 +2469,8 @@ function App() {
   const [musicPoolTags, setMusicPoolTags] = useState<PoolTag[]>(NO_POOL_TAGS)
   // The library choice narrowing the music pool (an artist, album or folder), from a pool list divider.
   const [musicLibraryChoice, setMusicLibraryChoice] = useState<LibraryChoice | null>(null)
+  // The dashboard dock's six play preset slots (playPresetSlots.ts), saved as `soundkeeperPlayPresets`.
+  const [playPresetSlots, setPlayPresetSlots] = useState<(PlayPresetSlot | null)[]>(() => slotsOf([]))
   // The audio output picked on the dashboard (a media device id; '' for the system's default).
   const [audioOutputDeviceId, setAudioOutputDeviceId] = useState('')
   useEffect(() => { installDesktopAudioConnection(setAudioOutputDeviceId) }, [])
@@ -2529,10 +2499,8 @@ function App() {
     positionSec: 0,
     wasPlaying: false,
   })
-  const layoutEditDebounceRef = useRef<number | null>(null)
   const appStateSaveTimerRef = useRef<number | null>(null)
   const resettingAppStateRef = useRef(false)
-  const noteTransitionLockRef = useRef(false)
   // Mirrors useSectionTabs' chapterBarMode so buildMenuStateSnapshot (defined
   // earlier than the hook call, since it depends on things the hook itself
   // depends on) can read the latest value without a definition-order cycle.
@@ -2575,28 +2543,27 @@ function App() {
     })
   }, [notes])
   const pendingSidebarScrollRestoreRef = useRef<{ mode: SidebarMode; scrollTop: number } | null>(null)
-  // Stay here rather than move into useEditorSectionMount: activateNote and
-  // queueAppStateSave (both still in App.tsx) also read/write these, and
-  // the hook receives them as injected refs, same as latestEditorTextRef.
-
   const externalOpenQueueRef = useRef<Promise<void>>(Promise.resolve())
   const pendingExternalImportPathsRef = useRef<Set<string>>(new Set())
   const sidebarTextureRef = useRef<HTMLDivElement | null>(null)
 
   const editorRuntimeMetrics = useMemo(
     () => resolveEditorRuntimeMetrics(editorStyle, editorFontSize, editorSpacing, editorGlyphPaddingPx),
-    // editorFontLoadVersion isn't read here -- it's a counter bumped once a
-    // custom font finishes loading, the only signal that font metrics may
-    // have changed even though the style/size/spacing inputs above haven't.
+    // loadedEditorFont isn't read here: a font that finishes loading changes
+    // what the same style, size and spacing measure.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [editorStyle, editorFontSize, editorSpacing, editorGlyphPaddingPx, editorFontLoadVersion],
+    [editorStyle, editorFontSize, editorSpacing, editorGlyphPaddingPx, loadedEditorFont],
   )
 
   const editorFontFamily = useMemo(() => resolveEditorFontFamily(editorStyle), [editorStyle])
   // Every textured surface's image and tint (packages/look/textures/useLookTextures.ts).
-  const textureVariables = useLookTextures(textureMaterials, textureEnabled)
+  // None before the saved look is known: the default one's would be read and
+  // decoded, only to be replaced.
+  const textureVariables = useLookTextures(textureMaterials, textureEnabled && persistenceReady)
   // Everything the visual loadout decides about the look, in one place
   // (packages/look/loadoutTheme.ts), which the mobile app uses as well.
+  // On a dark layout the still glare is light added after the filter (GlareLight.tsx).
+  const glareAsLight = drawsGlareAsLight(glazeSettings, filterInvert > 0.5)
   const theme = useMemo(() => themeFrame({
     borderRadiusRegularPx,
     spacingRegularPx,
@@ -2614,7 +2581,7 @@ function App() {
     filterColorize,
     filterColorizeHue,
   }, {
-    isPreviewMode: activeSectionSnapshot?.isPreviewMode ?? false,
+    isPreviewMode: activeSection?.isPreviewMode ?? false,
     colorGrading: features.colorGrading,
   }), [
     features.colorGrading,
@@ -2633,59 +2600,7 @@ function App() {
     filterSaturate,
     filterColorize,
     filterColorizeHue,
-    activeSectionSnapshot?.isPreviewMode,
-  ])
-
-  useEffect(() => {
-    const textureApi = window.thockdownTextures
-    if (!textureApi) return
-
-    const keep: TextureCacheRequest[] = [
-      {
-        surface: 'appGrid',
-        width: TEXTURE_REPEAT_TILE_SIZE,
-        height: TEXTURE_REPEAT_TILE_SIZE,
-        seed: textureMaterials.appGrid.seed,
-        textureStrength: textureMaterials.appGrid.textureStrength,
-        granularity: textureMaterials.appGrid.granularity,
-        vSteps: textureMaterials.appGrid.vSteps,
-        algorithmVersion: TEXTURE_ALGORITHM_VERSION,
-      },
-      {
-        surface: 'sidebarContent',
-        width: TEXTURE_REPEAT_TILE_SIZE,
-        height: TEXTURE_REPEAT_TILE_SIZE,
-        seed: textureMaterials.sidebarContent.seed,
-        textureStrength: textureMaterials.sidebarContent.textureStrength,
-        granularity: textureMaterials.sidebarContent.granularity,
-        vSteps: textureMaterials.sidebarContent.vSteps,
-        algorithmVersion: TEXTURE_ALGORITHM_VERSION,
-      },
-      {
-        surface: 'editorEditText',
-        width: TEXTURE_REPEAT_TILE_SIZE,
-        height: TEXTURE_REPEAT_TILE_SIZE,
-        seed: textureMaterials.editorEditText.seed,
-        textureStrength: textureMaterials.editorEditText.textureStrength,
-        granularity: textureMaterials.editorEditText.granularity,
-        vSteps: textureMaterials.editorEditText.vSteps,
-        algorithmVersion: TEXTURE_ALGORITHM_VERSION,
-      },
-      {
-        surface: 'editorRenderText',
-        width: TEXTURE_REPEAT_TILE_SIZE,
-        height: TEXTURE_REPEAT_TILE_SIZE,
-        seed: textureMaterials.editorRenderText.seed,
-        textureStrength: textureMaterials.editorRenderText.textureStrength,
-        granularity: textureMaterials.editorRenderText.granularity,
-        vSteps: textureMaterials.editorRenderText.vSteps,
-        algorithmVersion: TEXTURE_ALGORITHM_VERSION,
-      },
-    ]
-
-    void textureApi.purgeCachedTextures({ keep, maxEntries: 96, maxAgeMs: 1000 * 60 * 60 * 24 * 14 })
-  }, [
-    textureMaterials,
+    activeSection?.isPreviewMode,
   ])
 
   const customCursorSettings: CustomCursorSettings = useMemo(() => ({
@@ -2979,10 +2894,6 @@ function App() {
       editorEditText: loadout.editorTextColors.editorEditText,
       editorRenderText: loadout.editorTextColors.editorRenderText,
     })
-    setEditorTextColors({
-      editorEditText: loadout.editorTextColors.editorEditText,
-      editorRenderText: loadout.editorTextColors.editorRenderText,
-    })
     setTextureMaterials(cloneTextureMaterials(loadout.textureMaterials))
     setCustomCursorDotColor(loadout.cursorDotColor ?? DEFAULT_CUSTOM_CURSOR_SETTINGS.dotColor)
     setCustomCursorCenterColor(loadout.cursorCenterColor ?? DEFAULT_CUSTOM_CURSOR_SETTINGS.centerColor)
@@ -3089,39 +3000,10 @@ function App() {
 
   // --- Loadout entry derivations (per current uiMode) -----------------------
 
-  const entriesForCurrentMode = useMemo(() => {
-    const sign = modeSign(uiMode)
-    return uiLoadoutEntries.filter((entry) => entry.id * sign > 0)
-  }, [uiLoadoutEntries, uiMode])
-
-  const activeEntryForCurrentMode = useMemo(
-    () => entriesForCurrentMode.find((entry) => entry.isActive) ?? null,
-    [entriesForCurrentMode],
-  )
-
-  const factoryPresetEntriesForCurrentMode = useMemo(() => {
-    const byAbsId = new Map<number, UiLoadoutEntry>(
-      entriesForCurrentMode.map((entry) => [Math.abs(entry.id), entry]),
-    )
-    const ordered: UiLoadoutEntry[] = []
-    for (let abs = 1; abs <= LOADOUT_FACTORY_PRESET_COUNT; abs += 1) {
-      const entry = byAbsId.get(abs)
-      if (entry) ordered.push(entry)
-    }
-    return ordered
-  }, [entriesForCurrentMode])
-
-  const customSlotEntriesForCurrentMode = useMemo(
-    () => entriesForCurrentMode
-      .filter((entry) => idKind(entry.id) === 'custom')
-      .sort((a, b) => Math.abs(a.id) - Math.abs(b.id)),
-    [entriesForCurrentMode],
-  )
-
-  const layoutEntriesForCurrentMode = useMemo(
-    () => [...factoryPresetEntriesForCurrentMode, ...customSlotEntriesForCurrentMode],
-    [factoryPresetEntriesForCurrentMode, customSlotEntriesForCurrentMode],
-  )
+  const layoutEntriesForCurrentMode = useMemo(() => layoutsOfMode({ entries: uiLoadoutEntries, mode: uiMode }), [uiLoadoutEntries, uiMode])
+  const activeEntryForCurrentMode = useMemo(() => activeLayoutOf({ entries: uiLoadoutEntries, mode: uiMode }), [uiLoadoutEntries, uiMode])
+  const factoryPresetEntriesForCurrentMode = useMemo(() => layoutEntriesForCurrentMode.filter((entry) => idKind(entry.id) === 'factory'), [layoutEntriesForCurrentMode])
+  const customSlotEntriesForCurrentMode = useMemo(() => layoutEntriesForCurrentMode.filter((entry) => idKind(entry.id) === 'custom'), [layoutEntriesForCurrentMode])
 
   // --- Loadout actions --------------------------------------------------
 
@@ -3133,20 +3015,64 @@ function App() {
    * and letting each texture follow on its own showed the new colours over
    * the old textures, then each surface changing in its own frame, and the
    * backdrop panels empty for up to a second (packages/look/textures/textureStore.ts).
-   * `alongside` is any other state that must change in that same render (the
-   * light/dark mode, the layout rows, whose active entry must not change
-   * before the live state does or the edit debounce writes the old look into
-   * it). Only the latest switch's look is applied: a press that arrives while
-   * an earlier one is still preparing supersedes it, and the earlier one's
-   * `alongside` runs with the later commit rather than being lost.
+   *
+   * `layoutTargetRef` is WHERE A SWITCH UNDER WAY IS HEADING: the mode and
+   * the layout rows, which change in the same render as the look (rows naming
+   * another active layout than the one on screen would have the edit debounce
+   * write the old look into it). The look shown is always the target's own
+   * active layout, read when it is shown, so mode, rows and look cannot come
+   * from different presses. Whatever arrives while a switch is being prepared
+   * changes the target, and every press reads it (`layoutTarget`) rather than
+   * what is still on screen. Null while nothing is under way.
    */
+  const layoutTargetRef = useRef<LayoutTarget | null>(null)
+  const shownLayoutsRef = useRef<LayoutTarget>({ entries: uiLoadoutEntries, mode: uiMode })
+  shownLayoutsRef.current = { entries: uiLoadoutEntries, mode: uiMode }
+  const liveLayoutSignatureRef = useRef(currentUiLoadoutSignature)
+  liveLayoutSignatureRef.current = currentUiLoadoutSignature
+  /** New rows under the same look. Readable at once: the next action may start before the render that shows them. */
+  const setShownLayoutEntries = useCallback((entries: UiLoadoutEntry[]) => {
+    shownLayoutsRef.current = { ...shownLayoutsRef.current, entries }
+    setUiLoadoutEntries(entries)
+  }, [])
+  const layoutTarget = useCallback(() => layoutTargetRef.current ?? shownLayoutsRef.current, [])
   const lookSwitchTicketRef = useRef(0)
-  const lookSwitchAlongsideRef = useRef<Array<() => void>>([])
-  const applyEntryToLiveState = useCallback((entry: UiLoadoutEntry, alongside?: () => void) => {
+  /**
+   * An edit of a layout not yet written to it (the debounce below), with the
+   * layout it was made in. Written before anything that reads or copies the
+   * layouts, before another look is shown, and at quit.
+   */
+  const pendingLayoutEditRef = useRef<{ id: number; payload: UiLayoutLoadout; timer: number } | null>(null)
+  const flushLayoutEdit = useCallback(async () => {
+    const pending = pendingLayoutEditRef.current
+    if (!pending || !window.thockdownLoadouts) return
+    window.clearTimeout(pending.timer)
+    pendingLayoutEditRef.current = null
+    try {
+      const { entries } = await window.thockdownLoadouts.edit(pending.id, pending.payload)
+      if (layoutTargetRef.current) layoutTargetRef.current = { ...layoutTargetRef.current, entries }
+      else setShownLayoutEntries(entries)
+    } catch (error) {
+      console.error('Failed to edit a UI layout', error)
+    }
+  }, [setShownLayoutEntries])
+
+  const showLayouts = useCallback((change: Partial<LayoutTarget>) => {
+    const target = { ...layoutTarget(), ...change }
     const ticket = ++lookSwitchTicketRef.current
-    if (alongside) lookSwitchAlongsideRef.current.push(alongside)
+    const entry = activeLayoutOf(target)
+    if (!entry) {
+      layoutTargetRef.current = null
+      setUiLoadoutEntries(target.entries)
+      setUiMode(target.mode)
+      return
+    }
+    layoutTargetRef.current = target
     const materials = normalizeUiLoadoutForSignature(entry.payload).textureMaterials
-    void prepareLookTextures(lookTextureRequests(materials), textureEnabled).then(() => {
+    void prepareLookTextures(lookTextureRequests(materials), textureEnabled).catch((error) => {
+      // A texture that could not be made is no reason to leave the old look up.
+      console.error('Failed to prepare a layout\'s textures', error)
+    }).then(() => {
       if (ticket !== lookSwitchTicketRef.current) return
       // The controls ease their colours, borders and shadows for hover and
       // press. A layout switch is not one of those: left on, ~80 controls
@@ -3158,66 +3084,54 @@ function App() {
       // nothing, because nothing changes after that.
       const root = document.documentElement
       root.dataset.lookSwitch = ''
-      const pendingAlongside = lookSwitchAlongsideRef.current
-      lookSwitchAlongsideRef.current = []
+      const shown = layoutTargetRef.current ?? target
+      layoutTargetRef.current = null
+      // An edit made while this look was being prepared belongs to the one it replaces.
+      void flushLayoutEdit()
       flushSync(() => {
-        for (const run of pendingAlongside) run()
-        applyUiLayoutLoadout(entry.payload)
+        setUiLoadoutEntries(shown.entries)
+        setUiMode(shown.mode)
+        applyUiLayoutLoadout((activeLayoutOf(shown) ?? entry).payload)
       })
       void getComputedStyle(root).color
       delete root.dataset.lookSwitch
     })
-  }, [applyUiLayoutLoadout, textureEnabled])
-
-  const selectLoadoutPreset = useCallback(async (id: number) => {
-    if (!window.thockdownLoadouts) return
-    try {
-      const result = await window.thockdownLoadouts.setActive(id)
-      const sign = modeSign(idMode(id))
-      const active = result.entries.find((entry) => entry.id * sign > 0 && entry.isActive)
-      if (active) applyEntryToLiveState(active, () => setUiLoadoutEntries(result.entries))
-      else setUiLoadoutEntries(result.entries)
-    } catch (error) {
-      console.error('Failed to select UI loadout preset', error)
-    }
-  }, [applyEntryToLiveState])
+  }, [applyUiLayoutLoadout, flushLayoutEdit, layoutTarget, textureEnabled])
 
   /**
-   * The live settings not yet written into the active layout (the debounce
-   * below) are written now, so what a create copies, or an action reads, is
-   * what is on screen.
+   * Every action on the layouts goes through here, one after the other, so
+   * each starts from the rows the one before it left. The rows it returns are
+   * shown, and with them the look, where the active layout is no longer the
+   * one on screen (another became active, or it was restored or reset).
    */
-  const flushLayoutEdit = useCallback(async () => {
-    if (layoutEditDebounceRef.current === null || !window.thockdownLoadouts) return
-    window.clearTimeout(layoutEditDebounceRef.current)
-    layoutEditDebounceRef.current = null
-    const result = await window.thockdownLoadouts.editActive(uiMode, capturedUiLayoutLoadout)
-    setUiLoadoutEntries(result.entries)
-  }, [uiMode, capturedUiLayoutLoadout])
-
-  /**
-   * Every layout action goes through here: the rows change, and when the
-   * mode's active layout is no longer what is on screen (another one became
-   * active, or the active one was restored or reset), it is applied.
-   */
-  const changeLoadouts = useCallback(async (action: (api: NonNullable<typeof window.thockdownLoadouts>) => Promise<UiLoadoutListResult>) => {
-    const api = window.thockdownLoadouts
-    if (!api) return
-    try {
-      await flushLayoutEdit()
-      const result = await action(api)
-      const sign = modeSign(uiMode)
-      const active = result.entries.find((entry) => entry.id * sign > 0 && entry.isActive)
-      if (active && active.signature !== currentUiLoadoutSignature) applyEntryToLiveState(active, () => setUiLoadoutEntries(result.entries))
-      else setUiLoadoutEntries(result.entries)
-    } catch (error) {
-      console.error('Failed to change UI layouts', error)
+  const layoutActionsRef = useRef<Promise<void>>(Promise.resolve())
+  const changeLoadouts = useCallback((action: (api: UiLoadoutApi, target: LayoutTarget) => Promise<UiLoadoutListResult | null>): Promise<void> => {
+    const run = async () => {
+      const api = window.thockdownLoadouts
+      if (!api) return
+      try {
+        await flushLayoutEdit()
+        const result = await action(api, layoutTarget())
+        if (!result) return
+        const { entries } = result
+        const active = activeLayoutOf({ ...layoutTarget(), entries })
+        if (!layoutTargetRef.current && active?.signature === liveLayoutSignatureRef.current) setShownLayoutEntries(entries)
+        else showLayouts({ entries })
+      } catch (error) {
+        console.error('Failed to change UI layouts', error)
+      }
     }
-  }, [flushLayoutEdit, uiMode, currentUiLoadoutSignature, applyEntryToLiveState])
+    layoutActionsRef.current = layoutActionsRef.current.then(run)
+    return layoutActionsRef.current
+  }, [flushLayoutEdit, layoutTarget, showLayouts, setShownLayoutEntries])
 
-  const createLoadout = useCallback(() => changeLoadouts((api) => api.create(uiMode)), [changeLoadouts, uiMode])
+  const selectLoadoutPreset = useCallback((id: number) => changeLoadouts((api) => api.setActive(id)), [changeLoadouts])
+  const createLoadout = useCallback(() => changeLoadouts((api, { mode }) => api.create(mode)), [changeLoadouts])
   /** The dock's reset: the active layout becomes NEUTRAL_BASE, as an edit like any other. */
-  const resetActiveLoadout = useCallback(() => changeLoadouts((api) => api.editActive(uiMode, NEUTRAL_LOADOUT)), [changeLoadouts, uiMode])
+  const resetActiveLoadout = useCallback(() => changeLoadouts(async (api, target) => {
+    const active = activeLayoutOf(target)
+    return active ? api.edit(active.id, NEUTRAL_LOADOUT) : null
+  }), [changeLoadouts])
 
   // Holding right-click on a layout of the reader's own exports it. The hold
   // is armHold's (so it announces itself on the cursor, at the threshold
@@ -3234,10 +3148,10 @@ function App() {
     cancelCustomLoadoutExportHold()
     const cancel = armHold(() => {
       customLoadoutExportHoldRef.current = null
-      void window.thockdownLoadouts?.exportTdlEntry(entryId).catch((error) => console.error('Failed to export custom UI loadout', error))
+      void flushLayoutEdit().then(() => window.thockdownLoadouts?.exportTdlEntry(entryId)).catch((error) => reportActionFailure('Layout not exported', error))
     }, HOLD_COMMIT_MS)
     customLoadoutExportHoldRef.current = { pointerId: event.pointerId, cancel }
-  }, [cancelCustomLoadoutExportHold])
+  }, [cancelCustomLoadoutExportHold, flushLayoutEdit])
 
   // The right press is the button's own gesture; no menu ever follows it.
   const handleCustomLoadoutSlotContextMenu = useCallback((event: MouseEvent<HTMLButtonElement>) => {
@@ -3250,60 +3164,47 @@ function App() {
   const exportLayoutsTdl = useCallback(async () => {
     if (!window.thockdownLoadouts) return
     try {
+      await flushLayoutEdit()
       await window.thockdownLoadouts.exportTdl()
     } catch (error) {
-      console.error('Failed to export layouts', error)
+      reportActionFailure('Layouts not exported', error)
     }
-  }, [])
+  }, [flushLayoutEdit])
 
   const importLayoutsTdl = useCallback(async () => {
-    if (!window.thockdownLoadouts) return
     try {
-      const result = await window.thockdownLoadouts.importTdl()
-      if (result) {
-        setUiLoadoutEntries(result.entries)
-      }
+      // Outside the row of actions: the file dialog is up for as long as the reader likes.
+      await window.thockdownLoadouts?.importTdl()
+      await changeLoadouts((api) => api.list())
     } catch (error) {
-      console.error('Failed to import layouts', error)
+      reportActionFailure('Layouts not imported', error)
     }
-  }, [])
-
+  }, [changeLoadouts])
 
   // The mode changes in the same render as the look it brings, once that
-  // look's textures are ready (applyEntryToLiveState).
-  // A second press while the first is preparing toggles from where the first
-  // is heading, not from the mode still on screen.
-  const uiModeTargetRef = useRef<UiLoadoutMode | null>(null)
+  // look's textures are ready (showLayouts).
   const toggleUiMode = useCallback(() => {
-    const from = uiModeTargetRef.current ?? uiMode
-    const nextMode: UiLoadoutMode = from === 'light' ? 'dark' : 'light'
-    uiModeTargetRef.current = nextMode
-    const sign = modeSign(nextMode)
-    const active = uiLoadoutEntries.find((entry) => entry.id * sign > 0 && entry.isActive)
-    const commitMode = () => {
-      if (uiModeTargetRef.current === nextMode) uiModeTargetRef.current = null
-      setUiMode(nextMode)
-    }
-    if (active) applyEntryToLiveState(active, commitMode)
-    else commitMode()
-  }, [uiMode, uiLoadoutEntries, applyEntryToLiveState])
+    void flushLayoutEdit()
+    showLayouts({ mode: layoutTarget().mode === 'light' ? 'dark' : 'light' })
+  }, [flushLayoutEdit, layoutTarget, showLayouts])
 
   /**
-   * Steps the current mode's layout to the next (+1) or previous (-1) preset,
+   * Steps the mode's layout to the next (+1) or previous (-1) preset,
    * wrapping, in the order the options panel lists them: the factory presets,
-   * then the reader's own. Selecting goes
-   * through `selectLoadoutPreset`, the same path as pressing the preset's
-   * button, so the choice is persisted the same way.
+   * then the reader's own. The choice is persisted as a press on the preset's
+   * button is.
    */
   const stepLayoutPreset = useCallback((direction: 1 | -1) => {
-    const cycle = [...factoryPresetEntriesForCurrentMode, ...customSlotEntriesForCurrentMode]
-    if (cycle.length === 0) return
-    const current = cycle.findIndex((entry) => entry.id === activeEntryForCurrentMode?.id)
-    const next = current < 0
-      ? (direction > 0 ? 0 : cycle.length - 1)
-      : (current + direction + cycle.length) % cycle.length
-    void selectLoadoutPreset(cycle[next].id)
-  }, [factoryPresetEntriesForCurrentMode, customSlotEntriesForCurrentMode, activeEntryForCurrentMode, selectLoadoutPreset])
+    void changeLoadouts(async (api, target) => {
+      const cycle = layoutsOfMode(target)
+      if (cycle.length === 0) return null
+      const current = cycle.findIndex((entry) => entry.isActive)
+      const next = current < 0
+        ? (direction > 0 ? 0 : cycle.length - 1)
+        : (current + direction + cycle.length) % cycle.length
+      return api.setActive(cycle[next].id)
+    })
+  }, [changeLoadouts])
 
   // Runs once persistence has fully restored appState (including uiMode,
   // set deep inside the bootstrap effect further below). Firing this on
@@ -3312,7 +3213,7 @@ function App() {
   // with an empty dependency array that's permanently the initial 'light'
   // default â€” no matter what the bootstrap effect later restores it to.
   // That meant every launch re-applied the light-mode loadout's payload
-  // (colors, filters, glaze, audio, everything â€” see applyEntryToLiveState)
+  // (colors, filters, glaze, audio, everything â€” see showLayouts)
   // over whatever appState had just correctly restored, even when the app
   // was last closed in dark mode. Gating on persistenceReady means this
   // effect's closure is freshly created on the render where uiMode already
@@ -3325,10 +3226,7 @@ function App() {
     void window.thockdownLoadouts.list()
       .then((result) => {
         if (cancelled) return
-        const sign = modeSign(uiMode)
-        const active = result.entries.find((entry) => entry.id * sign > 0 && entry.isActive)
-        if (active) applyEntryToLiveState(active, () => setUiLoadoutEntries(result.entries))
-        else setUiLoadoutEntries(result.entries)
+        showLayouts({ entries: result.entries })
       })
       .catch((error) => {
         console.error('Failed to load UI loadouts', error)
@@ -3346,28 +3244,15 @@ function App() {
   // Debounced: whenever the live captured state drifts from the active entry
   // for the current mode, it is written into that entry: an edit.
   useEffect(() => {
-    if (!window.thockdownLoadouts) return
-    if (!activeEntryForCurrentMode) return
-    if (activeEntryForCurrentMode.signature === currentUiLoadoutSignature) return
-
-    if (layoutEditDebounceRef.current !== null) {
-      window.clearTimeout(layoutEditDebounceRef.current)
+    if (!window.thockdownLoadouts || !activeEntryForCurrentMode) return
+    if (pendingLayoutEditRef.current) window.clearTimeout(pendingLayoutEditRef.current.timer)
+    pendingLayoutEditRef.current = activeEntryForCurrentMode.signature === currentUiLoadoutSignature ? null : {
+      id: activeEntryForCurrentMode.id,
+      payload: capturedUiLayoutLoadout,
+      timer: window.setTimeout(() => { void flushLayoutEdit() }, LAYOUT_EDIT_DEBOUNCE_MS),
     }
-
-    layoutEditDebounceRef.current = window.setTimeout(() => {
-      layoutEditDebounceRef.current = null
-      void window.thockdownLoadouts?.editActive(uiMode, capturedUiLayoutLoadout)
-        .then((result) => setUiLoadoutEntries(result.entries))
-        .catch((error) => console.error('Failed to edit the active UI layout', error))
-    }, LAYOUT_EDIT_DEBOUNCE_MS)
-
-    return () => {
-      if (layoutEditDebounceRef.current !== null) {
-        window.clearTimeout(layoutEditDebounceRef.current)
-        layoutEditDebounceRef.current = null
-      }
-    }
-  }, [activeEntryForCurrentMode, currentUiLoadoutSignature, uiMode, capturedUiLayoutLoadout])
+  }, [activeEntryForCurrentMode, currentUiLoadoutSignature, capturedUiLayoutLoadout, flushLayoutEdit])
+  useEffect(() => () => window.clearTimeout(pendingLayoutEditRef.current?.timer), [])
 
   // The following are all defined later in this component than
   // <EditorSection> is rendered, so it receives stable ref-wrapped proxies
@@ -3376,34 +3261,14 @@ function App() {
   // plain assignment right after the real function's own definition,
   // further down -- not a useEffect, since refs don't need one and this
   // keeps them current within the same render rather than one render behind.
-  const queueAppStateSaveRef = useRef<(selectedNoteId: string | null) => void>(() => {})
   const updateActiveNoteTitlePreviewRef = useRef<(nextText: string) => void>(() => {})
-  // Same ref-proxy technique as the three above, for the same TDZ reason --
-  // persistMenuStateNow is declared later than handleToggleDoubleSizeMode/
-  // toggleSidebarVisible, which both need to call it. Unlike those three,
-  // nothing needs a *stable-identity* wrapper around this one (it's only
-  // ever called directly, never handed to a prop or another hook's deps
-  // array), so there's no xStable counterpart -- callers just use
-  // persistMenuStateNowRef.current(...) directly. Critically, a plain ref
-  // reassigned unconditionally every render (see the assignment right after
-  // persistMenuStateNow's own definition) is what keeps this from going
-  // stale -- confirmed live: an earlier version of this fix instead put
-  // persistMenuStateNow itself in a `useCallback` and had the two early
-  // handlers call it directly with an empty deps array, which pinned them
-  // to the *first* render's persistMenuStateNow forever -- captured while
-  // persistenceReady was still false, so the toggle silently stopped
-  // persisting anything at all. A dependency array can't fix this without
-  // also being able to list persistMenuStateNow itself, which is exactly
-  // what TDZ forbids here -- a ref sidesteps the whole problem instead of
-  // fighting it.
-  const persistMenuStateNowRef = useRef<(overrides?: Parameters<typeof buildMenuStateSnapshot>[0]) => Promise<void> | undefined>(() => undefined)
   // The same proxy for runSidebarMenuTransition, which toggleSidebarVisible
-  // also calls from above its declaration. Calling it straight from that
+  // calls from above its declaration. Calling it straight from that
   // callback's body reached whichever runSidebarMenuTransition existed when
   // toggleSidebarVisible was last re-created, and the two re-create on
   // different dependencies (sidebarViewStateByMode is the transition's, not
   // the toggle's), so a toggle could restore a mode from stale view state.
-  const runSidebarMenuTransitionRef = useRef<(nextMode: SidebarMode, extraOverrides?: Parameters<typeof buildMenuStateSnapshot>[0]) => void>(() => undefined)
+  const runSidebarMenuTransitionRef = useRef<(nextMode: SidebarMode) => void>(() => undefined)
   /**
    * The escape ring's current mode, for handleEscapeHoldPanelClose -- which
    * is declared far above the contribution it needs to consult. Same
@@ -3420,28 +3285,27 @@ function App() {
    */
   const isModeOwningActiveSlotRef = useRef(false)
 
-  const queueAppStateSaveStable = useCallback((selectedNoteId: string | null) => queueAppStateSaveRef.current(selectedNoteId), [])
   const updateActiveNoteTitlePreviewStable = useCallback((nextText: string) => updateActiveNoteTitlePreviewRef.current(nextText), [])
 
 
+  /**
+   * Everything the app state holds, as it is now. It is rebuilt exactly when
+   * one of the values it reads changes, and that is what queues a save: a new
+   * field is saved once it is in here (and in its dependencies), with nothing
+   * to call where it is set.
+   *
+   * The two overrides are for the two saves that carry a value no state holds
+   * yet: the sidebar's scroll position, read from the page at quit, and the
+   * remote images setting, which takes effect only once it is saved.
+   */
   const buildMenuStateSnapshot = useCallback((overrides?: {
-    sidebarMode?: SidebarMode
     sidebarViewStateByMode?: SidebarViewStateByMode
-    isSidebarVisible?: boolean
-    slotOverlay?: SlotOverlay | null
-    isDoubleSizeMode?: boolean
-    reviewGutterVisibleBySection?: Record<string, boolean>
-    reviewFlagsVisibleBySection?: Record<string, boolean>
-    emptySceneStepBySection?: Record<string, number>
-    adventure?: GameSave | null
     allowRemoteImages?: boolean
-    sidebarShowsImages?: boolean
   }): PersistedMenuState => {
     const effectiveViewStateByMode = overrides?.sidebarViewStateByMode ?? sidebarViewStateByMode
-    const effectiveShowsImages = overrides?.sidebarShowsImages ?? sidebarShowsImages
 
     return {
-      sidebarMode: overrides?.sidebarMode ?? sidebarMode,
+      sidebarMode,
       selectedMonths: [...selectedMonths],
       selectedYears: [...selectedYears],
       searchQuery,
@@ -3449,13 +3313,7 @@ function App() {
       optionsSection,
       musicSetListGrouping,
       musicLibrarySlot: musicLibrarySlot ?? undefined,
-      // The section being left and the one being entered are both recorded,
-      // so the saved sections are right whichever of them is a list section.
-      sidebarSections: rememberSidebarSection(
-        rememberSidebarSection(sidebarSections, sidebarMode, sidebarShowsImages),
-        overrides?.sidebarMode ?? sidebarMode,
-        effectiveShowsImages,
-      ),
+      sidebarSections: rememberSidebarSection(sidebarSections, sidebarMode, sidebarShowsImages),
       documentFindCaseSensitive: documentFindOptions.caseSensitive,
       documentFindWholeWord: documentFindOptions.wholeWord,
       isPreviewMode: getActiveSection()?.isPreviewMode,
@@ -3521,6 +3379,7 @@ function App() {
       musicPoolFilter,
       musicPoolTags,
       musicLibraryChoice,
+      soundkeeperPlayPresets: playPresetSlots,
       audioOutputDeviceId,
       musicPlayMode,
       musicPlayOrder,
@@ -3590,30 +3449,19 @@ function App() {
       tooltips: tooltipSettings,
       speedReading: speedReadingSettings,
       chapterBarMode: chapterBarModeRef.current,
-      isSidebarVisible: overrides?.isSidebarVisible ?? isSidebarVisible,
-      // These three are presence-checked (`'x' in overrides`) rather than
-      // `??`-defaulted, and it matters: null is a MEANINGFUL override for
-      // each of them -- "the guide is closed", "nothing is undocked", "the
-      // run was dismissed" -- and `??` treats it as "no override given" and
-      // falls back to the state value this closure captured. Every caller
-      // that passes null does so from a handler that has just called the
-      // corresponding setState, which has not re-rendered yet, so the
-      // captured value is precisely the stale one being cleared: closing
-      // the User Guide persisted it as still open, and the next launch
-      // reopened it. See TODO.md's entry, and buildMenuStateSnapshot's own
-      // note on why an override exists at all.
-      slotOverlay: overrides && 'slotOverlay' in overrides ? overrides.slotOverlay ?? null : slotOverlay,
-      isDoubleSizeMode: overrides?.isDoubleSizeMode ?? isDoubleSizeMode,
-      reviewGutterVisibleBySection: overrides?.reviewGutterVisibleBySection ?? reviewGutterVisibleBySection,
-      reviewFlagsVisibleBySection: overrides?.reviewFlagsVisibleBySection ?? reviewFlagsVisibleBySection,
+      isSidebarVisible,
+      slotOverlay,
+      isDoubleSizeMode,
+      reviewGutterVisibleBySection,
+      reviewFlagsVisibleBySection,
       // Only the slots that exist: a closed slot's id is never used again.
       emptySceneStepBySection: Object.fromEntries(
-        Object.entries(overrides?.emptySceneStepBySection ?? emptySceneStepBySection)
+        Object.entries(emptySceneStepBySection)
           .filter(([sectionId]) => editorSections.some((entry) => entry.id === sectionId)),
       ),
-      adventure: overrides && 'adventure' in overrides ? overrides.adventure ?? null : adventureSave,
+      adventure: adventureSave,
       allowRemoteImages: overrides?.allowRemoteImages ?? allowRemoteImages,
-      sidebarShowsImages: effectiveShowsImages,
+      sidebarShowsImages,
       importRenamesExisting,
     }
   }, [
@@ -3676,6 +3524,7 @@ function App() {
     musicPoolFilter,
     musicPoolTags,
     musicLibraryChoice,
+    playPresetSlots,
     audioOutputDeviceId,
     musicPlayMode,
     musicPlayOrder,
@@ -3719,27 +3568,35 @@ function App() {
   ])
 
   /**
-   * Persists the app state *right now*, for a change whose save must not
-   * wait for the debounce (the main process acts on the saved value, or a
-   * reload follows). Every other change is saved by the debounced save,
-   * which an effect queues whenever the snapshot changes. Both build their
-   * snapshot from the current state at the moment they write, so neither can
-   * write back a stale copy over the other.
+   * Saves the app state as it is now, waiting for nothing. Only the quit
+   * routine and the one setting whose SAVED value the main process acts on
+   * use it; every other change is saved by `queueAppStateSave`.
    */
-  const persistMenuStateNow = useCallback((overrides?: Parameters<typeof buildMenuStateSnapshot>[0]) => {
+  const saveAppStateNow = useCallback((overrides?: Parameters<typeof buildMenuStateSnapshot>[0]) => {
     if (!window.thockdownState || !persistenceReady) return undefined
-    const snapshot = buildMenuStateSnapshot(overrides)
-    const section = getActiveSection()
     return window.thockdownState.saveAppState({
-      selectedNoteId: section?.activeNoteId ?? null,
-      viewport: section?.latestViewportRef.current ?? undefined,
-      menu: snapshot,
+      selectedNoteId: getActiveSection()?.activeNoteId ?? null,
+      menu: buildMenuStateSnapshot(overrides),
     })
   }, [buildMenuStateSnapshot, getActiveSection, persistenceReady])
-  // Unconditional plain assignment, every render -- see persistMenuStateNowRef's
-  // own doc comment above for why this (not a dependency array) is what
-  // keeps handleToggleDoubleSizeMode/toggleSidebarVisible's calls fresh.
-  persistMenuStateNowRef.current = persistMenuStateNow
+  const saveAppStateNowRef = useRef(saveAppStateNow)
+  saveAppStateNowRef.current = saveAppStateNow
+
+  /**
+   * Saves the app state within APP_STATE_SAVE_DELAY_MS. A change while a save
+   * is waiting joins it rather than putting it off, so changes that never
+   * pause (a slider being dragged, a game played on by holding Space) are on
+   * disk just as soon as a single one. The snapshot is built when the save
+   * FIRES, from the state as it is then: one kept from earlier is a copy that
+   * goes stale, and writing it back reverts whatever changed since.
+   */
+  const queueAppStateSave = useCallback(() => {
+    if (!persistenceReady || appStateSaveTimerRef.current !== null) return
+    appStateSaveTimerRef.current = window.setTimeout(() => {
+      appStateSaveTimerRef.current = null
+      if (!resettingAppStateRef.current) void saveAppStateNowRef.current()
+    }, APP_STATE_SAVE_DELAY_MS)
+  }, [persistenceReady])
 
   // Persisted immediately: the main process's request filter follows the
   // SAVED setting, so a debounced save would leave images blocked (or, turned
@@ -3750,7 +3607,7 @@ function App() {
   // image the filter is still cancelling.
   const handleAllowRemoteImagesChange = useCallback((next: boolean) => {
     if (!next) setRemoteImagesAllowed(false)
-    const saved = persistMenuStateNowRef.current({ allowRemoteImages: next })
+    const saved = saveAppStateNowRef.current({ allowRemoteImages: next })
     if (next && saved) {
       void saved.then(() => setRemoteImagesAllowed(true), () => {})
     }
@@ -3830,55 +3687,22 @@ function App() {
     }
   }, [])
 
-  // extraOverrides exists for callers that changed some OTHER menu field
-  // (e.g. isSidebarVisible) in the same synchronous handler just before
-  // triggering this transition -- see the sidebar visibility toggle, which hides Options this way; the reason
-  // this parameter exists. Passing it through here (merged into the same
-  // snapshot as sidebarMode/sidebarViewStateByMode) is load-bearing, not a
-  // convenience: buildMenuStateSnapshot falls back to reading isSidebarVisible
-  // off live React state for anything not explicitly overridden, and that
-  // state hasn't re-rendered yet this tick -- a caller that persisted its
-  // own change first, via a *separate* persistMenuStateNow call, would just
-  // get it silently clobbered back to the pre-change value by this call
-  // (confirmed live: exactly what that toggle was doing).
-  const persistMenuStateOnce = useCallback(async (
-    nextSidebarMode: SidebarMode,
-    nextSidebarViewStateByMode: SidebarViewStateByMode,
-    extraOverrides?: Parameters<typeof buildMenuStateSnapshot>[0],
-  ) => {
-    await persistMenuStateNow({
-      ...extraOverrides,
-      sidebarMode: nextSidebarMode,
-      sidebarViewStateByMode: nextSidebarViewStateByMode,
-    })
-  }, [persistMenuStateNow])
-
-  const persistMenuStateForQuit = useCallback(() => {
+  const saveAppStateForQuit = useCallback(() => {
     const currentModeSnapshot = captureSidebarModeState(sidebarMode)
     const nextSidebarViewStateByMode: SidebarViewStateByMode = {
       ...sidebarViewStateByMode,
       [sidebarMode]: currentModeSnapshot,
     }
 
-    return persistMenuStateNow({
-      sidebarMode,
-      sidebarViewStateByMode: nextSidebarViewStateByMode,
-    })
+    return saveAppStateNow({ sidebarViewStateByMode: nextSidebarViewStateByMode })
   }, [
     captureSidebarModeState,
-    persistMenuStateNow,
+    saveAppStateNow,
     sidebarMode,
     sidebarViewStateByMode,
   ])
 
-  const runSidebarMenuTransition = useCallback((
-    nextMode: SidebarMode,
-    // Passed straight through to persistMenuStateOnce -- see its own doc
-    // comment for why a caller that just changed some other menu field
-    // (e.g. isSidebarVisible) needs to hand it over here rather than
-    // persisting it separately beforehand.
-    extraOverrides?: Parameters<typeof buildMenuStateSnapshot>[0],
-  ) => {
+  const runSidebarMenuTransition = useCallback((nextMode: SidebarMode) => {
     if (nextMode === sidebarMode) {
       return
     }
@@ -3899,16 +3723,14 @@ function App() {
     setSidebarViewStateByMode(nextSidebarViewStateByMode)
     setSidebarMode(nextMode)
     restoreSidebarModeStateFrom(nextMode, nextSidebarViewStateByMode)
-    void persistMenuStateOnce(nextMode, nextSidebarViewStateByMode, extraOverrides)
   }, [
     sidebarMode,
     sidebarShowsImages,
     captureSidebarModeState,
     sidebarViewStateByMode,
     restoreSidebarModeStateFrom,
-    persistMenuStateOnce,
   ])
-  // Plain assignment every render, like persistMenuStateNowRef's.
+  // Plain assignment every render, so the ref is never a render behind.
   runSidebarMenuTransitionRef.current = runSidebarMenuTransition
 
   /**
@@ -3917,24 +3739,12 @@ function App() {
    * cannot: it only switches modes, and returns early when `mode` is already
    * current, which left Ctrl+F on a hidden sidebar already in find mode doing
    * nothing visible at all.
-   *
-   * The visibility change is persisted together with the mode transition, in
-   * the SAME snapshot -- not as a separate persistMenuStateNow call first.
-   * isSidebarVisible's React state hasn't re-rendered yet this tick, so
-   * runSidebarMenuTransition's own persist would otherwise read the *old*
-   * value straight out of buildMenuStateSnapshot's fallback and silently
-   * overwrite a correct separate write with it a moment later (confirmed live:
-   * that's exactly what happened when the options toggle used to persist
-   * isSidebarVisible on its own first). See persistMenuStateOnce's own doc
-   * comment for the general rule this is an instance of. Only when there is
-   * no transition to carry it does visibility persist on its own.
    */
   const showSidebarInMode = useCallback((mode: SidebarMode) => {
     // Asking for a sidebar panel is asking to leave immersive mode: it has no
     // sidebar to show one in.
     if (isImmersiveMode) setImmersiveMode(false)
-    const wasHidden = !isSidebarVisible
-    if (wasHidden) {
+    if (!isSidebarVisible) {
       setIsSidebarVisible(true)
       try {
         window.windowControls?.setSidebarVisible?.(true)
@@ -3942,13 +3752,8 @@ function App() {
         // ignore
       }
     }
-
-    if (mode !== sidebarMode) {
-      runSidebarMenuTransition(mode, wasHidden ? { isSidebarVisible: true } : undefined)
-    } else if (wasHidden) {
-      void persistMenuStateNow({ isSidebarVisible: true })
-    }
-  }, [isImmersiveMode, setImmersiveMode, isSidebarVisible, sidebarMode, runSidebarMenuTransition, persistMenuStateNow])
+    runSidebarMenuTransition(mode)
+  }, [isImmersiveMode, setImmersiveMode, isSidebarVisible, runSidebarMenuTransition])
 
   // The view bar's Options button: always Options at its first section,
   // Fonts, as the Soundkeeper button always opens the Dashboard
@@ -4112,26 +3917,14 @@ function App() {
     if (typeof document === 'undefined' || !('fonts' in document)) return
 
     let cancelled = false
-    const fontSpec = `400 ${editorRuntimeMetrics.fontSizePx}px ${resolveEditorFontFamily(editorStyle)}`
-
-    const ensureEditorFontLoaded = async () => {
-      try {
-        await document.fonts.load(fontSpec)
-      } catch {
-        return
-      }
-
-      if (!cancelled) {
-        setEditorFontLoadVersion((previous) => previous + 1)
-      }
-    }
-
-    void ensureEditorFontLoaded()
-
+    // A face is loaded for every size at once, so the size here is any.
+    document.fonts.load(`400 16px ${editorFontFamily}`).then(() => {
+      if (!cancelled) setLoadedEditorFont(editorFontFamily)
+    }, () => {})
     return () => {
       cancelled = true
     }
-  }, [editorStyle, editorRuntimeMetrics.fontSizePx])
+  }, [editorFontFamily])
 
   const layout = useMemo(() => {
     const toolbarWidthPx = Math.max(
@@ -4157,13 +3950,7 @@ function App() {
     const style: CSSProperties & Record<string, string> = {
       gridTemplateColumns: layout.gridTemplateColumns,
       ...theme.shellVariables,
-      // Caret outline/halo geometry + colours (Options > Caret), at full
-      // strength: the blink is the caret face's opacity (shared/caretBlink.ts).
-      '--caret-outline-width': `${caretOutlineWidthPx}px`,
-      '--caret-outline-color': caretOutlineColor,
-      '--caret-halo-spread': `${caretHaloSpreadPx}px`,
-      '--caret-halo-blur': `${caretHaloBlurPx}px`,
-      '--caret-halo-color': caretHaloColor,
+      ...caretVariables({ caretOutlineWidthPx, caretOutlineColor, caretHaloSpreadPx, caretHaloBlurPx, caretHaloColor }),
       ...textureVariables,
     }
     return style
@@ -4220,38 +4007,17 @@ function App() {
       window.clearTimeout(appStateSaveTimerRef.current)
       appStateSaveTimerRef.current = null
     }
-    await window.thockdownState.clearAppState(buildMenuStateSnapshot())
+    // From here on nothing is saved: a save would write the settings being
+    // reset over the reset.
     resettingAppStateRef.current = true
+    try {
+      await window.thockdownState.clearAppState(buildMenuStateSnapshot())
+    } catch (error) {
+      resettingAppStateRef.current = false
+      throw error
+    }
     window.location.reload()
   }, [buildMenuStateSnapshot, clearAppStatePrimed])
-
-  // The debounced save builds its snapshot when it FIRES, from the state as
-  // it is then: a snapshot kept from earlier is a copy that goes stale, and
-  // writing it back is how a setting changed since gets reverted.
-  const buildMenuStateSnapshotRef = useRef(buildMenuStateSnapshot)
-  buildMenuStateSnapshotRef.current = buildMenuStateSnapshot
-  const queueAppStateSave = useCallback((selectedNoteId: string | null) => {
-    if (!window.thockdownState) return
-    if (!persistenceReady) return
-
-    if (appStateSaveTimerRef.current !== null) {
-      window.clearTimeout(appStateSaveTimerRef.current)
-    }
-
-    appStateSaveTimerRef.current = window.setTimeout(() => {
-      appStateSaveTimerRef.current = null
-      const viewport = getActiveSection()?.latestViewportRef.current
-      void window.thockdownState?.saveAppState({
-        selectedNoteId,
-        viewport: viewport ?? undefined,
-        menu: buildMenuStateSnapshotRef.current(),
-      })
-    }, APP_STATE_SAVE_DEBOUNCE_MS)
-  }, [getActiveSection, persistenceReady])
-  queueAppStateSaveRef.current = queueAppStateSave
-  const queueActiveAppStateSave = useCallback(() => {
-    queueAppStateSave(getActiveSection()?.activeNoteId ?? null)
-  }, [getActiveSection, queueAppStateSave])
 
   const chooseExportFolder = useCallback(async () => {
     const folderPath = await window.thockdownExport?.selectExportFolder()
@@ -4269,9 +4035,9 @@ function App() {
    * every real chapter in chapter-bar order. The auto-generated Table of
    * Contents and Open Items chapters are left out -- they are views over the
    * chapters, not content, and their chapter links point nowhere once the
-   * chapters are no longer separate notes. The note that is open contributes
-   * its live editor text, so an edit the autosave has not reached yet is not
-   * silently missing from the file.
+   * chapters are no longer separate notes. A note open in any slot
+   * contributes its live text, so an edit the autosave has not reached yet, or
+   * could not write, is not silently missing from the file.
    */
   const buildExportMarkdown = useCallback(async (scope: ExportScope): Promise<{ text: string; title: string } | null> => {
     const section = getActiveSection()
@@ -4286,111 +4052,55 @@ function App() {
     const chapters = await window.thockdownChapters.listChapters(parentNoteId)
     const memberIds = [parentNoteId, ...splitChapterFamily(chapters, notes).realChapters.map((chapter) => chapter.chapterNoteId)]
     const texts = await Promise.all(memberIds.map(async (noteId) => (
-      noteId === activeNoteId ? liveText : normalizeInternalText((await notesApi.loadNote({ id: noteId })).text)
+      noteId === activeNoteId
+        ? liveText
+        : noteDocuments.read(noteId) ?? normalizeInternalText((await notesApi.loadNote({ id: noteId })).text)
     )))
     return {
       text: texts.map(trimBlankLines).filter((text) => text.length > 0).join('\n\n'),
       title: deriveNoteTitleFromText(texts[0] ?? ''),
     }
-  }, [getActiveSection, notes])
+  }, [getActiveSection, noteDocuments, notes])
 
-  const buildExportHtmlContent = useCallback(async (markdownText: string, title: string) => {
-    const exportCss = await buildExportCss(viewStyle as ExportViewStyle, viewFontSize, viewSpacing, viewLetterSpacingEm)
-
-    const markdownHtml = renderToStaticMarkup(
-      <div className="pdf-exporter-page">
-        <div className={`pdf-exporter-markdown-preview markdown-preview style-${viewStyle}`}>
-          <ReactMarkdown
-            remarkPlugins={PREVIEW_MARKDOWN_REMARK_PLUGINS}
-            components={createPreviewMarkdownComponents(PREVIEW_MARKDOWN_NOOP_NAVIGATE, PREVIEW_MARKDOWN_NOOP_NAVIGATE)}
-            urlTransform={previewUrlTransform}
-          >
-            {markdownText}
-          </ReactMarkdown>
-        </div>
-      </div>,
-    )
-
-    return `<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<title>${title}</title>
-<base href="${document.location.href}">
-<style>${exportCss}</style>
-</head>
-<body>
-${markdownHtml}
-</body>
-</html>`
+  const buildExportHtmlContent = useCallback(async (markdownText: string, title: string, surroundings: NoteSurroundings | null) => {
+    // Loaded by the first export: with it come React's server renderer and the
+    // export's styles, which nothing else in the app uses.
+    const { buildExportHtml } = await import('./exportHtml')
+    return buildExportHtml(markdownText, title, { viewStyle, viewFontSize, viewSpacing, viewLetterSpacingEm }, surroundings)
   }, [viewFontSize, viewSpacing, viewLetterSpacingEm, viewStyle])
 
-  const saveSelectedNoteState = useCallback(async (selectedNoteId: string | null) => {
-    if (!window.thockdownState) return
-    await window.thockdownState.saveAppState({
-      selectedNoteId,
-      viewport: getActiveSection()?.latestViewportRef.current ?? undefined,
-      menu: buildMenuStateSnapshot(),
-    })
-  }, [buildMenuStateSnapshot, getActiveSection])
-
-  const refreshNotesRef = useRef<() => Promise<unknown>>(async () => null)
-  const refreshNotes = useCallback(async (preferredId?: string | null) => {
-    if (!window.thockdownNotes) return null
+  const refreshNotesRef = useRef<() => Promise<void>>(async () => {})
+  /** Brings the notes list up to date with what the main process changed. */
+  const refreshNotes = useCallback(async () => {
+    if (!window.thockdownNotes) return
 
     const issued = ++noteListingEpochRef.current
-    const listed = await window.thockdownNotes.listNotes()
+    const listing = await window.thockdownNotes.listNotes({ since: noteListingRevisionRef.current })
     // A listing asked for before a deletion (or before a later listing) is
-    // stale, and merging it would put the deleted note back in the list.
-    if (issued === noteListingEpochRef.current) {
-      setNotes((previous) => mergeNoteSummaries(previous, listed))
-    }
-    if (listed.length === 0) {
-      return null
-    }
-
-    if (preferredId) {
-      const preferred = listed.find((note) => note.id === preferredId)
-      if (preferred) {
-        return preferred.id
-      }
-    }
-
-    // The User Guide's own family must never become the fallback "open
-    // this by default" note just because its fixed seed timestamp (or the
-    // auto-TOC chapter's own regenerate-on-seed timestamp) happens to sort
-    // first -- confirmed live: on a genuinely fresh install (no persisted
-    // preferredId yet), it otherwise wins this fallback and opens as a
-    // normal, editable note, defeating the whole "only reachable via the
-    // help button" design. listNotes() doesn't filter this family out itself
-    // (unlike the sidebar's own dateEligibleNotes etc., in App.tsx) since the
-    // guide's own cross-link resolution needs it present in the full notes
-    // array -- only this fallback selection needs it excluded.
-    const selectable = listed.filter((note) => !HELP_GUIDE_NOTE_IDS.has(note.id))
-    return selectable[0]?.id ?? null
+    // stale, and merging it would put the deleted note back in the list. What
+    // it brought is in the next one, whose `since` is still the earlier.
+    if (issued !== noteListingEpochRef.current) return
+    noteListingRevisionRef.current = listing.revision
+    setNotes((previous) => mergeNoteListing(previous, listing))
   }, [setNotes])
   refreshNotesRef.current = refreshNotes
-
-  const [, setFileSyncStatus] = useState<string | null>(null)
 
   const importNotes = useCallback(async () => {
     const fileSyncApi = window.thockdownFileSync
     if (!fileSyncApi || !persistenceReady) return
 
-    setFileSyncStatus('Importing selected note files or folders...')
     try {
       // Listed before the import: what it renames in them comes back as edits.
       const editors = openNoteEditors()
       const result = await fileSyncApi.importNotes({ openNoteIds: editors.map((editor) => editor.noteId), renameExisting: importRenamesExisting })
       applyBackupRenames(editors, result.renamedNotes ?? [], result.renamedImages ?? [])
       await refreshNotes()
-      if (result.errors && result.errors.length > 0) {
-        setFileSyncStatus(`Imported ${result.imported} files with ${result.errors.length} errors.`)
-      } else {
-        setFileSyncStatus(`Imported ${result.imported} files.`)
+      const errors = result.errors ?? []
+      if (errors.length > 0) {
+        reportActionFailure(errors.length === 1 ? '1 file not imported' : `${errors.length} files not imported`, errors.join('; '))
       }
     } catch (error) {
-      setFileSyncStatus(`Import failed: ${String(error)}`)
+      reportActionFailure('Notes not imported', error)
     }
   }, [importRenamesExisting, persistenceReady, refreshNotes])
 
@@ -4400,7 +4110,7 @@ ${markdownHtml}
     try {
       await fileSyncApi.backupDatabase()
     } catch (error) {
-      console.error('Database backup failed', error)
+      reportActionFailure('Notes not backed up', error)
     }
   }, [])
 
@@ -4409,7 +4119,7 @@ ${markdownHtml}
     if (!persistenceReady) return
     const section = getActiveSection()
     const activeNoteId = section?.activeNoteId ?? null
-    if (noteId === activeNoteId && !options?.forceReload) return
+    if (noteId === activeNoteId && section?.wantsNote(noteId) && !options?.forceReload) return
     if (noteTransitionLockRef.current) return
 
     noteTransitionLockRef.current = true
@@ -4426,6 +4136,7 @@ ${markdownHtml}
     }
   }, [
     getActiveSection,
+    noteTransitionLockRef,
     persistenceReady,
   ])
 
@@ -4452,7 +4163,6 @@ ${markdownHtml}
 
     const plan = planOverlayOpen(kind, targetSectionId, getActiveSection()?.activeNoteId ?? null, slotOverlay, detail)
     setSlotOverlay(plan.overlay)
-    persistMenuStateNow({ slotOverlay: plan.overlay })
 
     if (plan.handback) {
       const handle = sectionRegistryRef.current.get(plan.handback.sectionId)
@@ -4463,7 +4173,7 @@ ${markdownHtml}
     }
 
     return { sectionId: targetSectionId }
-  }, [activeSectionId, getActiveSection, persistMenuStateNow, slotOverlay])
+  }, [activeSectionId, getActiveSection, slotOverlay])
 
   /**
    * Closes whatever overlay is up and gives its slot back what it remembers.
@@ -4487,7 +4197,6 @@ ${markdownHtml}
     // the record and the screen disagree, the screen wins.
     const live = liveOccupancyBySectionId[slotOverlay.sectionId]?.kind === slotOverlay.kind
     setSlotOverlay(null)
-    persistMenuStateNow({ slotOverlay: null })
     if (!live) return
 
     const handle = sectionRegistryRef.current.get(plan.restore.sectionId)
@@ -4497,7 +4206,7 @@ ${markdownHtml}
       return
     }
     await handle.clearActiveNote().catch(() => undefined)
-  }, [liveOccupancyBySectionId, persistMenuStateNow, slotOverlay])
+  }, [liveOccupancyBySectionId, slotOverlay])
 
   /**
    * The User Guide: an ordinary (timeless) note loaded through the exact
@@ -4510,19 +4219,6 @@ ${markdownHtml}
     if (!openOverlayHere('guide')) return
     await selectNote(HELP_GUIDE_ROOT_ID, { forceReload: true })
   }, [openOverlayHere, selectNote])
-
-  /**
-   * Writes a save through the one correct immediate-persist path
-   * (persistMenuStateNow, per CLAUDE.md) as well as into React state. Every
-   * committed choice comes through here, so a game is on disk before the
-   * ring has finished repainting -- the game's whole promise is that
-   * closing the app mid-adventure costs nothing, and a choice the player
-   * made and the app then forgot is the one failure it cannot recover from.
-   */
-  const commitAdventureSave = useCallback((next: GameSave) => {
-    setAdventureSave(next)
-    persistMenuStateNow({ adventure: next })
-  }, [persistMenuStateNow])
 
   /**
    * The adventure's tuning thumb, from the options panel's Debugging section
@@ -4548,8 +4244,8 @@ ${markdownHtml}
    */
   const setAdventureSettings = useCallback((patch: Partial<GameSave['settings']>) => {
     const base = adventureSave ?? emptySave(createSeed(Date.now()))
-    commitAdventureSave(withTuning(base, patch))
-  }, [adventureSave, commitAdventureSave])
+    setAdventureSave(withTuning(base, patch))
+  }, [adventureSave])
 
   /**
    * TRUE MODE IS NOT A SLIDER and does not go through `withTuning`: turning
@@ -4558,16 +4254,11 @@ ${markdownHtml}
    */
   const setAdventureTrueMode = useCallback((value: boolean) => {
     const base = adventureSave ?? emptySave(createSeed(Date.now()))
-    commitAdventureSave(withTrueMode(base, value))
-  }, [adventureSave, commitAdventureSave])
+    setAdventureSave(withTrueMode(base, value))
+  }, [adventureSave])
 
-  /**
-   * WHETHER TURNING TRUE MODE ON WOULD COST ANYTHING, which is what decides
-   * whether the toggle is a click or a hold. Past the first level is the
-   * line the design draws: a run that has survived a level is an investment,
-   * and one that has not is a few minutes.
-   */
-  const adventureTrueModeWouldWipe = (activeGame(adventureSave ?? emptySave(0))?.level ?? 0) > 1
+  /** Whether the true mode switch is a click or a hold (model/gameState.ts). */
+  const adventureTrueModeWouldWipe = adventureSave !== null && trueModeCostsProgress(adventureSave)
 
   /**
    * Gives the active slot over to the adventure and EMPTIES it -- the game
@@ -4632,7 +4323,6 @@ ${markdownHtml}
         if (current?.kind !== 'image' || current.imageId !== fromId) return
         const next = { ...current, imageId: toId }
         setSlotOverlay(next)
-        persistMenuStateNowRef.current({ slotOverlay: next })
       },
     })
   }, [noteDocuments])
@@ -4683,7 +4373,7 @@ ${markdownHtml}
   /**
    * The escape-hold ring's takeover by the adventure game, plus the status
    * the tab bar and chapter bar show around the empty editor -- see
-   * src/escapeMenu/escapeMenuContract.ts. App.tsx supplies the saved game
+   * packages/interaction/escapeMenu/escapeMenuContract.ts. App.tsx supplies the saved game
    * and the two acts the game cannot perform for itself (persisting a save,
    * handing the slot back); everything else is the module's own.
    */
@@ -4696,9 +4386,10 @@ ${markdownHtml}
   }, [closeAdventureView])
 
   const escapeMenuContribution = useAdventureEscapeMenu({
+    desktop: true,
     isAdventureViewActive: adventureSectionId !== null,
     save: adventureSave,
-    onCommitSave: commitAdventureSave,
+    onCommitSave: setAdventureSave,
     onLeave: handleAdventureLeave,
   })
   /**
@@ -4708,7 +4399,7 @@ ${markdownHtml}
     if (sectionId === adventureSectionId) return escapeMenuContribution
     return null
   }
-  // Plain assignment every render, like persistMenuStateNowRef's -- a
+  // Plain assignment every render -- a
   // conditional or effect-based one would let the handler above read a stale
   // mode for a frame, which for a dismissal is a frame that matters.
   escapeMenuModeRef.current = (activeSectionId ? escapeMenuForSection(activeSectionId)?.activeMode : null) ?? null
@@ -4750,6 +4441,28 @@ ${markdownHtml}
   const isEscapeRingUp = isEscapeHoldPanelOpen || isModeOwningActiveSlot
   // Plain assignment every render, for the same reason as the mode ref's.
   isModeOwningActiveSlotRef.current = isModeOwningActiveSlot
+
+  // A FAILED EXPORT OR IMPORT raises the ring, which says what failed in its
+  // middle (EscapeHoldPanel) until it is lowered or used, or the reader
+  // presses anywhere. A game in the slot has its own ring up, which says it.
+  // The visualizer covers the note and its ring: there the log alone has it.
+  useEffect(() => {
+    const show = () => {
+      if (readActionFailure() === null) return
+      if (isVisualizerMode) dismissActionFailure()
+      else if (!isModeOwningActiveSlotRef.current) setIsEscapeHoldPanelOpen(true)
+    }
+    show()
+    return subscribeActionFailure(show)
+  }, [isVisualizerMode])
+  useEffect(() => {
+    window.addEventListener('pointerdown', dismissActionFailure, true)
+    return () => window.removeEventListener('pointerdown', dismissActionFailure, true)
+  }, [])
+  useEffect(() => {
+    if (!isEscapeRingUp) return
+    return dismissActionFailure
+  }, [isEscapeRingUp])
 
   /**
    * The window control is a TOGGLE, and a toggle that is lit always goes out
@@ -4811,11 +4524,18 @@ ${markdownHtml}
   }, [guideSectionId, activeSectionId, openGuideViewHere])
 
 
+  const askedTitleRef = useRef<{ noteId: string; title: string } | null>(null)
   const updateActiveNoteTitlePreview = useCallback((nextText: string) => {
     const activeNoteId = getActiveSection()?.activeNoteId
     if (!activeNoteId) return
 
     const nextTitle = deriveNoteTitleFromText(nextText)
+    // Both the list as last rendered and the title last asked for: an edit
+    // may follow another before React has rendered the first one's title.
+    const asked = askedTitleRef.current
+    if (noteById(notesRef.current, activeNoteId)?.title === nextTitle
+      && (asked?.noteId !== activeNoteId || asked.title === nextTitle)) return
+    askedTitleRef.current = { noteId: activeNoteId, title: nextTitle }
 
     setNotes((previous) => {
       const index = previous.findIndex((note) => note.id === activeNoteId)
@@ -4851,7 +4571,6 @@ ${markdownHtml}
     const pending = undockedNote
     if (!pending) return
     setSlotOverlay(null)
-    persistMenuStateNow({ slotOverlay: null })
 
     const handle = sectionRegistryRef.current.get(pending.sectionId)
     // Discard only when the note is genuinely still the untouched template,
@@ -4871,8 +4590,8 @@ ${markdownHtml}
       && (persisted.text ?? '').trim() === template
       && (liveText === null || liveText.trim() === template)
 
-    await handle?.activateNote(pending.previousNoteId ?? '')
-      .catch(() => undefined)
+    if (pending.previousNoteId) await handle?.activateNote(pending.previousNoteId).catch(() => undefined)
+    else await handle?.clearActiveNote().catch(() => undefined)
 
     if (isUntouched) {
       await window.thockdownNotes?.deleteNote({ id: pending.noteId }).catch((error) => {
@@ -4883,13 +4602,12 @@ ${markdownHtml}
     // One record now, so there is no other half to read and pass through:
     // clearing the overlay cannot revert a sibling field, because there is
     // no sibling field.
-  }, [undockedNote, refreshNotes, persistMenuStateNow])
+  }, [undockedNote, refreshNotes])
 
   /**
    * handleSwapSection is declared much further down this file, so depending on
    * it directly here is a temporal-dead-zone trap -- and a plain dependency
-   * array would silently pin the call to a stale closure instead (the same
-   * hazard persistMenuStateNowRef exists for; see CLAUDE.md).
+   * array would silently pin the call to a stale closure instead.
    */
   const handleSwapSectionRef = useRef<((outgoingSectionId: string, incomingSectionId: string) => Promise<void>) | null>(null)
 
@@ -4911,9 +4629,8 @@ ${markdownHtml}
     })
     await window.thockdownSections?.setActiveNote(candidateSectionId, pending.noteId).catch(() => undefined)
     setSlotOverlay(null)
-    persistMenuStateNow({ slotOverlay: null })
     await handleSwapSectionRef.current?.(pending.sectionId, candidateSectionId)
-  }, [persistMenuStateNow, undockedNote])
+  }, [undockedNote])
 
   const createNote = useCallback(async (initialText = NEW_NOTE_TEMPLATE) => {
     if (!window.thockdownNotes) return
@@ -4935,7 +4652,7 @@ ${markdownHtml}
     try {
       await section?.flushPendingSaveNow()
       const created = await window.thockdownNotes.createNote({ initialText })
-      await refreshNotes(created.id)
+      await refreshNotes()
       const previousNoteId = section?.activeNoteId ?? null
       await getActiveSection()?.activateNote(created.id, initialText.length)
       // Born undocked: this path never pins, so the note is genuinely absent
@@ -4948,7 +4665,6 @@ ${markdownHtml}
           noteId: created.id,
         }
         setSlotOverlay(overlay)
-        persistMenuStateNow({ slotOverlay: overlay })
       }
       setSidebarMode('date')
     } catch (error) {
@@ -4956,7 +4672,7 @@ ${markdownHtml}
     } finally {
       noteTransitionLockRef.current = false
     }
-  }, [activeSectionId, getActiveSection, persistenceReady, persistMenuStateNow, refreshNotes])
+  }, [activeSectionId, getActiveSection, noteTransitionLockRef, persistenceReady, refreshNotes])
 
   const createNoteFromClipboardTitle = useCallback(async () => {
     let title: string
@@ -4971,17 +4687,15 @@ ${markdownHtml}
     await createNote(`# ${title}\n\n`)
   }, [createNote])
 
-  const importExternalFileAsTempNote = useCallback(async (filePath: string, targetSectionId?: string) => {
+  /** Opens the file as a note, and answers with its id, or null when it was not opened. */
+  const importExternalFileAsTempNote = useCallback(async (filePath: string, targetSectionId?: string): Promise<string | null> => {
     const externalApi = window.thockdownExternalFiles
     const notesApi = window.thockdownNotes
-    if (!externalApi || !notesApi) return
-    if (!persistenceReady) return
+    if (!externalApi || !notesApi) return null
+    if (!persistenceReady) return null
 
-    if (noteTransitionLockRef.current) {
-      return
-    }
-
-    noteTransitionLockRef.current = true
+    // Asked for by the system or a drop, not aimed at what is on screen: it waits its turn.
+    await noteTransitionLockRef.acquire()
     try {
       // Falls back to the active section when the caller has no specific
       // drop target (opening via OS "Open With" / pending-files-at-launch,
@@ -4997,10 +4711,10 @@ ${markdownHtml}
       const existingTempId = await notesApi.getNoteIdByExternalPath({ externalPath: filePath })
       if (existingTempId) {
         console.debug('[external-note] external file already tracked, activating existing temp note', { filePath, noteId: existingTempId })
-        await refreshNotes(existingTempId)
+        await refreshNotes()
         await targetSection?.activateNote(existingTempId)
-        setSidebarMode('date')
-        return
+        setSidebarMode('external')
+        return existingTempId
       }
 
       const [fileName, diskSnapshot] = await Promise.all([
@@ -5009,7 +4723,8 @@ ${markdownHtml}
       ])
 
       if (diskSnapshot === null) {
-        return
+        reportActionFailure('not opened', { reason: 'it cannot be read' }, fileName)
+        return null
       }
 
       const content = diskSnapshot.content
@@ -5040,17 +4755,18 @@ ${markdownHtml}
       console.debug('[external-note] saved from-disk baseline snapshot', {
         noteId, filePath, contentLength: normalizedContent.length, modifiedAtMs: diskSnapshot.modifiedAtMs,
       })
-      await notesApi.updateExternalNoteState({ id: noteId, hasUnsavedChanges: false, syncMode: true })
-      console.debug('[external-note] updated temp note sync state for imported external file', { noteId, hasUnsavedChanges: false, syncMode: true })
-      await refreshNotes(noteId)
+      await refreshNotes()
       await targetSection?.activateNote(noteId)
-      setSidebarMode('date')
+      // The one list that shows it.
+      setSidebarMode('external')
+      return noteId
     } catch (error) {
-      console.error('Failed to import external file', error)
+      reportActionFailure('not opened', error, filePath.split(/[\\/]/).pop())
+      return null
     } finally {
       noteTransitionLockRef.current = false
     }
-  }, [getActiveSection, markSectionActive, persistenceReady, refreshNotes])
+  }, [getActiveSection, markSectionActive, noteTransitionLockRef, persistenceReady, refreshNotes])
 
   const enqueueExternalFileImport = useCallback((filePath: string, targetSectionId?: string) => {
     const normalizedPath = filePath.trim()
@@ -5284,24 +5000,25 @@ ${markdownHtml}
 
       {
         try {
-          let listed = await thockdownNotes.listNotes()
+          // Asked for together, so everything the window shows arrives in one render.
+          const [firstListing, appState, restoredMusicSets, rawSections] = await Promise.all([
+            thockdownNotes.listNotes(),
+            window.thockdownState?.loadAppState() ?? { selectedNoteId: null, menu: undefined },
+            window.thockdownAudioPlayer?.getMusicSets() ?? FACTORY_MUSIC_SETS.map((set) => ({ ...set })),
+            window.thockdownSections?.listSections() ?? [],
+          ])
           if (disposed) return
+          let listing = firstListing
 
-          if (listed.length === 0) {
+          if (listing.notes.length === 0) {
             await thockdownNotes.createNote({ initialText: NEW_NOTE_TEMPLATE })
-            listed = await thockdownNotes.listNotes()
-            if (listed.length === 0) {
+            listing = await thockdownNotes.listNotes()
+            if (listing.notes.length === 0) {
               throw new Error('Notes list remained empty after creating bootstrap note')
             }
           }
+          const listed = listing.notes
 
-          const appState = window.thockdownState ? await window.thockdownState.loadAppState() : { selectedNoteId: null }
-          if (disposed) return
-
-          const restoredMusicSets = window.thockdownAudioPlayer
-            ? await window.thockdownAudioPlayer.getMusicSets()
-            : FACTORY_MUSIC_SETS.map((set) => ({ ...set }))
-          if (disposed) return
           setMusicSets(restoredMusicSets)
 
           let restoredOverlay: SlotOverlay | null = null
@@ -5352,9 +5069,9 @@ ${markdownHtml}
             setRestoredDocumentFindCaseSensitive(appState.menu.documentFindCaseSensitive ?? false)
             setRestoredDocumentFindWholeWord(appState.menu.documentFindWholeWord ?? false)
             getActiveSection()?.setIsPreviewMode(appState.menu.isPreviewMode ?? false)
-            setViewStyle(appState.menu.viewStyle ?? 'calibrilight')
+            setViewStyle(appState.menu.viewStyle ?? DEFAULT_READER_FONT.style)
             setViewSpacing(resolvePersistedLineHeightMultiplier(appState.menu.viewSpacing, DEFAULT_EDITOR_LINE_HEIGHT_MULTIPLIER))
-            setViewLetterSpacingEm(resolvePersistedViewLetterSpacingEm(appState.menu.viewLetterSpacingEm, DEFAULT_VIEW_LETTER_SPACING_EM))
+            setViewLetterSpacingEm(resolvePersistedViewLetterSpacingEm(appState.menu.viewLetterSpacingEm, READER_LETTER_SPACING_EM.initial))
             setEditorStyle(appState.menu.editorStyle ?? DEFAULT_EDITOR_STYLE)
             setEditorSpacing(resolvePersistedLineHeightMultiplier(appState.menu.editorSpacing, DEFAULT_EDITOR_LINE_HEIGHT_MULTIPLIER))
             {
@@ -5488,6 +5205,7 @@ ${markdownHtml}
             if (appState.menu.musicPoolFilter) setMusicPoolFilter(sanitizePoolFilter(appState.menu.musicPoolFilter))
             if (appState.menu.musicPoolTags) setMusicPoolTags(sanitizePoolTags(appState.menu.musicPoolTags))
             setMusicLibraryChoice(sanitizeLibraryChoice(appState.menu.musicLibraryChoice))
+            setPlayPresetSlots(slotsOf(appState.menu.soundkeeperPlayPresets))
             if (typeof appState.menu.audioOutputDeviceId === 'string') setAudioOutputDeviceId(appState.menu.audioOutputDeviceId)
             if (appState.menu.musicPlayMode) setMusicPlayModeState(sanitizePlayMode(appState.menu.musicPlayMode))
             setMusicPlayOrder(sanitizePlayOrder(appState.menu.musicPlayOrder ?? appState.menu.musicPlayMode))
@@ -5581,7 +5299,6 @@ ${markdownHtml}
               const restoredDoubleSize = savedDoubleSize && isDoubleSizeAvailableRef.current
               isDoubleSizeModeRef.current = restoredDoubleSize
               setIsDoubleSizeMode(restoredDoubleSize)
-              if (restoredDoubleSize !== savedDoubleSize) persistMenuStateNowRef.current({ isDoubleSizeMode: false })
             }
             const restoredReviewGutterVisibleBySection = appState.menu.reviewGutterVisibleBySection ?? {}
             setReviewGutterVisibleBySection(restoredReviewGutterVisibleBySection)
@@ -5620,13 +5337,13 @@ ${markdownHtml}
 
           if (disposed) return
 
-          setNotes((previous) => mergeNoteSummaries(previous, listed))
+          noteListingRevisionRef.current = listing.revision
+          setNotes((previous) => mergeNoteListing(previous, listing))
 
           // Resolve which sections actually occupy a slot right now (sorted
           // left-to-right); fall back to the single default section if the
           // bridge isn't available or nothing is placed yet, so there's
           // never a moment with zero sections rendered.
-          const rawSections = (await window.thockdownSections?.listSections()) ?? []
           const placedSections = rawSections
             .filter((entry) => entry.position !== null)
             .sort((a, b) => (a.position ?? 0) - (b.position ?? 0))
@@ -5684,6 +5401,7 @@ ${markdownHtml}
           }
           fixedWidthsHydratedRef.current = true
 
+          if (window.thockdownChapters) chapterLists.connect(window.thockdownChapters)
           setPersistenceReady(true)
           setBootstrapError(null)
           return
@@ -5899,14 +5617,15 @@ ${markdownHtml}
     })
   }, [])
 
-  const persistSlotWidthsPx = useCallback(async (widthsPx: SlotWidthPx[]) => {
+  /** `sections` is what the store just reported, for which slot each section is in: a slot was opened or closed, and the renderer has yet to draw it. */
+  const persistSlotWidthsPx = useCallback(async (sections: readonly EditorSectionEntry[], widthsPx: SlotWidthPx[]) => {
     const sectionsApi = window.thockdownSections
     if (!sectionsApi) return null
     const totalWidthPx = widthsPx.reduce((sum, entry) => sum + entry.widthPx, 0)
-    const positionById = slotPositionBySectionIdRef.current
+    const positionById = new Map(sections.map((entry) => [entry.id, entry.position]))
     const widths = widthsPx.flatMap((entry) => {
-      const position = positionById.get(entry.id)
-      if (position === undefined) return []
+      const position = positionById.get(entry.id) ?? null
+      if (position === null) return []
       return [{
         position,
         widthFraction: totalWidthPx > 0 ? entry.widthPx / totalWidthPx : null,
@@ -5961,7 +5680,7 @@ ${markdownHtml}
       markSectionActive(created.id)
     }
 
-    const finalized = await persistSlotWidthsPx(widthsWithNew)
+    const finalized = await persistSlotWidthsPx(updated, widthsWithNew)
     if (finalized) {
       applyResolvedSections(finalized)
     }
@@ -5974,23 +5693,6 @@ ${markdownHtml}
   // (left first, then right); if neither neighbor is flexible it's split
   // equally across all flexible sections; only when everything is fixed does
   // a fixed neighbor absorb it (and its pinned width is updated to match).
-  // Persists a review-gutter-visibility change through persistMenuStateNow
-  // (see its own doc comment -- this hand-rolled buildMenuStateSnapshot/
-  // saveAppState call used to be the norm other toggles copied, which is
-  // exactly how this bug spread). Takes both maps explicitly rather than
-  // reading state directly, since every caller below already has the
-  // just-computed next value for (at least) one of the two and the current
-  // value of the other in scope.
-  const persistReviewGutterVisibility = useCallback((
-    nextLineNumbers: Record<string, boolean>,
-    nextReviewFlags: Record<string, boolean>,
-  ) => {
-    persistMenuStateNow({
-      reviewGutterVisibleBySection: nextLineNumbers,
-      reviewFlagsVisibleBySection: nextReviewFlags,
-    })
-  }, [persistMenuStateNow])
-
   // Left click on the toggle button: both columns move together, driven by
   // the line-number column's CURRENT visibility -- not by independently
   // flipping each column's own state, which would incorrectly turn flags
@@ -5999,28 +5701,16 @@ ${markdownHtml}
   const handleToggleReviewGutter = useCallback((sectionId: string) => {
     setReviewGutterVisibleBySection((previousLineNumbers) => {
       const nextValue = !previousLineNumbers[sectionId]
-      const nextLineNumbers = { ...previousLineNumbers, [sectionId]: nextValue }
-      setReviewFlagsVisibleBySection((previousFlags) => {
-        const nextFlags = { ...previousFlags, [sectionId]: nextValue }
-        persistReviewGutterVisibility(nextLineNumbers, nextFlags)
-        return nextFlags
-      })
-      return nextLineNumbers
+      setReviewFlagsVisibleBySection((previousFlags) => ({ ...previousFlags, [sectionId]: nextValue }))
+      return { ...previousLineNumbers, [sectionId]: nextValue }
     })
-  }, [persistReviewGutterVisibility])
+  }, [])
 
   // Right click on the toggle button: flips the review-flag column alone,
   // leaving line-number visibility untouched.
   const handleToggleReviewFlags = useCallback((sectionId: string) => {
-    setReviewFlagsVisibleBySection((previousFlags) => {
-      const nextFlags = { ...previousFlags, [sectionId]: !previousFlags[sectionId] }
-      setReviewGutterVisibleBySection((previousLineNumbers) => {
-        persistReviewGutterVisibility(previousLineNumbers, nextFlags)
-        return previousLineNumbers
-      })
-      return nextFlags
-    })
-  }, [persistReviewGutterVisibility])
+    setReviewFlagsVisibleBySection((previousFlags) => ({ ...previousFlags, [sectionId]: !previousFlags[sectionId] }))
+  }, [])
 
   // A slot's gutter toggles are a property of "this occupied slot," not of
   // any section identity that might outlive it (see
@@ -6048,36 +5738,22 @@ ${markdownHtml}
       if (hasB) next[aSectionId] = previous[bSectionId]
       return next
     }
-    setReviewGutterVisibleBySection((previousLineNumbers) => {
-      const nextLineNumbers = swapKeys(previousLineNumbers)
-      setReviewFlagsVisibleBySection((previousFlags) => {
-        const nextFlags = swapKeys(previousFlags)
-        if (nextLineNumbers !== previousLineNumbers || nextFlags !== previousFlags) {
-          persistReviewGutterVisibility(nextLineNumbers, nextFlags)
-        }
-        return nextFlags
-      })
-      return nextLineNumbers
-    })
-  }, [persistReviewGutterVisibility])
+    setReviewGutterVisibleBySection(swapKeys)
+    setReviewFlagsVisibleBySection(swapKeys)
+  }, [])
 
   const pruneReviewGutterVisibility = useCallback((sectionId: string) => {
-    setReviewGutterVisibleBySection((previousLineNumbers) => {
-      const hasLineNumbers = sectionId in previousLineNumbers
-      const nextLineNumbers = hasLineNumbers ? { ...previousLineNumbers } : previousLineNumbers
-      if (hasLineNumbers) delete nextLineNumbers[sectionId]
-      setReviewFlagsVisibleBySection((previousFlags) => {
-        const hasFlags = sectionId in previousFlags
-        const nextFlags = hasFlags ? { ...previousFlags } : previousFlags
-        if (hasFlags) delete nextFlags[sectionId]
-        if (hasLineNumbers || hasFlags) persistReviewGutterVisibility(nextLineNumbers, nextFlags)
-        return nextFlags
-      })
-      return nextLineNumbers
-    })
-  }, [persistReviewGutterVisibility])
+    const withoutSlot = (previous: Record<string, boolean>): Record<string, boolean> => {
+      if (!(sectionId in previous)) return previous
+      const next = { ...previous }
+      delete next[sectionId]
+      return next
+    }
+    setReviewGutterVisibleBySection(withoutSlot)
+    setReviewFlagsVisibleBySection(withoutSlot)
+  }, [])
 
-  const handleCloseSlot = useCallback(async (sectionId: string) => {
+  const removeSlot = useCallback(async (sectionId: string, how: 'closeSlot' | 'removeSection') => {
     const sectionsApi = window.thockdownSections
     if (!sectionsApi) return
 
@@ -6094,7 +5770,7 @@ ${markdownHtml}
     )
     syncFixedWidthsToComputed(updatedWidths, [sectionId])
 
-    const updated = await sectionsApi.closeSlot(sectionId)
+    const updated = await sectionsApi[how](sectionId)
     sectionRegistryRef.current.delete(sectionId)
     pruneReviewGutterVisibility(sectionId)
 
@@ -6112,11 +5788,12 @@ ${markdownHtml}
     )))
     setActiveSectionId((previous) => (previous === sectionId ? nextSections[0].id : previous))
 
-    const finalized = await persistSlotWidthsPx(updatedWidths)
+    const finalized = await persistSlotWidthsPx(updated, updatedWidths)
     if (finalized) {
       applyResolvedSections(finalized)
     }
   }, [applyResolvedSections, fixedWidthPxBySectionId, measureSlotWidthsPx, persistSlotWidthsPx, pruneReviewGutterVisibility, syncFixedWidthsToComputed])
+  const handleCloseSlot = useCallback((sectionId: string) => removeSlot(sectionId, 'closeSlot'), [removeSlot])
 
   const handleCloseSlotLeft = useCallback(async (promotedSectionId: string, leftSectionId: string) => {
     setActiveSectionId(promotedSectionId)
@@ -6133,49 +5810,10 @@ ${markdownHtml}
   // Permanently deletes a named section -- its row and any pinned tabs --
   // triggered by the section picker's right-click-then-left-click confirm
   // gesture. Unlike closeSlot (which only parks a named section so it can be
-  // swapped back in later), this actually removes it for good. Reuses the
-  // same close-time width redistribution as handleCloseSlot for the
-  // uncommon case where the deleted section happens to be occupying a
-  // visible slot right now; computeSlotWidthsForCloseFlexAware is a
-  // no-op when the id isn't currently placed, which covers the common case
-  // (deleting a parked section straight out of the picker).
-  const handleDeleteSection = useCallback(async (sectionId: string) => {
-    const sectionsApi = window.thockdownSections
-    if (!sectionsApi) return
-
-    // Same checkpoint as handleCloseSlot: the note itself may live on
-    // (only this section slot is being removed), so its cursor/scroll
-    // position is still worth persisting before the editor unloads.
-    void sectionRegistryRef.current.get(sectionId)?.persistActiveNoteEditModeStateNow()
-
-    const currentWidthsPx = measureSlotWidthsPx()
-    const updatedWidths = computeSlotWidthsForCloseFlexAware(
-      currentWidthsPx,
-      sectionId,
-      new Set(fixedWidthPxBySectionId.keys()),
-    )
-    syncFixedWidthsToComputed(updatedWidths, [sectionId])
-
-    const updated = await sectionsApi.removeSection(sectionId)
-    sectionRegistryRef.current.delete(sectionId)
-
-    const totalWidthPx = updatedWidths.reduce((sum, entry) => sum + entry.widthPx, 0)
-    const fractionById = new Map(updatedWidths.map((entry) => [
-      entry.id,
-      totalWidthPx > 0 ? entry.widthPx / totalWidthPx : null,
-    ]))
-    const nextSections = applyResolvedSections(updated.map((entry) => (
-      fractionById.has(entry.id)
-        ? { ...entry, widthFraction: fractionById.get(entry.id) ?? entry.widthFraction }
-        : entry
-    )))
-    setActiveSectionId((previous) => (previous === sectionId ? nextSections[0].id : previous))
-
-    const finalized = await persistSlotWidthsPx(updatedWidths)
-    if (finalized) {
-      applyResolvedSections(finalized)
-    }
-  }, [applyResolvedSections, fixedWidthPxBySectionId, measureSlotWidthsPx, persistSlotWidthsPx, syncFixedWidthsToComputed])
+  // swapped back in later), this actually removes it for good. A section
+  // shown in a slot right now closes that slot; for a parked one, the usual
+  // case, the widths stay as they are.
+  const handleDeleteSection = useCallback((sectionId: string) => removeSlot(sectionId, 'removeSection'), [removeSlot])
 
   // Fetched fresh each time the identity tab's right-click menu opens,
   // rather than kept as ongoing state -- named-but-parked sections (not in
@@ -6583,24 +6221,12 @@ ${markdownHtml}
     }
   }, [])
 
-  // The keystroke sound engine reads every setting at the press, so pushing
-  // them all on any change costs a few assignments (the reverb setters return
-  // early when their value did not move).
-  useEffect(() => {
-    for (const id of KEYSTROKE_CHANNEL_IDS) typingSoundManager.setChannel(id, keystrokeSound.channels[id])
-    typingSoundManager.setVolume(volumeGain(keystrokeSound.volume))
-    typingSoundManager.setTypingSoundVariance(keystrokeSound.variance)
-    typingSoundManager.setTypingSoundPitch(keystrokeSound.pitch)
-    typingSoundManager.setReverbStrength(keystrokeSound.reverb)
-    typingSoundManager.setReverbSpace(keystrokeSound.room)
-    typingSoundManager.setSpatialAmount(keystrokeSound.spatial)
-  }, [keystrokeSound])
+  useEffect(() => { typingSoundManager.setSound(keystrokeSound) }, [keystrokeSound])
 
   // Sounding keys needs the keystroke-sounds feature (shared/features.ts) and
   // something to hear. Off either way, the manager suspends its AudioContext;
   // it loads and primes it the first time it is on.
-  const keySoundsAudible = features.keySounds && keystrokeSound.volume > 0
-    && KEYSTROKE_CHANNEL_IDS.some((id) => keystrokeSound.channels[id].on && keystrokeSound.channels[id].volume > 0)
+  const keySoundsAudible = features.keySounds && isKeystrokeSoundAudible(keystrokeSound)
   useEffect(() => {
     typingSoundManager.setTypingSoundEnabled(keySoundsAudible)
   }, [keySoundsAudible])
@@ -6621,12 +6247,11 @@ ${markdownHtml}
   // is heard, that entry's stage by id in its current settings (Neutral when
   // it was deleted), as the phone does (docs/soundkeeper-session.md). The
   // live settings stay as they were and are back when the run ends.
-  const runStageId = runEntry?.stageId ?? null
-  const playedSoundstage = useMemo<SoundstageSettings>(() => (
-    runStageId === null
-      ? liveSoundstage
-      : presetsOf(SOUNDSTAGE_KIND, soundstagePreferences).find((preset) => preset.id === runStageId)?.settings ?? NEUTRAL_SOUNDSTAGE
-  ), [runStageId, liveSoundstage, soundstagePreferences])
+  const entryStages = useMemo(() => new Map(presetsOf(SOUNDSTAGE_KIND, soundstagePreferences)
+    .map(preset => [preset.id, preset.settings])), [soundstagePreferences])
+  const stageForEntry = (entry: ScheduleEntry) => entryStages.get(entry.stageId) ?? NEUTRAL_SOUNDSTAGE
+  useSchedulePreview(audition, audition ? stageForEntry(audition) : NEUTRAL_SOUNDSTAGE, musicPlayMode)
+  const playedSoundstage = runEntry ? stageForEntry(runEntry) : liveSoundstage
   // A change of ENTRY brings its stage in over the LONG crossfade (a time
   // constant of a quarter of it reaches ~98% by its end); an edit glides short.
   const stageGlideRef = useRef<{ id: string | null; glideSec: number | undefined }>({ id: null, glideSec: undefined })
@@ -6663,6 +6288,14 @@ ${markdownHtml}
     readNowPlaying().setLevel('reverb', settings.reverb)
     readNowPlaying().setLevel('room', settings.size)
   }, [])
+  /** Write the live settings into the active stage, unless it holds them already. */
+  const keepInActiveStage = useCallback((settings: SoundstageSettings) => {
+    setSoundstagePreferences((previous) => (
+      sameSoundstage(activeSoundstage(previous).settings, settings)
+        ? previous
+        : { ...previous, ...editActivePreset(SOUNDSTAGE_KIND, previous, settings) }
+    ))
+  }, [])
   useEffect(() => {
     if (!persistenceReady) return
     if (!soundstageRestoredRef.current) {
@@ -6676,12 +6309,25 @@ ${markdownHtml}
       if (sameSoundstage(selection, liveSoundstage)) soundstageSelectionRef.current = null
       return
     }
-    setSoundstagePreferences((previous) => (
-      sameSoundstage(activeSoundstage(previous).settings, liveSoundstage)
-        ? previous
-        : { ...previous, ...editActivePreset(SOUNDSTAGE_KIND, previous, liveSoundstage) }
-    ))
-  }, [liveSoundstage, persistenceReady, applySoundstage])
+    keepInActiveStage(liveSoundstage)
+  }, [liveSoundstage, persistenceReady, applySoundstage, keepInActiveStage])
+  /**
+   * One step of a stage control: the live setting and the active stage's copy
+   * of it in ONE render. Left to the effect above, the copy was a second
+   * render of the app at every step of a drag; the effect still writes
+   * whatever changes a live setting another way.
+   */
+  const editSoundstage = useCallback((patch: Partial<SoundstageSettings>) => {
+    if (patch.eq !== undefined) setMusicEqCurve(patch.eq)
+    if (patch.width !== undefined) setMusicStereoWidth(patch.width)
+    if (patch.room !== undefined) setMusicReverbFoliage(patch.room)
+    if (patch.reverb !== undefined) setMusicReverbAmount(patch.reverb)
+    if (patch.size !== undefined) setMusicReverbRoom(patch.size)
+    // While a chosen stage's settings are still arriving they are not an edit.
+    if (soundstageRestoredRef.current && soundstageSelectionRef.current === null) keepInActiveStage({ ...liveSoundstageRef.current, ...patch })
+  }, [keepInActiveStage])
+  const editReverbAmount = useCallback((reverb: number) => editSoundstage({ reverb }), [editSoundstage])
+  const editReverbRoom = useCallback((size: number) => editSoundstage({ size }), [editSoundstage])
   /**
    * Every change to the soundstage list goes through here: the list changes,
    * and when the active stage or its settings changed, they are played.
@@ -6720,6 +6366,91 @@ ${markdownHtml}
       onPick: () => changeSoundstages({ ...soundstagePreferencesRef.current, ...selectPreset(SOUNDSTAGE_KIND, soundstagePreferencesRef.current, stage.id) }),
     })), [soundstagePreferences, changeSoundstages])
 
+  // The dashboard dock's PLAY PRESETS (desktopPlayPresets.ts): six slots in
+  // the app state, matched against the listener's own settings (never a
+  // scheduled run's, which owns the sound without changing them).
+  const currentPlayPresetSettings = useCallback((): PlayPresetSettings => snapshotOf({
+    activeSetIds: musicActiveSlots,
+    filter: musicPoolFilter,
+    tagFilters: musicPoolTags,
+    libraryChoice: musicLibraryChoice,
+    playMode: musicPlayMode,
+    stage: soundstagePreferences.activeId,
+    scene: soundscapePreferences.activePresetId,
+    musicVolume,
+    soundscapeVolume: soundscapePreferences.masterVolume,
+    musicOn: musicChannel,
+    sceneOn: soundscapeChannel,
+  }), [musicActiveSlots, musicPoolFilter, musicPoolTags, musicLibraryChoice, musicPlayMode, soundstagePreferences.activeId, soundscapePreferences.activePresetId, musicVolume, soundscapePreferences.masterVolume, musicChannel, soundscapeChannel])
+  const currentPlayPresetSettingsRef = useRef(currentPlayPresetSettings)
+  currentPlayPresetSettingsRef.current = currentPlayPresetSettings
+  const playPresetSlotsRef = useRef(playPresetSlots)
+  playPresetSlotsRef.current = playPresetSlots
+  const musicSetsRef = useRef(musicSets)
+  musicSetsRef.current = musicSets
+  /**
+   * A preset recalled, as ONE CHANGE (SoundkeeperApplication.applyPreset on
+   * the phone): every setting is set in this one synchronous handler, so
+   * React renders them together and the pool is asked for once, with the
+   * whole selection. The selection is set as a whole, as the phone's
+   * CatalogDocument.select does, so no per-control rule (a set choice
+   * clearing the tags) runs on the way. The soundstage goes through the
+   * selection path, never as an edit of the active stage; the soundscape
+   * through the dashboard's pick, which takes the one in force as no change.
+   * A set, soundstage or soundscape that no longer exists is left out, and
+   * the current one kept. Nothing starts: a paused mix stays paused.
+   */
+  const applyPlayPreset = useCallback((settings: PlayPresetSettings) => {
+    const sets = new Set(musicSetsRef.current.map((set) => set.slot))
+    const percent = (value: unknown, fallback: number) => (typeof value === 'number' && Number.isFinite(value) ? Math.min(1, Math.max(0, value / 100)) : fallback)
+    // The music's channel through the player's own switch, which pauses the
+    // music when it goes out (the App state alone would leave it playing);
+    // switching it in starts nothing. It calls back synchronously, so it is
+    // part of this batch.
+    readNowPlaying().setMusicChannel(settings.musicOn !== false)
+    setSoundscapeChannel(settings.sceneOn !== false)
+    // What the preset leaves as it is keeps its identity, so nothing that
+    // follows these values re-runs for a change that did not happen.
+    const slots = (Array.isArray(settings.activeSetIds) ? settings.activeSetIds : []).filter((slot) => sets.has(slot))
+    setMusicActiveSlots((current) => (current.length === slots.length && current.every((slot) => slots.includes(slot)) ? current : slots))
+    const filter = sanitizePoolFilter(settings.filter)
+    setMusicPoolFilter((current) => (samePoolFilter(current, filter) ? current : filter))
+    const tags = sanitizePoolTags(settings.tagFilters ?? [])
+    setMusicPoolTags((current) => (current.length === tags.length && current.every((tag, index) => tag.kind === tags[index]!.kind && tag.name === tags[index]!.name) ? current : tags))
+    const choice = sanitizeLibraryChoice(settings.libraryChoice ?? null)
+    setMusicLibraryChoice((current) => (sameLibraryChoice(current, choice) ? current : choice))
+    setMusicPlayMode(sanitizePlayMode(settings.playMode))
+    const stages = soundstagePreferencesRef.current
+    if (presetsOf(SOUNDSTAGE_KIND, stages).some((stage) => stage.id === settings.stage)) {
+      changeSoundstages({ ...stages, ...selectPreset(SOUNDSTAGE_KIND, stages, settings.stage) })
+    }
+    setSoundscapePreferences((current) => {
+      const scene = soundscapePresets(current).find((preset) => preset.id === settings.scene)
+      const picked = scene && scene.id !== current.activePresetId ? applySoundscapePreset(current, scene, current.enabled) : current
+      return { ...picked, masterVolume: percent(settings.ambience, current.masterVolume) }
+    })
+    // A preset is heard as it was saved: recalling one unmutes the music, as setting its volume does.
+    setMusicVolume((current) => percent(settings.music, current))
+    setMusicMuted(false)
+  }, [changeSoundstages, setMusicPlayMode])
+  const applyPlayPresetRef = useRef(applyPlayPreset)
+  applyPlayPresetRef.current = applyPlayPreset
+  const dashboardPlayPresets = useMemo(() => desktopPlayPresets({
+    readSlots: () => playPresetSlotsRef.current,
+    writeSlots: (slots) => {
+      playPresetSlotsRef.current = slots
+      setPlayPresetSlots(slots)
+    },
+    current: () => currentPlayPresetSettingsRef.current(),
+    apply: (settings) => applyPlayPresetRef.current(settings),
+    newId: () => newPresetId('play-preset'),
+  }), [])
+  const dashboardPlayPresetRow = useMemo((): PlayPresetRow => ({
+    port: dashboardPlayPresets,
+    stages: presetsOf(SOUNDSTAGE_KIND, soundstagePreferences),
+    soundscapes: soundscapePresetList,
+  }), [dashboardPlayPresets, soundstagePreferences, soundscapePresetList])
+
 
   const handleExportPdf = useCallback(async (scope: ExportScope) => {
     const activeNoteId = getActiveSection()?.activeNoteId
@@ -6732,18 +6463,20 @@ ${markdownHtml}
 
       const exported = await buildExportMarkdown(scope)
       if (!exported) return
-      const htmlContent = await buildExportHtmlContent(exported.text, exported.title)
+      const externalPath = noteById(notes, activeNoteId)?.externalPath
+      const surroundings = externalPath ? fileSurroundings(externalPath, getRemoteImagesAllowed(), () => {}) : null
+      const htmlContent = await buildExportHtmlContent(exported.text, exported.title, surroundings)
       const result = await window.thockdownExport?.exportPdf(folderPath, `${exported.title}.pdf`, htmlContent)
 
       if (!result?.ok) {
-        console.error('Export PDF failed', result?.error)
+        reportActionFailure('PDF not exported', result?.error)
       }
     } catch (error) {
-      console.error('Export PDF failed', error)
+      reportActionFailure('PDF not exported', error)
     } finally {
       setIsExportingPdf(false)
     }
-  }, [getActiveSection, exportFolder, isExportingPdf, chooseExportFolder, buildExportMarkdown, buildExportHtmlContent])
+  }, [getActiveSection, exportFolder, isExportingPdf, chooseExportFolder, buildExportMarkdown, buildExportHtmlContent, notes])
 
   const handleExportMd = useCallback(async (scope: ExportScope) => {
     const activeNoteId = getActiveSection()?.activeNoteId
@@ -6759,23 +6492,23 @@ ${markdownHtml}
       const result = await window.thockdownExport?.exportMarkdown(folderPath, `${exported.title}.md`, exported.text)
 
       if (!result?.ok) {
-        console.error('Export MD failed', result?.error)
+        reportActionFailure('Markdown not exported', result?.error)
       }
     } catch (error) {
-      console.error('Export MD failed', error)
+      reportActionFailure('Markdown not exported', error)
     } finally {
       setIsExportingMd(false)
     }
   }, [getActiveSection, exportFolder, isExportingMd, chooseExportFolder, buildExportMarkdown])
 
-  // Every change to anything the app state holds is saved a moment after it
-  // settles, so the saved state is never more than that behind the screen
-  // (a power cut, a killed process). `buildMenuStateSnapshot` is rebuilt
-  // exactly when one of the values it reads changes, which is what makes it
-  // the trigger.
+  // Every change to anything the app state holds queues a save, so the saved
+  // state is never more than half a second behind the screen (a power cut, a
+  // killed process). `buildMenuStateSnapshot` changes with every value it
+  // reads from state; the active slot's note and view it reads through the
+  // slot, so they are named here.
   useEffect(() => {
-    queueAppStateSave(activeSectionSnapshot?.activeNoteId ?? null)
-  }, [activeSectionSnapshot?.activeNoteId, buildMenuStateSnapshot, queueAppStateSave])
+    queueAppStateSave()
+  }, [activeSection?.activeNoteId, activeSection?.isPreviewMode, buildMenuStateSnapshot, queueAppStateSave])
 
   useEffect(() => {
     if (!persistenceReady) return
@@ -6834,33 +6567,6 @@ ${markdownHtml}
     return () => observer.disconnect()
   }, [])
 
-  const sortedNotes = useMemo(() => {
-    return [...notes].sort((a, b) => b.updatedAtMs - a.updatedAtMs)
-  }, [notes])
-
-  const searchedNotes = useMemo(() => {
-    // The User Guide's whole family (parent + auto-TOC + real chapters) is
-    // excluded here, upstream of every sidebar view (Date/Category/Archive/
-    // Trash/Find all derive from this), rather than at each of their own
-    // filters individually -- unlike a chapterOnly note, this family should
-    // never resurface under any circumstance (not even an active search or
-    // Trash's own blanket chapter inclusion), since it's only ever reachable
-    // through the dedicated help button. It still stays in the raw
-    // `notes`/`notesRef` array the guide's own cross-links resolve against --
-    // only filtered out of the menu-facing lists here.
-    return sortedNotes
-      .filter((note) => !HELP_GUIDE_NOTE_IDS.has(note.id))
-      .filter((note) => matchesNoteSearchQuery(
-        {
-          title: note.title,
-          fileName: note.fileName,
-          tags: note.tags,
-          contentText: readNoteContent(note.id),
-        },
-        searchQuery,
-      ))
-  }, [readNoteContent, searchQuery, sortedNotes])
-
   const isFindMode = sidebarMode === 'find'
   const isSongsSearchMode = sidebarMode === 'songs'
   // While an entry's icon is being picked (packages/interaction/iconPicker/iconPick.ts),
@@ -6892,15 +6598,15 @@ ${markdownHtml}
   // On the Dashboard the search field IS the pool filter (poolFilterDraft.ts): followed as typed, handed to playback when left.
   const isDashboardSearchMode = sidebarMode === 'dashboard'
   const shownPoolFilter = useSyncExternalStore(subscribePoolFilterDraft, readShownPoolFilter)
-  const isReplaceMode = isFindMode && Boolean(activeSectionSnapshot?.isDocumentReplaceMode)
+  const isReplaceMode = isFindMode && Boolean(activeSection?.isDocumentReplaceMode)
   // Which of the search bar's two fields holds the keyboard: their action
   // buttons (FieldActionButton) submit while it does and clear while it
   // does not.
   const [focusedSidebarField, setFocusedSidebarField] = useState<'search' | 'replace' | null>(null)
   // The find and replace terms live in the active slot and reach App a render
   // late; the two fields show their own drafts while typed in (useFieldDraft).
-  const [findFieldValue, setFindFieldDraft] = useFieldDraft(activeSectionSnapshot?.documentFindQuery ?? '', isFindMode && focusedSidebarField === 'search')
-  const [replaceFieldValue, setReplaceFieldDraft] = useFieldDraft(activeSectionSnapshot?.documentReplaceQuery ?? '', focusedSidebarField === 'replace')
+  const [findFieldValue, setFindFieldDraft] = useFieldDraft(activeSection?.documentFindQuery ?? '', isFindMode && focusedSidebarField === 'search')
+  const [replaceFieldValue, setReplaceFieldDraft] = useFieldDraft(activeSection?.documentReplaceQuery ?? '', focusedSidebarField === 'replace')
   const sidebarSearchValue = isFindMode ? findFieldValue : isIconPickMode ? iconPickQuery : isDictionarySearchMode ? dictionarySearchQuery : isOptionsSearchMode ? optionsSearchQuery : isSongsSearchMode ? songsSearchQuery : isSoundscapesSearchMode ? soundscapesSearchQuery : isDashboardSearchMode ? shownPoolFilter.query : searchQuery
 
   /**
@@ -6988,143 +6694,22 @@ ${markdownHtml}
     return monthMatch && yearMatch
   }, [hasMonthFilter, hasYearFilter, selectedMonths, selectedYears])
 
-  const filterNotesBySelectedDate = useCallback((source: NoteSummary[]) => {
-    if (!hasDateFilter) {
-      return source
-    }
+  const notesById = notesByIdOf(notes)
 
-    return source.filter((note) => matchesSelectedDateFilter(note.updatedAtMs))
-  }, [hasDateFilter, matchesSelectedDateFilter])
-
-  const isSidebarSearchActive = isNoteSearchQueryActive(searchQuery)
-
-  const notesById = useMemo(() => {
-    return new Map(notes.map((note) => [note.id, note]))
-  }, [notes])
-
-  const dateEligibleNotes = useMemo(() => {
-    return searchedNotes.filter((note) => {
-      if (isDeletedNote(note)) return false
-      if (isArchivedNote(note)) return false
-      // An external note is listed in the External section alone.
-      if (isExternalNote(note)) return false
-      // Chapters only ever exist to be shown through their parent's chapter
-      // bar -- excluded from 'date'. The one exception is an active search: a chapter whose own
-      // content/title matched is surfaced like any other note (see
-      // NoteListItem's chapterParentTitle, shown alongside -- not in place
-      // of -- the chapter's own title). A deleted chapter is a second,
-      // separate exception, handled entirely by trashEligibleNotes below
-      // (deleted notes are already filtered out above this check, so this
-      // branch never even sees one).
-      if (isChapterOnlyNote(note) && !isSidebarSearchActive) return false
-      return true
-    })
-  }, [isSidebarSearchActive, searchedNotes])
-
-  const categoryEligibleNotes = useMemo(() => {
-    // The category tree groups by tag, and a chapter has no tags of its own
-    // (see isChapterOnlyNote's other callers) -- surfacing it here would
-    // just dump it into an untagged bucket with the wrong title. Chapters
-    // stay search-only, in the flat 'date' list.
-    const categoryNotes = dateEligibleNotes.filter((note) => !isChapterOnlyNote(note))
-    return filterNotesBySelectedDate(categoryNotes)
-  }, [dateEligibleNotes, filterNotesBySelectedDate])
-
-  // A non-self-archived parent's own archived chapters -- detached (see
-  // detachChapter), so they carry no `chapters`-table row and would
-  // otherwise be unreachable anywhere. Keyed by parentNoteId
-  // (detachedChapterParentId), sorted alphabetically by title; this is the
-  // Archive tree's fold-out contents, not restore-order, so exact DB
-  // position doesn't matter here the way it does for the chapter bar's own
-  // virtual merge (useNoteChapters.ts, which reads position from the real
-  // IPC call instead). Built from searchedNotes, same as every other
-  // view-eligible list, so an active search also filters which archived
-  // chapters a fold-out shows.
-  const archivedChaptersByParentId = useMemo(() => {
-    const map = new Map<string, NoteSummary[]>()
-    for (const note of searchedNotes) {
-      if (!note.chapterOnly || !isArchivedNote(note) || !note.detachedChapterParentId) continue
-      const bucket = map.get(note.detachedChapterParentId)
-      if (bucket) {
-        bucket.push(note)
-      } else {
-        map.set(note.detachedChapterParentId, [note])
-      }
-    }
-    for (const bucket of map.values()) {
-      bucket.sort((a, b) => a.title.localeCompare(b.title, undefined, { sensitivity: 'base' }))
-    }
-    return map
-  }, [searchedNotes])
-
-  const archiveEligibleNotes = useMemo(() => {
-    // Unlike categoryEligibleNotes, this also includes a parent that isn't
-    // itself archived but has at least one archived chapter -- its own
-    // fold-out row in the Archive tree (see CategoryTreeView), toggled
-    // open/closed rather than opened in the editor. A tagless chapter
-    // itself still never lands here directly -- same "no sensible bucket"
-    // reasoning as categoryEligibleNotes -- it only ever surfaces as a
-    // fold-out child of its qualifying parent.
-    const archiveNotes = searchedNotes.filter((note) => (
-      (isArchivedNote(note) || archivedChaptersByParentId.has(note.id))
-      && !isDeletedNote(note) && !isExternalNote(note) && !isChapterOnlyNote(note)
-    ))
-    return filterNotesBySelectedDate(archiveNotes)
-  }, [filterNotesBySelectedDate, searchedNotes, archivedChaptersByParentId])
-
-  const trashEligibleNotes = useMemo(() => {
-    // Unlike every other menu view, a deleted chapter *does* show here --
-    // a chapter can now carry its own 'archived'/'deleted' protected tag
-    // (see ChapterBar.tsx's archive/delete split pill), and a deleted
-    // chapter needs to be discoverable somewhere other than its parent's
-    // chapter bar. Trash is a flat, ungrouped list (unlike archive/
-    // category's tag-tree view, which has no sensible bucket for a
-    // tagless chapter -- deliberately not extended the same way), so a
-    // chapter row fits here naturally. See NoteListItem's chapterParentTitle
-    // for how it's labeled to stay legible out of its normal context.
-    return searchedNotes.filter((note) => isDeletedNote(note) && !isExternalNote(note))
-  }, [searchedNotes])
-
-  const dateFilteredNotes = useMemo(() => {
-    return filterNotesBySelectedDate(dateEligibleNotes).sort(compareNewestFirst)
-  }, [dateEligibleNotes, filterNotesBySelectedDate])
-
-  // Every note opened from a file outside the app that is not in the trash,
-  // newest first, under the same search and month/year filters as Date.
-  const externalFilteredNotes = useMemo(() => {
-    const externalNotes = searchedNotes.filter((note) => isExternalNote(note) && !isDeletedNote(note))
-    return filterNotesBySelectedDate(externalNotes).sort(compareNewestFirst)
-  }, [filterNotesBySelectedDate, searchedNotes])
-
-  const trashFilteredNotes = useMemo(() => {
-    return trashEligibleNotes
-  }, [trashEligibleNotes])
-
-  const categoryTree = useMemo<PrimaryGroup[]>(() => {
-    return buildHierarchyGroups(categoryEligibleNotes)
-  }, [categoryEligibleNotes])
-
-  const archiveTree = useMemo<PrimaryGroup[]>(() => {
-    return buildHierarchyGroups(archiveEligibleNotes)
-  }, [archiveEligibleNotes])
-
-
-
-  const visibleNotes = useMemo(() => {
-    if (sidebarMode === 'date') {
-      return dateFilteredNotes
-    }
-
-    if (sidebarMode === 'trash') {
-      return trashFilteredNotes
-    }
-
-    if (sidebarMode === 'external') {
-      return externalFilteredNotes
-    }
-
-    return []
-  }, [dateFilteredNotes, externalFilteredNotes, sidebarMode, trashFilteredNotes])
+  // The section on screen alone is listed (sidebar/useNoteList.ts); in the
+  // Images view the same modes list images. The User Guide's family is in no
+  // list, not even as the hit of a search: only its own button leads to it.
+  const shownNoteSection = isSidebarShown && !sidebarShowsImages && isSidebarListSection(sidebarMode) ? sidebarMode : null
+  const { notes: visibleNotes, groups: noteTree, archivedChaptersByParentId } = useNoteList(
+    shownNoteSection,
+    {
+      notes,
+      searchQuery,
+      matchesDate: hasDateFilter ? matchesSelectedDateFilter : null,
+      unlistedNoteIds: HELP_GUIDE_NOTE_IDS,
+      readText: readNoteContent,
+    },
+  )
 
   const totalPagedNotes = isPagedNoteSection(sidebarMode) ? visibleNotes.length : 0
 
@@ -7149,20 +6734,20 @@ ${markdownHtml}
   // Whether the two pages controls are needed at all: only the Date, Trash
   // and External sections of the Notes view are paged.
   // The list turns to the page of the marked hit, however it was marked.
-  const markedFindHitPosition = isFindMode ? (activeSectionSnapshot?.markedFindHitPosition ?? null) : null
+  const markedFindHitPosition = isFindMode ? (activeSection?.markedFindHitPosition ?? null) : null
   useEffect(() => {
     if (markedFindHitPosition !== null) setFindPage(Math.floor(markedFindHitPosition / FIND_HITS_PER_PAGE) + 1)
   }, [markedFindHitPosition])
   // A new search term starts on its first page. A change of matching alone
   // (case, whole word, find vs. replace) keeps the mark where it was, and the
   // page follows the mark above.
-  const findPageResetKey = `${activeSectionId}|${activeSectionSnapshot?.documentFindQuery ?? ''}`
+  const findPageResetKey = `${activeSectionId}|${activeSection?.documentFindQuery ?? ''}`
   useEffect(() => {
     setFindPage(1)
   }, [findPageResetKey])
   // The find view pages its hits as the note sections page their notes, with
   // the same control: whichever list is up drives it.
-  const findHitCount = isFindMode ? (activeSectionSnapshot?.documentFindHits.length ?? 0) : 0
+  const findHitCount = isFindMode ? (activeSection?.documentFindHits.length ?? 0) : 0
   const findTotalPages = Math.max(1, Math.ceil(findHitCount / FIND_HITS_PER_PAGE))
   const effectiveFindPage = Math.min(Math.max(1, findPage), findTotalPages)
   const showPagination = !isImageLibraryShown && isPagedNoteSection(sidebarMode) && totalPages > 1
@@ -7223,40 +6808,28 @@ ${markdownHtml}
       cancelled = true
     }
   }, [
-    archiveTree,
-    categoryTree,
-    activeSectionSnapshot?.documentFindHits.length,
+    noteTree,
+    activeSection?.documentFindHits.length,
     getSidebarScrollerForMode,
     pagedVisibleNotes.length,
     sidebarMode,
   ])
-
-  const activeSection = activeSectionSnapshot
 
   // The note the image views follow: the active slot's, or -- while that
   // slot shows an image rather than a note -- the last note it showed, so
   // opening an image from Images in Order does not empty the list.
   // Remembered only for that: a slot showing neither a note nor an image
   // lists nothing, so the list can never describe a note no slot holds.
-  const [lastImageViewsNoteId, setLastImageViewsNoteId] = useState<string | null>(null)
+  const lastImageViewsNoteIdRef = useRef<string | null>(null)
   const activeSectionNoteId = activeSection?.activeNoteId ?? null
-  useEffect(() => {
-    if (activeSectionNoteId) setLastImageViewsNoteId(activeSectionNoteId)
-  }, [activeSectionNoteId])
-  const imageViewsNoteId = activeSectionNoteId ?? (shownImageId ? lastImageViewsNoteId : null)
+  if (activeSectionNoteId) lastImageViewsNoteIdRef.current = activeSectionNoteId
+  const imageViewsNoteId = activeSectionNoteId ?? (shownImageId ? lastImageViewsNoteIdRef.current : null)
   const imageViewsFollowLiveText = activeSectionNoteId !== null && activeSectionNoteId === imageViewsNoteId
-  const activeSectionTextVersion = activeSection?.editorTextVersion
-  const readActiveSectionText = activeSection?.readEditorText
-  const imageUses = useMemo(() => {
-    if (!isImageLibraryShown) return NO_IMAGE_USES
-    if (imageViewsFollowLiveText && readActiveSectionText) return imageUsesIn(readActiveSectionText())
-    return imageViewsNoteId ? imageUsesIn(readNoteContent(imageViewsNoteId)) : NO_IMAGE_USES
-    // activeSectionTextVersion is not read: it is what says the text changed.
-  }, [isImageLibraryShown, imageViewsFollowLiveText, readActiveSectionText, activeSectionTextVersion, imageViewsNoteId, readNoteContent]) // eslint-disable-line react-hooks/exhaustive-deps
-  const caretOffset = imageViewsFollowLiveText ? (activeSection?.editorSelection.start ?? null) : null
-  const caretUseFrom = useMemo(() => (
-    caretOffset === null ? null : imageUses.find((use) => caretOffset > use.from && caretOffset <= use.to)?.from ?? null
-  ), [caretOffset, imageUses])
+  const imageViewsNote = useMemo<FollowedNote | null>(() => (imageViewsNoteId === null ? null : {
+    noteId: imageViewsNoteId,
+    readSection: imageViewsFollowLiveText ? getActiveSection : null,
+    subscribe: subscribeActiveSection,
+  }), [getActiveSection, imageViewsFollowLiveText, imageViewsNoteId, subscribeActiveSection])
   // The note views' cards act on the note in the active slot, and only on
   // the text they were listed from: a use whose `![` is no longer where it
   // was belongs to a list one keystroke stale, and is left alone.
@@ -7325,14 +6898,12 @@ ${markdownHtml}
     }
     const section = sidebarSections[view]
     setSidebarShowsImages(showsImages)
-    // One persist for both changes (see persistMenuStateOnce). The two views
-    // share their section modes, so going from one view's section to the
-    // other view's same section is no mode transition at all.
+    // The two views share their section modes, so going from one view's
+    // section to the other view's same section is no mode transition at all.
     if (section !== sidebarMode) {
-      runSidebarMenuTransition(section, { sidebarShowsImages: showsImages })
+      runSidebarMenuTransition(section)
     } else {
       setSidebarSections((previous) => rememberSidebarSection(previous, sidebarMode, sidebarShowsImages))
-      persistMenuStateNowRef.current({ sidebarShowsImages: showsImages })
     }
   }, [runSidebarMenuTransition, sidebarMode, sidebarSections, sidebarShowsImages])
   const showImageLibrary = useCallback(() => showSidebarListView('images'), [showSidebarListView])
@@ -7373,7 +6944,7 @@ ${markdownHtml}
   // Each view fills it with its own sections; a view without sections keeps
   // the row, its six cells hidden, so the content below never moves.
   const sectionRow = (
-    <div className="preset-section sidebar-section-bar sidebar-section-row">
+    <SectionRow>
       {isSidebarListSection(sidebarMode) ? (
         <SectionSelector
           sections={listSectionEntries}
@@ -7382,10 +6953,10 @@ ${markdownHtml}
           ariaLabel={sidebarShowsImages ? 'Image sections' : 'Note sections'}
           buttonProps={sidebarShowsImages ? undefined : (section) => (section === 'trash' ? {
             'data-tooltip': 'Trash',
-            onPointerDown: activeSection?.handleTrashViewButtonPointerDown,
-            onPointerUp: activeSection?.clearTrashButtonHold,
-            onPointerCancel: activeSection?.clearTrashButtonHold,
-            onMouseLeave: activeSection?.leaveTrashViewButton,
+            onPointerDown: (event) => getActiveSection()?.handleTrashViewButtonPointerDown(event),
+            onPointerUp: () => getActiveSection()?.clearTrashButtonHold(),
+            onPointerCancel: () => getActiveSection()?.clearTrashButtonHold(),
+            onPointerLeave: onPressLeave(() => getActiveSection()?.leaveTrashViewButton()),
           } : undefined)}
         />
       ) : isSoundkeeperSection(sidebarMode) ? (
@@ -7515,7 +7086,7 @@ ${markdownHtml}
       ) : (
         <SectionSelector sections={HIDDEN_SECTION_ROW} selected={null} onSelect={() => {}} ariaLabel="No sections" />
       )}
-    </div>
+    </SectionRow>
   )
 
   const handleFindViewButtonContextMenu = useCallback((event: MouseEvent<HTMLButtonElement>) => {
@@ -7669,10 +7240,10 @@ ${markdownHtml}
   }, [isImageLibraryShown, sidebarContentEl, sidebarMode, spacingRegularPx, totalPagedNotes])
 
   useEffect(() => {
-    if (currentPage > totalPages) {
-      setCurrentPage(totalPages)
-    }
-  }, [currentPage, totalPages])
+    // Only the list on screen can say a page is gone: a hidden one is not
+    // built, and the page it was left on is still its page.
+    if (shownNoteSection !== null && currentPage > totalPages) setCurrentPage(totalPages)
+  }, [currentPage, shownNoteSection, totalPages])
 
   useEffect(() => {
     if (!isGlazeLinearSeedEditing) {
@@ -7852,7 +7423,7 @@ ${markdownHtml}
       const isEditorTarget = Boolean(target?.closest('.editor-stage'))
       const isSearchField = target === sidebarSearchInputRef.current
       const isReplaceField = target === documentReplaceInputRef.current
-      const isTagField = target === activeSection?.tagInputRef.current
+      const isTagField = target === getActiveSection()?.tagInputRef.current
       const isPagerField = Boolean(target?.closest('.pager-field'))
       const isGlazeLinearSeedField = target === glazeLinearSeedInputRef.current
       const isGlazeRadialSeedField = target === glazeRadialSeedInputRef.current
@@ -7886,7 +7457,7 @@ ${markdownHtml}
       if (isReplaceField && isReplaceMode && matchShortcut(event, 'replaceAll')) {
         event.preventDefault()
         event.stopImmediatePropagation()
-        activeSection?.replaceAllDocumentFindHits()
+        getActiveSection()?.replaceAllDocumentFindHits()
         return
       }
 
@@ -7901,13 +7472,13 @@ ${markdownHtml}
         // Leave the field NOW (see submitSidebarField for why the editor's
         // scheduled focus alone is not enough).
         if (document.activeElement === target) target?.blur()
-        activeSection?.scheduleFocusEditorInEditMode()
+        getActiveSection()?.scheduleFocusEditorInEditMode()
         return
       }
 
       if (isFindMode && matchShortcut(event, 'replaceAll')) {
         event.preventDefault()
-        activeSection?.replaceAllDocumentFindHits()
+        getActiveSection()?.replaceAllDocumentFindHits()
         return
       }
 
@@ -7953,7 +7524,7 @@ ${markdownHtml}
         const isSidebarFocused = Boolean(target?.closest('.notes-sidebar'))
         if (isSidebarShown && isFindMode && isReplaceMode === wantsReplace && isSidebarFocused) {
           toggleSidebarVisible()
-          activeSection?.scheduleFocusEditorInEditMode()
+          getActiveSection()?.scheduleFocusEditorInEditMode()
           return
         }
         getActiveSection()?.setIsDocumentReplaceMode(wantsReplace)
@@ -7973,7 +7544,7 @@ ${markdownHtml}
         const wasSidebarFocused = Boolean(target?.closest('.notes-sidebar'))
         toggleSidebarVisible()
         if (isSidebarShown && wasSidebarFocused) {
-          activeSection?.scheduleFocusEditorInEditMode()
+          getActiveSection()?.scheduleFocusEditorInEditMode()
         }
         return
       }
@@ -8024,11 +7595,12 @@ ${markdownHtml}
         }
       }
 
-      if (!isEditorControlField && !activeSection?.isPreviewMode && activeSection?.activeNoteId
+      const section = getActiveSection()
+      if (!isEditorControlField && !section?.isPreviewMode && section?.activeNoteId
         && matchShortcut(event, 'jumpVertical')) {
         event.preventDefault()
-        const adapter = activeSection.adapterRef.current
-        const targetOffset = event.key === 'ArrowUp' ? 0 : activeSection.readEditorText().length
+        const adapter = section.adapterRef.current
+        const targetOffset = event.key === 'ArrowUp' ? 0 : section.readEditorText().length
         adapter?.applySnapshot({
           selection: {
             anchor: targetOffset,
@@ -8045,23 +7617,23 @@ ${markdownHtml}
       // F9 switches the active slot's speed reading mode on and off: on, it
       // reads from the caret in the edit view and from what is on screen in
       // the render view (speedReading/useSpeedReading.ts).
-      if (!isEditorControlField && activeSection?.activeNoteId
+      if (!isEditorControlField && section?.activeNoteId
         && matchShortcut(event, 'speedReading')) {
         event.preventDefault()
-        if (!event.repeat) activeSection.toggleSpeedReading()
+        if (!event.repeat) section.toggleSpeedReading()
         return
       }
 
-      if (isEditorTarget && activeSection?.activeNoteId) {
+      if (isEditorTarget && section?.activeNoteId) {
         const editorShortcuts: Array<[ShortcutId, () => void]> = [
-          ['bold', () => activeSection.applyTextDecoration('bold')],
-          ['italic', () => activeSection.applyTextDecoration('italic')],
-          ['strikethrough', () => activeSection.applyTextDecoration('strikethrough')],
-          ['heading', () => activeSection.toggleCurrentLineHeading()],
-          ['link', () => activeSection.applyLink()],
-          ['anchor', () => activeSection.applyAnchor()],
-          ['numberedList', () => activeSection.toggleNumberedList()],
-          ['bulletedList', () => activeSection.toggleBulletedList()],
+          ['bold', () => section.applyTextDecoration('bold')],
+          ['italic', () => section.applyTextDecoration('italic')],
+          ['strikethrough', () => section.applyTextDecoration('strikethrough')],
+          ['heading', () => section.toggleCurrentLineHeading()],
+          ['link', () => section.applyLink()],
+          ['anchor', () => section.applyAnchor()],
+          ['numberedList', () => section.toggleNumberedList()],
+          ['bulletedList', () => section.toggleBulletedList()],
         ]
         const hit = editorShortcuts.find(([id]) => matchShortcut(event, id))
         if (hit) {
@@ -8167,16 +7739,17 @@ ${markdownHtml}
       // (`isEscapeRingUp`), and this Escape already lowered it above -- which
       // ends the mode through `onDismiss`. Same key, same position, same
       // outcome, by two paths that meet rather than by two rules.
-      if (activeSection?.exitSlotOverlay) {
+      const section = getActiveSection()
+      if (section?.exitSlotOverlay) {
         event.preventDefault()
-        activeSection.exitSlotOverlay()
+        section.exitSlotOverlay()
         return
       }
 
-      if (activeSection?.isForcedPreviewNote) return
+      if (section?.isForcedPreviewNote) return
 
       event.preventDefault()
-      void activeSection?.toggleRenderViewMode()
+      void section?.toggleRenderViewMode()
     }
 
     // An Escape pressed in a text field outside the editor is the FIELD's:
@@ -8204,7 +7777,6 @@ ${markdownHtml}
       window.removeEventListener('keyup', onKeyUp)
     }
   }, [
-    activeSection,
     activeSectionId,
     clearEscapeHoldTimer,
     createNote,
@@ -8525,16 +8097,17 @@ ${markdownHtml}
     // caret and scroll position.
     [...sectionRegistryRef.current.values()].map((section) => section.persistActiveNoteEditModeStateNow()),
   )), [])
+  useEffect(() => registerQuitParticipant('layout edit', () => (resettingAppStateRef.current ? undefined : flushLayoutEdit())), [flushLayoutEdit])
   useEffect(() => registerQuitParticipant('app state', () => {
     if (resettingAppStateRef.current) return
-    // The debounced save is superseded by this one, which carries the same
-    // snapshot as of now.
+    // A waiting save is superseded by this one, which carries the state as of
+    // now.
     if (appStateSaveTimerRef.current !== null) {
       window.clearTimeout(appStateSaveTimerRef.current)
       appStateSaveTimerRef.current = null
     }
-    return persistMenuStateForQuit()
-  }), [persistMenuStateForQuit])
+    return saveAppStateForQuit()
+  }), [saveAppStateForQuit])
 
   useEffect(() => {
     let quitting = false
@@ -8605,7 +8178,7 @@ ${markdownHtml}
         {/* In the visualizer the linear and radial glaze sway, drawn by
             VisualizerGlaze at full count; gloom and sheen stay as they are. */}
         <ThemeGlazeLayers
-          glaze={isVisualizerMode ? { ...theme.glaze, linear: 'none', radial: 'none' } : theme.glaze}
+          glaze={isVisualizerMode ? { ...theme.glaze, linear: 'none', radial: 'none' } : glareAsLight ? { ...theme.glaze, linear: 'none' } : theme.glaze}
         />
         {isVisualizerMode && features.visualizerGlaze ? <VisualizerGlaze glaze={glazeSettings} immersive={visualizer.immersive} /> : null}
         {/* Mounted here (inside .app-saturate-wrapper, not as a sibling of
@@ -8821,6 +8394,7 @@ ${markdownHtml}
                   onClick={openOptionsHome}
                 >
                   <WorkIndicatorGlyph
+                    isShown={isSidebarShown}
                     speedX={customCursorClickSpeedX}
                     ramp={customCursorClickRamp}
                     skew={customCursorClickSkew}
@@ -8835,14 +8409,6 @@ ${markdownHtml}
                 panelMode={isPanelMode}
                 contentRef={setSidebarContentRef}
                 textureRef={sidebarTextureRef}
-                // The rail sits beside the scroller, not inside it, so a
-                // wheel over any part of it would otherwise scroll
-                // nothing. The same wheel is handed to the scroller, so
-                // it gets the scroller's own notches and coast.
-                onScrollbarWheel={(event) => {
-                  if (!sidebarScroller || event.ctrlKey) return
-                  sidebarScroller.dispatchEvent(new WheelEvent('wheel', event.nativeEvent))
-                }}
                 scrollbar={(
                   <CanonicalScrollRail
                     key={sidebarScrollerKey}
@@ -8916,7 +8482,7 @@ ${markdownHtml}
                             timer={timer}
                             onTimerToggle={() => setTimer((current) => ({ ...current, enabled: !current.enabled }))}
                             stageChoices={dashboardStageChoices}
-                            visualizer={{ active: isVisualizerMode, onToggle: toggleVisualizerMode }}
+                            playPresets={dashboardPlayPresetRow}
                             onOpenPool={openPoolAtSong}
                             timeLeftMs={timeLeftMs >= 0 ? timeLeftMs : null}
                             soundscape={soundscapePreferences.enabled ? 'playing' : 'stopped'}
@@ -8927,9 +8493,9 @@ ${markdownHtml}
                             onSoundscapeChannel={setSoundscapeChannel}
                             soundscapeVolume={soundscapePreferences.masterVolume}
                             onSoundscapeVolume={(volume) => setSoundscapePreferences((current) => ({ ...current, masterVolume: volume }))}
-                            onSoundscapeVolumeDragging={noVolumeDragging}
                             schedule={schedule.enabled}
                             scheduleHeard={scheduleRunHeard}
+                            onScheduleOpen={() => handleViewModeButtonClick('schedules')}
                             onScheduleToggle={() => setSchedule((current) => ({ ...current, enabled: !current.enabled }))}
                           />
                         )}
@@ -8939,13 +8505,13 @@ ${markdownHtml}
                   {sidebarMode === 'schedules' && editingScheduleEntryId !== null ? (
                     // The entry open for editing: its name, mix and soundstage (the phone's dock).
                     <div className="sidebar-plain-dock">
-                      <ScheduleDock schedule={schedule} editingId={editingScheduleEntryId} soundstages={soundstagePreferences} onChange={setSchedule} onEdit={setEditingScheduleEntryId} trailing={null} masterVolumeName="master" />
+                      <ScheduleDock schedule={schedule} editingId={editingScheduleEntryId} soundstages={soundstagePreferences} onChange={setSchedule} onEdit={setEditingScheduleEntryId} masterVolumeName="master" />
                     </div>
                   ) : null}
                   {sidebarMode === 'soundscapes' ? (
-                    // The playing soundscape's row, docked as the Music Library's is.
+                    // The previewed soundscape's row, docked as the Music Library's is.
                     <div className="sidebar-plain-dock">
-                      <SoundscapeDock preferences={soundscapePreferences} onChange={setSoundscapePreferences} />
+                      <SoundscapeDock preferences={editorSoundscape} onChange={changeEditorSoundscape} />
                     </div>
                   ) : null}
                   {isFindMode ? (
@@ -9040,12 +8606,13 @@ ${markdownHtml}
                         aria-label="Image library"
                       >
                         <div className="notes-list-rows" role="listbox" aria-label="Images">
-                        <ImageLibraryList
+                        <NoteImageLibraryList
                           view={sidebarMode as ImageLibraryView}
+                          // Only the first two views are about the note (imageLibraryViews.ts).
+                          note={sidebarMode === 'date' || sidebarMode === 'category' ? imageViewsNote : null}
+                          readNoteContent={readNoteContent}
                           searchQuery={searchQuery}
-                          uses={imageUses}
                           shownImageId={shownImageId}
-                          caretUseFrom={caretUseFrom}
                           onReveal={revealImageUse}
                           onRemove={removeImageUse}
                           onStore={storeImageUse}
@@ -9133,6 +8700,7 @@ ${markdownHtml}
                           const isInView = visibleRange !== null
                             && index >= visibleRange.from
                             && index < visibleRange.to
+                          const snippet = findSnippetOf(getActiveSection()?.readEditorText() ?? '', hit)
                           return (
                           <button
                             key={hit.id}
@@ -9149,11 +8717,11 @@ ${markdownHtml}
                               : `Jump to occurrence ${index + 1}`}
                           >
                             <span className="find-hit-snippet">
-                              {hit.hasSnippetPrefixEllipsis ? '... ' : ''}
-                              {hit.snippetBefore}
-                              <span className="find-hit-match">{hit.snippetMatch}</span>
-                              {hit.snippetAfter}
-                              {hit.hasSnippetSuffixEllipsis ? ' ...' : ''}
+                              {snippet.hasSnippetPrefixEllipsis ? '... ' : ''}
+                              {snippet.snippetBefore}
+                              <span className="find-hit-match">{snippet.snippetMatch}</span>
+                              {snippet.snippetAfter}
+                              {snippet.hasSnippetSuffixEllipsis ? ' ...' : ''}
                             </span>
                           </button>
                           )
@@ -9179,12 +8747,12 @@ ${markdownHtml}
                           </div>
                         ) : null}
                       </div>
-                    ) : songTagsId !== null && (sidebarMode === 'songs' || (sidebarMode === 'dashboard' && dashboardPage !== 'options')) ? (
+                    ) : songTagsId !== null && (sidebarMode === 'songs' || sidebarMode === 'dashboard') ? (
                       // A song's Thockdown Tags (a hold on its card), in place of the list it was held in.
                       <div className="options-content sidebar-options-content" aria-label="Song tags">
                         <SongTagEditor key={songTagsId} songId={songTagsId} />
                       </div>
-                    ) : sidebarMode === 'dashboard' && dashboardPage !== 'options' ? (
+                    ) : sidebarMode === 'dashboard' ? (
                       // The panel is ONE element, the content box's second child (sidebarFrame.css).
                       <div className="options-content sidebar-options-content" aria-label="Dashboard">
                         {dashboardPage === 'tags' ? <PoolTagPicker /> : dashboardPage === 'outputs' ? (
@@ -9209,11 +8777,11 @@ ${markdownHtml}
                     ) : sidebarMode === 'songs' ? (
                       isIconPickMode
                         ? <MusicSetIconPicker query={iconPickQuery} />
-                        : <MusicLibraryPanel scrollerRef={sidebarContentRef} grouping={musicSetListGrouping} filter={songsSearchQuery} />
+                        : <MusicLibraryPanel onPreview={previewSong} editsOnTap scrollerRef={sidebarContentRef} grouping={musicSetListGrouping} filter={songsSearchQuery} />
                     ) : sidebarMode === 'soundscapes' ? (
                       isIconPickMode
-                        ? <SoundscapeIconPicker preferences={soundscapePreferences} onChange={setSoundscapePreferences} query={iconPickQuery} />
-                        : <SoundscapesView preferences={soundscapePreferences} onChange={setSoundscapePreferences} filter={soundscapesSearchQuery} onActivatePreset={(preset) => { setSoundscapePreferences((current) => applySoundscapePreset(current, preset)); playFrom('soundscapes') }} />
+                        ? <SoundscapeIconPicker preferences={editorSoundscape} onChange={changeEditorSoundscape} query={iconPickQuery} />
+                        : <SoundscapesView preferences={editorSoundscape} onChange={changeEditorSoundscape} filter={soundscapesSearchQuery} />
                     ) : sidebarMode === 'soundstages' && isIconPickMode ? (
                       <PresetIconPicker kind={SOUNDSTAGE_KIND} list={soundstagePreferences} onChange={changeSoundstageList} pickKind="soundstage" query={iconPickQuery} />
                     ) : sidebarMode === 'options' && isIconPickMode && iconPick?.target.kind !== 'dictionary' && openPresetSubsection === 'flashing' ? (
@@ -9228,12 +8796,11 @@ ${markdownHtml}
                       <LayoutIconPicker entries={layoutEntriesForCurrentMode} change={changeLoadouts} query={iconPickQuery} />
                     ) : sidebarMode === 'keystrokeSounds' && isIconPickMode ? (
                       <PresetIconPicker kind={KEYSTROKE_SOUND_KIND} list={keystrokeSoundPreferences} onChange={setKeystrokeSoundPreferences} pickKind="keystrokeSound" query={iconPickQuery} />
-                    ) : sidebarMode === 'options' || isOptionsPanelView(sidebarMode) || sidebarMode === 'dashboard' ? (
-                      // The dashboard's Options page shows the Options' Fonts section.
+                    ) : sidebarMode === 'options' || isOptionsPanelView(sidebarMode) ? (
                       <SidebarOptionsPanel
                         features={features}
                         onToggleFeature={toggleFeature}
-                        view={sidebarMode === 'options' ? undefined : sidebarMode === 'dashboard' ? 'fonts' : sidebarMode}
+                        view={sidebarMode === 'options' ? undefined : sidebarMode}
                         searchQuery={optionsSearchQuery}
                         optionsSection={optionsSection}
                         uiMode={uiMode}
@@ -9344,13 +8911,11 @@ ${markdownHtml}
                         soundscapePreferences={soundscapePreferences}
                         onSoundscapePreferencesChange={setSoundscapePreferences}
                         musicReverbFoliage={musicReverbFoliage}
-                        setMusicReverbFoliage={setMusicReverbFoliage}
                         musicStereoWidth={musicStereoWidth}
-                        setMusicStereoWidth={setMusicStereoWidth}
                         musicReverbAmount={musicReverbAmount}
                         musicReverbRoom={musicReverbRoom}
                         musicEqCurve={musicEqCurve}
-                        setMusicEqCurve={setMusicEqCurve}
+                        editSoundstage={editSoundstage}
                         soundstagePreferences={soundstagePreferences}
                         changeSoundstages={changeSoundstages}
                         allowRemoteImages={allowRemoteImages}
@@ -9453,7 +9018,7 @@ ${markdownHtml}
                         ref={setSidebarTreeScrollerEl}
                       >
                         <CategoryTreeView
-                          groups={sidebarMode === 'category' ? categoryTree : archiveTree}
+                          groups={noteTree}
                           activeNoteId={activeSection?.menuIdentityNoteId ?? null}
                           persistedUnfoldedPrimary={sidebarMode === 'category' ? categoryUnfoldedPrimary : archiveUnfoldedPrimary}
                           persistedUnfoldedSecondary={sidebarMode === 'category' ? categoryUnfoldedSecondary : archiveUnfoldedSecondary}
@@ -9490,26 +9055,25 @@ ${markdownHtml}
                 isMuted={musicMuted}
                 onMutedChange={setMusicMuted}
                 reverbAmount={playedSoundstage.reverb}
-                onReverbAmountChange={setMusicReverbAmount}
+                onReverbAmountChange={editReverbAmount}
                 reverbRoom={playedSoundstage.size}
-                onReverbRoomChange={setMusicReverbRoom}
+                onReverbRoomChange={editReverbRoom}
                 isReverbBypassed={runEntry === null && musicReverbBypassed}
                 onReverbBypassedChange={setMusicReverbBypassed}
-                activeSlots={runEntry !== null ? (runSetId !== null ? [runSetId] : []) : musicActiveSlots}
+                activeSlots={musicActiveSlots}
                 onActiveSlotsChange={setMusicActiveSlots}
                 musicSets={musicSets}
                 onMusicSetsChange={setMusicSets}
                 poolFilter={musicPoolFilter}
                 onPoolFilterChange={setMusicPoolFilter}
-                // A scheduled run plays its own composition, which no live tag narrows.
-                poolTags={runEntry !== null ? NO_POOL_TAGS : musicPoolTags}
+                poolTags={musicPoolTags}
                 onPoolTagsChange={setMusicPoolTags}
-                libraryChoice={runEntry !== null ? null : musicLibraryChoice}
+                libraryChoice={musicLibraryChoice}
                 onLibraryChoiceChange={setMusicLibraryChoice}
                 playMode={musicPlayMode}
                 onPlayModeChange={setMusicPlayMode}
                 playOrder={musicPlayOrder}
-                musicChannel={runEntry !== null || musicChannel}
+                musicChannel={musicChannel}
                 onMusicChannelChange={setMusicChannel}
                 soundscapePreferences={soundscapePreferences}
                 onSoundscapePreferencesChange={setSoundscapePreferences}
@@ -9517,10 +9081,11 @@ ${markdownHtml}
                 initialPositionSec={musicRestorePositionSec}
                 initialWasPlaying={musicRestoreWasPlaying}
                 playbackStateRef={musicPlaybackRef}
-                onPlaybackStateChange={queueActiveAppStateSave}
+                onPlaybackStateChange={queueAppStateSave}
                 soundscapeChannel={soundscapeChannel}
                 scheduleHeard={runEntry !== null}
                 scheduleEntryId={runEntry?.id ?? null}
+                scheduleSetId={runSetId}
                 settingGlideSec={stageGlideRef.current.glideSec}
                 onScheduleOff={switchScheduleOff}
                 onSoundscapeChannelChange={setSoundscapeChannel}
@@ -9593,7 +9158,7 @@ ${markdownHtml}
                         button, because they are the same promise -- a lit
                         toggle goes out when pressed, whichever press lit
                         it. */}
-                    <span className={adventureSectionId ? 'fa-solid fa-fire' : 'fa-solid fa-graduation-cap'} aria-hidden="true" />
+                    <span className={adventureSectionId ? 'tq-icon tq-journey-adventure' : 'fa-solid fa-graduation-cap'} aria-hidden="true" />
                   </button>
                   <button
                     type="button"
@@ -9624,7 +9189,7 @@ ${markdownHtml}
               isPreviewMode={activeSection?.isPreviewMode ?? false}
               isForcedPreview={activeSection?.isForcedPreviewNote ?? false}
               activeNoteId={activeSection?.activeNoteId ?? null}
-              toggleRenderViewMode={activeSection?.isForcedPreviewNote ? noopAsync : (activeSection?.toggleRenderViewMode ?? noopAsync)}
+              toggleRenderViewMode={() => { if (!activeSection?.isForcedPreviewNote) void getActiveSection()?.toggleRenderViewMode() }}
               isSpellCheckOn={features.spellCheck}
               toggleSpellCheck={toggleSpellCheck}
               isDoubleSizeMode={isDoubleSizeMode}
@@ -9640,23 +9205,22 @@ ${markdownHtml}
               isInlineCodeActive={activeSection?.isInlineCodeActive ?? false}
               isTableOfContentsActive={activeSection?.isTableOfContentsActive ?? false}
               isTableActive={activeSection?.isTableActive ?? false}
-              applyTextDecoration={activeSection?.applyTextDecoration ?? noop}
-              applyHeading={activeSection?.applyHeading ?? noop}
-              toggleCurrentLineHeading={activeSection?.toggleCurrentLineHeading ?? noop}
-              toggleBulletedList={activeSection?.toggleBulletedList ?? noop}
-              toggleNumberedList={activeSection?.toggleNumberedList ?? noop}
-              toggleChecklistList={activeSection?.toggleChecklistList ?? noop}
-              toggleBlockquote={activeSection?.toggleBlockquote ?? noop}
-              applyLink={activeSection?.applyLink ?? noop}
-              insertImagePlaceholder={activeSection?.insertImagePlaceholder ?? noop}
+              applyTextDecoration={(...args) => getActiveSection()?.applyTextDecoration(...args)}
+              applyHeading={(...args) => getActiveSection()?.applyHeading(...args)}
+              toggleCurrentLineHeading={() => getActiveSection()?.toggleCurrentLineHeading()}
+              toggleBulletedList={() => getActiveSection()?.toggleBulletedList()}
+              toggleNumberedList={() => getActiveSection()?.toggleNumberedList()}
+              toggleChecklistList={() => getActiveSection()?.toggleChecklistList()}
+              toggleBlockquote={() => getActiveSection()?.toggleBlockquote()}
+              applyLink={() => getActiveSection()?.applyLink()}
+              insertImagePlaceholder={() => getActiveSection()?.insertImagePlaceholder()}
               showImageLibrary={showImageLibrary}
-              applyAnchor={activeSection?.applyAnchor ?? noop}
-              applyInlineCode={activeSection?.applyInlineCode ?? noop}
-              applyCodeBlock={activeSection?.applyCodeBlock ?? noop}
-              insertHorizontalRule={activeSection?.insertHorizontalRule ?? noop}
-              applyTable={activeSection?.applyTable ?? noop}
-              insertTableOfContents={activeSection?.insertTableOfContents ?? noop}
-              toggleTableOfContents={activeSection?.toggleTableOfContents ?? noop}
+              applyAnchor={() => getActiveSection()?.applyAnchor()}
+              applyInlineCode={() => getActiveSection()?.applyInlineCode()}
+              applyCodeBlock={() => getActiveSection()?.applyCodeBlock()}
+              insertHorizontalRule={() => getActiveSection()?.insertHorizontalRule()}
+              applyTable={() => getActiveSection()?.applyTable()}
+              toggleTableOfContents={() => getActiveSection()?.toggleTableOfContents()}
             />
 
             <div className="editor-sections-row">
@@ -9685,6 +9249,7 @@ ${markdownHtml}
                 >
                 <EditorSection
                   sectionId={entry.id}
+                  openFileAsNote={importExternalFileAsTempNote}
                   isLeftmostSlot={index === 0}
                   canCreateSlot={canCreateSlot}
                   onCreateSlot={() => void handleCreateSlot(entry.position ?? index, entry.id)}
@@ -9707,7 +9272,6 @@ ${markdownHtml}
                   notes={notes}
                   setNotes={setNotes}
                   readNoteContent={readNoteContent}
-                  notesRef={notesRef}
                   activeSectionId={activeSectionId}
                   // The section derives what its own slot is showing from the
                   // record plus its own active note, and reports it back. No
@@ -9718,17 +9282,14 @@ ${markdownHtml}
                   onCloseSlotOverlay={() => void closeOverlay()}
                   onDockUndockedNote={() => {
                     setSlotOverlay(null)
-                    persistMenuStateNow({ slotOverlay: null })
                   }}
                   onDockUndockedNoteIntoSection={(candidateId) => void handleDockUndockedNoteIntoSection(candidateId)}
                   onSetAsideUndockedNote={() => void handleSetAsideUndockedNote()}
                   registerSectionHandle={registerSectionHandle}
                   reportSectionHandle={reportSectionHandle}
                   externalNoteOriginalTextByIdRef={externalNoteOriginalTextByIdRef}
-                  activeNoteExternalPathRef={activeNoteExternalPathRef}
-                  queueAppStateSaveStable={queueAppStateSaveStable}
+                  queueAppStateSave={queueAppStateSave}
                   updateActiveNoteTitlePreviewStable={updateActiveNoteTitlePreviewStable}
-                  saveSelectedNoteState={saveSelectedNoteState}
                   refreshNotes={refreshNotes}
                   noteTransitionLockRef={noteTransitionLockRef}
                   updateNoteAssignedId={updateNoteAssignedId}
@@ -9749,13 +9310,13 @@ ${markdownHtml}
                   viewLetterSpacingEm={viewLetterSpacingEm}
                   editorFontFamily={editorFontFamily}
                   visualizerFont={visualizerFont}
-                  editorFontLoadVersion={editorFontLoadVersion}
+                  isEditorFontReady={loadedEditorFont !== null}
                   spellCheckEnabled={spellCheckEnabled}
                   highlightSearchColor={highlightColors.search}
                   isEscapeHoldPanelOpen={isEscapeRingUp}
                   onEscapeHoldPanelClose={handleEscapeHoldPanelClose}
                   onEscapeHoldCreateNote={createNote}
-                  onEscapeHoldCreateChapter={activeSection?.handleCreateChapter ?? noopAsync}
+                  onEscapeHoldCreateChapter={async () => { await getActiveSection()?.handleCreateChapter() }}
                   onEscapeHoldExportPdf={handleExportPdf}
                   onEscapeHoldExportMd={handleExportMd}
                   onEscapeHoldOpenHelp={() => void handleHelpModeOpen()}
@@ -9795,6 +9356,7 @@ ${markdownHtml}
         <ImageCorrectionFilter theme={theme} />
       </div>
       <ThemeColorizeOverlay theme={theme} />
+      {glareAsLight && !isVisualizerMode ? <GlareLight glaze={glazeSettings} /> : null}
       {/* Mounted once, app-wide -- not scoped to the editor. See that
           component's own doc comment for why it's a sibling of
           .app-saturate-wrapper (not nested inside it) and how it tracks the

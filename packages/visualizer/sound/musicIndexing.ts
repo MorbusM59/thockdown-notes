@@ -24,6 +24,7 @@ export interface MusicIndexing {
 }
 
 let current: MusicIndexing | null = null
+let notice: string | null = null
 const listeners = new Set<() => void>()
 let notifyScheduled = false
 
@@ -41,6 +42,25 @@ function sameProgress(a: MusicProgress | null, b: MusicProgress | null): boolean
 export function publishMusicIndexing(next: MusicIndexing | null): void {
   if (next === current || (next && current && sameProgress(next.scanning, current.scanning) && sameProgress(next.indexing, current.indexing))) return
   current = next
+  notify()
+}
+
+/**
+ * What the last add could not do, in words for the reader, shown in the dock
+ * until they tap it away; null clears it. The player that adds the songs
+ * decides when it no longer holds.
+ */
+export function publishMusicAddNotice(next: string | null): void {
+  if (next === notice) return
+  notice = next
+  notify()
+}
+
+export function readMusicAddNotice(): string | null {
+  return notice
+}
+
+function notify(): void {
   if (notifyScheduled) return
   notifyScheduled = true
   nextFrame(() => {

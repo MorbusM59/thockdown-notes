@@ -26,11 +26,12 @@ import type { LibraryChoice } from '@thockdown/visualizer/shared/poolSources'
 import { setMusicLibraryReads } from '@thockdown/visualizer/shared/musicLibraryReads'
 import { publishNowPlaying, type MusicAddSource, type NowPlaying, type SongTags, type SoundLevels } from '@thockdown/visualizer/sound/nowPlaying'
 import { setMusicListening } from '@thockdown/visualizer/sound/musicListening'
-import { publishMusicIndexing } from '@thockdown/visualizer/sound/musicIndexing'
+import { publishMusicAddNotice, publishMusicIndexing } from '@thockdown/visualizer/sound/musicIndexing'
 import { createNativeMusicListening } from './nativeMusicListening'
 import { installNativeSoundscapeVisuals } from './nativeSoundscapeVisuals'
 import { nativeSoundscape } from './backgroundAudioHost'
 import {
+  catalogChange,
   addScanToSet,
   fileKeyOf,
   createSet,
@@ -41,9 +42,15 @@ import {
   sanitizeCatalog,
   sanitizeRotation,
   moveSet,
+  namedSong,
   poolOf,
+  poolWithEveryCopy,
   purgeSet,
   removeFromSet,
+  holdSources,
+  indexSources,
+  mergeSources,
+  reachPick,
   renameSet,
   setCounts,
   setSetIcon,
@@ -58,12 +65,12 @@ import {
   withDrawableLibraryChoice,
   poolTagsOf,
   withPoolTag,
-  withoutPoolTags,
   withSongTags,
 } from './musicLibrary'
 import { tagsIn, type PoolTag } from '@thockdown/visualizer/shared/songTags'
 import { loadMusicLibrary, type NativeMusicPlugin, type ScannedSong } from './nativeMusic'
 import { scanFolder } from './folderScan'
+import { createRestingWrite } from './restingWrite'
 import { describeSongs } from './songFacts'
 import { playOrderOf, type PlayMode } from '@thockdown/visualizer/shared/musicPool'
 
@@ -79,6 +86,20 @@ let heardSongId: number | null = null
  * the beat map follow the song heard (createNativeMusicListening).
  */
 let steppedSongId: number | null = null
+/**
+ * The song the listener picked that could not be opened: the music stopped
+ * for it, and it stays shown, said to be unopened, until something plays or
+ * is asked to.
+ */
+let unopenedSongId: number | null = null
+
+/** Something is asked to play, or does: the unopened song is no longer what is shown. */
+function forgetUnopened(): void {
+  if (unopenedSongId === null) return
+  unopenedSongId = null
+  steppedSongId = null
+  publish()
+}
 
 /** The song shown as playing: a step's target until the next song is heard, else the song heard. */
 function shownSongId(): number | null {
@@ -96,13 +117,20 @@ function showStep(songId: number | null): void {
 const VOLUME_KEY = 'thockdown:music-volume'
 let levels: SoundLevels = { volume: loadVolume(), reverb: 0, room: 0 }
 
-export function followCarVolume(percent: number): void {
-  levels = { ...levels, volume: percent / 100 }
+/** The slider is heard at every step and stored where it rests. */
+const whenRested = createRestingWrite()
+
+function storeVolume(): void {
   try {
     localStorage.setItem(VOLUME_KEY, String(levels.volume))
   } catch {
     // The session keeps the setting even if storage is unavailable.
   }
+}
+
+export function followCarVolume(percent: number): void {
+  levels = { ...levels, volume: percent / 100 }
+  storeVolume()
   if (plugin) publish()
 }
 
@@ -152,6 +180,7 @@ export function setMusicStage(stage: string): void {
 export async function startMusic(): Promise<void> {
   logPlayback(() => `startMusic (playing ${playing}, channel ${channelOn}, stage ${stageJson !== null})`)
   if (!plugin || playing || !channelOn || stageJson === null) return
+  forgetUnopened()
   setPlaying(true)
   await plugin.play({ stage: stageJson })
 }
@@ -195,19 +224,22 @@ function setPlaying(next: boolean): void {
  * toggles then show. `play` is sent whatever this page last heard, since the
  * native side may have paused or stopped meanwhile (the notification, the
  * schedule) and it is a no-op on music already playing; it resolves once a
- * renderer exists, so the `choose` after it lands.
+ * renderer exists, so the `choose` after it lands. `picked`: the listener
+ * asked for this very song, so the music stops rather than play another if it
+ * cannot be opened; false for the next in turn.
  */
-async function playSong(songId: number): Promise<void> {
+async function playSong(songId: number, picked: boolean): Promise<void> {
   logPlayback(() => `playSong ${songId}`)
   frameEvent(() => `PRESS song ${songId}`, true)
   if (!plugin || stageJson === null) return
+  forgetUnopened()
   setMusicChannel(true)
   setPlaying(true)
   showStep(songId)
   // choose alone starts playback natively (MusicSession.choose), silent until
   // the chosen song is heard: a play first would let the paused song be heard.
   await plugin.setStage({ stage: stageJson })
-  await plugin.choose({ songId })
+  await plugin.choose({ songId, picked })
 }
 
 function commit(next: MusicCatalog): void {
@@ -218,10 +250,28 @@ function commit(next: MusicCatalog): void {
   publish()
 }
 
-/** The catalog to the native side, which plays from it and stores it. */
+/**
+ * The catalog as the native side holds it, or null when that is not known for
+ * certain: before the first write (what was loaded was put in order on the
+ * way) and after a change made there, which may have crossed one made here.
+ */
+let nativeCatalog: MusicCatalog | null = null
+
+/** The catalog to the native side, which plays from it and stores it: what changed in it, or all of it. */
 function writeCatalog(): void {
+  if (!plugin) return
   catalog = withTagRegistry(catalog)
-  void plugin?.setCatalog({ catalog: JSON.stringify(catalog) })
+  const change = nativeCatalog && catalogChange(nativeCatalog, catalog)
+  nativeCatalog = catalog
+  if (!change) {
+    void plugin.setCatalog({ catalog: JSON.stringify(catalog) })
+    return
+  }
+  void plugin.changeCatalog({ change: JSON.stringify(change) }).catch((error: unknown) => {
+    console.error('[music] the catalog change was refused; writing it whole', error)
+    nativeCatalog = null
+    writeCatalog()
+  })
 }
 
 /**
@@ -234,26 +284,144 @@ function writeCatalog(): void {
 const SCAN_SHOW_MS = 250
 const SCAN_WRITE_MS = 1000
 
+/** The entry last made, handed out again while the library and the queue are the same: the visualizer asks for the heard song every frame, and a new entry reads as a change of song. */
+let lastEntry: { songs: MusicCatalog['songs']; rotation: MusicRotation; song: MusicCatalog['songs'][number]; entry: MusicSongEntry } | null = null
+
 function entryOf(songId: number | null): MusicSongEntry | null {
   if (songId === null) return null
-  return libraryOf(catalog, rotation).find((song) => song.id === songId) ?? null
+  if (lastEntry?.songs === catalog.songs && lastEntry.rotation === rotation && lastEntry.song.id === songId) return lastEntry.entry
+  const song = catalog.songs.find((each) => each.id === songId)
+  if (!song) return null
+  const due = rotation.find((each) => each.id === songId)?.due ?? Number.POSITIVE_INFINITY
+  const entry = lastEntry?.song === song && lastEntry.entry.due === due ? lastEntry.entry : { ...song, due }
+  lastEntry = { songs: catalog.songs, rotation, song, entry }
+  return lastEntry.entry
+}
+
+/** The folders and files the app may read, as the system last told (`keepSources`, the pickers). */
+let permitted: string[] = []
+
+/** The library's sources the app may still read; one whose permission was lost has to be picked again to be of use. */
+function readableSources(): string[] {
+  const readable = new Set(permitted)
+  return [...new Set(catalog.folders.map((folder) => folder.uri))].filter((uri) => readable.has(uri))
+}
+
+/**
+ * Songs being added to a set. While the read runs the library changes under
+ * it: other adds end, and sets are deleted. So the sources it reads are
+ * given back by nobody but itself, at its end (`endAdd`), and once its set is
+ * deleted (`over`) it adds nothing more -- not even to a new set, which takes
+ * the deleted one's number.
+ */
+interface SongAdd {
+  slot: PlaylistSlot
+  sources: readonly string[]
+  over: boolean
+}
+const adds = new Set<SongAdd>()
+
+function beginAdd(slot: PlaylistSlot, sources: readonly string[]): SongAdd {
+  const add: SongAdd = { slot, sources, over: false }
+  adds.add(add)
+  return add
+}
+
+/** Whatever was read, the read ending early included, is shown and kept; and what the library has no use for goes back. */
+function endAdd(add: SongAdd): void {
+  adds.delete(add)
+  settleSources(add.sources)
+  writeCatalog()
+  publish()
+  publishMusicIndexing(null)
+}
+
+/** The library reading each song through as few sources as can be; those it has no use for, of its own and of `also`, given back. */
+function settleSources(also: readonly string[]): void {
+  const merged = mergeSources(catalog, permitted)
+  catalog = merged.catalog
+  const inUse = new Set(catalog.folders.map((folder) => folder.uri))
+  release([...new Set([...merged.released, ...also])].filter((uri) => !inUse.has(uri)))
+}
+
+/** Sources given up: their permissions go back to the system, so there may be room again and the notice that there is none goes. */
+function release(uris: readonly string[]): void {
+  const reading = new Set([...adds].flatMap((add) => add.sources))
+  const free = new Set(uris.filter((uri) => permitted.includes(uri) && !reading.has(uri)))
+  if (free.size === 0) return
+  publishMusicAddNotice(null)
+  permitted = permitted.filter((uri) => !free.has(uri))
+  for (const uri of free) void plugin?.releaseFolder({ uri })
+}
+
+/**
+ * At start: permissions no set has a use for go back, such as those of an add
+ * the app was closed in the middle of. Not with an empty library, which may
+ * be one that could not be read.
+ */
+async function tidySources(native: NativeMusicPlugin): Promise<void> {
+  const { held } = await native.keepSources({ uris: [] })
+  permitted = held
+  if (catalog.folders.length === 0 && catalog.songs.length === 0) return
+  const before = catalog
+  settleSources(held)
+  if (catalog !== before) writeCatalog()
+}
+
+/** Keep the permission for `sources`, those not held already; the reader is told when the system had no room for all of them. */
+async function keepSources(native: NativeMusicPlugin, sources: readonly string[], name: (leftOut: number) => string): Promise<void> {
+  const wanted = [...new Set(sources)].filter((uri) => !permitted.includes(uri))
+  if (wanted.length === 0) {
+    publishMusicAddNotice(null)
+    return
+  }
+  let result = await native.keepSources({ uris: wanted })
+  if (result.leftOut > 0 && wanted.length === 1) {
+    // A folder around sources held takes over all of them: one gives it its place.
+    const around = indexSources(wanted)
+    const inside = readableSources().find((uri) => reachPick(around, uri).source === wanted[0] && ![...adds].some((add) => add.sources.includes(uri)))
+    if (inside !== undefined) {
+      await native.releaseFolder({ uri: inside })
+      result = await native.keepSources({ uris: wanted })
+    }
+  }
+  permitted = result.held
+  publishMusicAddNotice(result.leftOut > 0 ? sourceLimitNotice(name(result.leftOut), result.limit) : null)
+}
+
+/**
+ * What the reader is told when the system has no room for a pick
+ * (`MusicPlugin.keepSources`): what was left out, why, and the way on. A set
+ * deleted gives back every source only it held.
+ */
+function sourceLimitNotice(what: string, limit: number): string {
+  return `${what} not added: Android keeps at most ${limit} added songs and folders. Delete sets to make room. A whole folder counts as one.`
 }
 
 async function addFolderTo(slot: PlaylistSlot): Promise<boolean> {
   if (!plugin) return false
-  const { uri } = await plugin.pickFolder()
-  if (!uri) return false
+  const picked = await plugin.pickFolder()
+  permitted = picked.held
+  if (!picked.uri) return false
+  const { source: uri, folder } = reachPick(indexSources(readableSources()), picked.uri)
+  const add = beginAdd(slot, [uri])
   let shown = -Infinity
   let written = -Infinity
   // Songs read since the library last took them: joined a showing at a time, since each join walks the whole catalog.
   let waiting: ScannedSong[] = []
   const join = () => {
-    catalog = addScanToSet(catalog, slot, uri, [], waiting)
+    if (!add.over && waiting.length > 0) catalog = addScanToSet(catalog, slot, [uri], [], waiting)
     waiting = []
   }
   try {
-    await scanFolder(plugin, uri, new Set(catalog.songs.map((song) => fileKeyOf(song.filePath))), publishMusicIndexing, (paths, added) => {
-      if (paths.length > 0) catalog = addScanToSet(catalog, slot, uri, paths, [])
+    await keepSources(plugin, [uri], () => 'Folder')
+    if (!permitted.includes(uri)) return false
+    // Recorded before the read, so that an app closed during it knows whose the permission is; and what lies inside the folder is read through it from now on.
+    if (!add.over) catalog = holdSources(catalog, slot, [uri])
+    settleSources([])
+    writeCatalog()
+    await scanFolder(plugin, uri, folder, new Set(catalog.songs.map((song) => fileKeyOf(song.filePath))), publishMusicIndexing, (paths, added) => {
+      if (paths.length > 0 && !add.over) catalog = addScanToSet(catalog, slot, [uri], paths, [])
       waiting.push(...added)
       const now = performance.now()
       if (now - shown >= SCAN_SHOW_MS) {
@@ -268,63 +436,72 @@ async function addFolderTo(slot: PlaylistSlot): Promise<boolean> {
     })
     return true
   } finally {
-    // Whatever was read, the read ending early included, is shown and kept.
     join()
-    writeCatalog()
-    publish()
-    publishMusicIndexing(null)
+    endAdd(add)
   }
 }
 
 /**
- * Single files picked into `slot`, each its own source with its own kept
- * grant: the songs new to the library are read as a folder's are (the
- * indexing bar counts them), those already in it join the set. A file whose
- * name is no format the phone plays gives its grant back. A file from a
- * provider whose document ids are not paths (the system's Audio view names
- * a file by number) has no folder or file name in its path, so an untitled
- * one is named by the file name the picker reported.
+ * Single files picked into `slot`, each its own source with a permission of
+ * its own unless a folder already held reaches it (`reachPick`): the songs new
+ * to the library are read as a folder's are (the indexing bar counts them),
+ * those already in it join the set. A file whose name is no format the phone
+ * plays is left out. A file from a provider whose document ids are not paths
+ * keeps the file name the picker reported (`namedSong`).
  */
 async function addFilesTo(slot: PlaylistSlot): Promise<boolean> {
   if (!plugin) return false
-  const { files } = await plugin.pickFiles()
-  const songs = files.filter((file) => isAudioFilePath(file.name) || isAudioFilePath(file.uri))
-  release(files.filter((file) => !songs.includes(file)).map((file) => file.uri))
-  if (songs.length === 0) return false
-  const known = new Set(catalog.songs.map((song) => fileKeyOf(song.filePath)))
-  const fresh = songs.filter((file) => !known.has(fileKeyOf(file.uri)))
-  const nameOf = new Map(songs.map((file) => [file.uri, file.name]))
-  let shown = -Infinity
-  const join = (uri: string, added: ScannedSong[]) => {
-    catalog = addScanToSet(catalog, slot, uri, [uri], added)
+  const { files, held } = await plugin.pickFiles()
+  permitted = held
+  const readable = indexSources(readableSources())
+  const picks = files
+    .filter((file) => isAudioFilePath(file.name) || isAudioFilePath(file.uri))
+    .map((file) => ({ name: file.name, ...reachPick(readable, file.uri) }))
+  if (picks.length === 0) return false
+  const add = beginAdd(slot, [...new Set(picks.map((pick) => pick.source))])
+  // Songs read since the library last took them, joined a showing at a time as a folder's are.
+  let waiting: ScannedSong[] = []
+  const byPath = new Map(picks.map((file) => [file.path, file]))
+  const join = () => {
+    if (!add.over && waiting.length > 0) {
+      catalog = addScanToSet(catalog, slot, waiting.map((song) => byPath.get(song.filePath)!.source), waiting.map((song) => song.filePath), waiting)
+    }
+    waiting = []
   }
   try {
-    for (const file of songs) if (!fresh.includes(file)) join(file.uri, [])
+    await keepSources(plugin, add.sources, (leftOut) => (leftOut === 1 ? '1 song' : `${leftOut} songs`))
+    const kept = new Set(permitted)
+    const songs = picks.filter((pick) => kept.has(pick.source))
+    if (songs.length === 0) return false
+    const known = new Set(catalog.songs.map((song) => fileKeyOf(song.filePath)))
+    const fresh = songs.filter((file) => !known.has(fileKeyOf(file.path)))
+    // Recorded before the read, as a folder is; the songs already in the library join the set with it.
+    if (!add.over) {
+      catalog = holdSources(catalog, slot, songs.map((song) => song.source))
+      const owned = songs.filter((file) => known.has(fileKeyOf(file.path)))
+      if (owned.length > 0) catalog = addScanToSet(catalog, slot, [], owned.map((file) => file.path), [])
+    }
+    writeCatalog()
+    let shown = -Infinity
     const total = songs.length
     const alreadyKnown = total - fresh.length
     const scanning = { done: total, total }
     publishMusicIndexing({ scanning, indexing: { done: alreadyKnown, total } })
-    await describeSongs(plugin, fresh.map((file) => file.uri), (song, done) => {
-      const name = nameOf.get(song.filePath) ?? ''
-      const titled = song.title || isAudioFilePath(song.filePath) ? song : { ...song, title: name.replace(/\.[^.]*$/, '') }
-      join(song.filePath, [titled])
+    await describeSongs(plugin, fresh.map((file) => file.path), (song, done) => {
+      waiting.push(namedSong(song, byPath.get(song.filePath)!.name))
       publishMusicIndexing({ scanning, indexing: { done: alreadyKnown + done, total } })
       const now = performance.now()
       if (now - shown >= SCAN_SHOW_MS) {
         shown = now
+        join()
         publish()
       }
     })
     return true
   } finally {
-    writeCatalog()
-    publish()
-    publishMusicIndexing(null)
+    join()
+    endAdd(add)
   }
-}
-
-function release(uris: readonly string[]): void {
-  for (const uri of uris) void plugin?.releaseFolder({ uri })
 }
 
 // The actions are made once: NowPlaying's readers compare them by identity.
@@ -336,13 +513,14 @@ const actions = {
   jumpSong(direction: -1 | 1) {
     logPlayback(() => `jumpSong ${direction} (playing ${playing})`)
     if (!plugin) return
-    // Nothing heard yet, so the dashboard shows the pool's first song
-    // (shownSongEntry): NEXT plays the song after it, as the button shows.
-    if (direction > 0 && shownSongId() === null) {
-      const shown = shownSongEntry()
-      const after = shown ? nextSong(catalog, rotation, shown.id).song : null
+    // Before the renderer places new songs, their dues can all be Infinity.
+    // Step directly through the displayed queue instead of advancing those dues.
+    if (direction > 0 && entryOf(shownSongId()) === null) {
+      if (!channelOn) return
+      const pool = poolOf(catalog, rotation)
+      const after = pool[1] ?? pool[0]
       if (after) {
-        void playSong(after.id)
+        void playSong(after.id, false)
         return
       }
     }
@@ -358,7 +536,7 @@ const actions = {
     void plugin.jump({ direction })
   },
   playFromPool(id: number) {
-    void playSong(id)
+    void playSong(id, true)
   },
   selectSlot(slot: PlaylistSlot, selection: Parameters<NowPlaying['selectSlot']>[1]) {
     commit({ ...catalog, libraryChoice: undefined, tagFilters: undefined, activeSetIds: getNextActiveSlotsForSelection(catalog.activeSetIds, slot, selection) })
@@ -372,9 +550,6 @@ const actions = {
   addPoolTag(tag: PoolTag) {
     commit(withPoolTag(catalog, tag))
   },
-  clearPoolTags() {
-    commit(withoutPoolTags(catalog))
-  },
   async createMusicSet() {
     const created = createSet(catalog)
     commit(created.catalog)
@@ -387,7 +562,8 @@ const actions = {
     commit(moveSet(catalog, dragged, target))
   },
   async deleteMusicSet(slot: PlaylistSlot) {
-    const deleted = deleteSet(catalog, slot)
+    for (const add of adds) if (add.slot === slot) add.over = true
+    const deleted = deleteSet(catalog, slot, readableSources())
     commit(deleted.catalog)
     release(deleted.released)
   },
@@ -395,16 +571,18 @@ const actions = {
     commit(setSetIcon(catalog, slot, icon))
   },
   async purgeMusicSet(slot: PlaylistSlot) {
-    const purged = purgeSet(catalog, slot)
+    const purged = purgeSet(catalog, slot, readableSources())
     commit(purged.catalog)
     release(purged.released)
   },
   async removeFromMusicSet(slot: PlaylistSlot, songIds: number[]) {
-    commit(removeFromSet(catalog, slot, songIds))
+    const removed = removeFromSet(catalog, slot, songIds, readableSources())
+    commit(removed.catalog)
+    release(removed.released)
   },
   // Both through the system's pickers, which keeps the app free of storage
   // permissions: a folder is one grant for its whole tree, a file one grant
-  // of its own (the system keeps at most 512 an app, MusicPlugin.pickFiles).
+  // of its own (the system keeps at most 512 an app, MusicPlugin.keepSources).
   addToMusicSet: (slot: PlaylistSlot, source: MusicAddSource) => (source === 'files' ? addFilesTo(slot) : addFolderTo(slot)),
   addSources: ['files', 'folder'] as const,
   // Nothing is dropped from a file manager on a phone.
@@ -419,11 +597,7 @@ const actions = {
     if (level !== 'volume') return
     levels = { ...levels, volume: fraction }
     void plugin?.setVolume({ volume: heardGain() })
-    try {
-      localStorage.setItem(VOLUME_KEY, String(fraction))
-    } catch {
-      // Storage refused: the volume holds until the app is closed.
-    }
+    whenRested('', storeVolume)
     publish()
   },
 }
@@ -434,16 +608,12 @@ export function setPlayMode(playMode: PlayMode): void {
 }
 
 /**
- * The song the dashboard shows. With nothing stepped to or heard yet (a fresh
- * start, an update, a first launch from Android Auto), the song a play would
- * start: the pool's first in queue order, the pick the renderer makes when it
- * opens with nothing to resume (musicSandbox.ts's `nextSong` from nothing).
- * Only SHOWN: `shownSongId` stays null, so a step is still taken from nothing,
- * as the native side takes it. Null only while the pool is empty.
+ * The song shown: the one playing, or with none (nothing heard yet, or a song
+ * no longer in the library) the top of the pool, which play starts. Null only
+ * for an empty pool.
  */
 function shownSongEntry(): MusicSongEntry | null {
-  const id = shownSongId()
-  return id !== null ? entryOf(id) : nextSong(catalog, rotation, null).song
+  return entryOf(shownSongId()) ?? poolOf(catalog, rotation)[0] ?? null
 }
 
 /** Give song `id` exactly `tags` (its Thockdown Tags, musicLibrary.ts's withSongTags). */
@@ -462,13 +632,28 @@ function songTagsOf(): SongTags {
   return tags
 }
 
+/** NowPlaying's pool, made again only when the library or the queue's order changes, so a volume step reads no list again. */
+let poolFor: { catalog: MusicCatalog; rotation: MusicRotation; pool: NonNullable<NowPlaying['pool']> } | null = null
+function publishedPool(): NonNullable<NowPlaying['pool']> {
+  if (poolFor?.catalog === catalog && poolFor.rotation === rotation) return poolFor.pool
+  const tags = poolTagsOf(catalog)
+  const pool = { active: catalog.activeSetIds, counts: setCounts(catalog), filter: catalog.filter, playMode: catalog.playMode, playOrder: playOrderOf(catalog.playMode), tags,
+    narrowing: { choice: catalog.libraryChoice ?? null, tags, sources: poolSourcesOf(catalog) } }
+  poolFor = { catalog, rotation, pool }
+  return pool
+}
+
+/** Whether the native state has been read: nothing is published before, so a start never shows another song or switch first. */
+let started = false
+
 function publish(): void {
+  if (!started) return
   publishNowPlaying({
     ...actions,
     songTags: songTagsOf(),
     song: shownSongEntry(),
-    pool: { active: catalog.activeSetIds, counts: setCounts(catalog), filter: catalog.filter, playMode: catalog.playMode, playOrder: playOrderOf(catalog.playMode), tags: poolTagsOf(catalog),
-      narrowing: { choice: catalog.libraryChoice ?? null, tags: poolTagsOf(catalog), sources: poolSourcesOf(catalog) } },
+    songUnopened: unopenedSongId !== null && shownSongId() === unopenedSongId,
+    pool: publishedPool(),
     musicSets: catalog.sets,
     levels,
     setPlayMode,
@@ -506,32 +691,38 @@ async function backfillSongTags(native: NativeMusicPlugin, stopped: () => boolea
  */
 export async function startMobileMusicPlayer(native: NativeMusicPlugin): Promise<() => void> {
   plugin = native
+  nativeCatalog = null
   const stored = await loadMusicLibrary(native)
   catalog = stored.catalog
   rotation = stored.rotation
   setMusicLibraryReads({
-    getPlaylist: async (slot) => libraryOf(catalog, rotation).filter((song) => song.setIds.includes(slot)),
-    getPool: async (query) => poolOf({ ...catalog, activeSetIds: query.slots, filter: query.filter }, rotation),
+    getPlaylist: async (slot) => libraryOf(catalog.songs.filter((song) => song.setIds.includes(slot)), rotation),
+    // The list asks for the pool the catalog names, under its filter or under none (poolQueue.ts).
+    getPool: async (query) => (query.everyCopy ? poolWithEveryCopy({ ...catalog, filter: query.filter }, rotation) : poolOf(catalog, rotation)),
   })
   // The visualizer reads the native music (its clock, its file and its
   // spectrum, nativeMusicListening.ts) and the native soundscape (its
   // spectrum and signals, nativeSoundscapeVisuals.ts), each at the gain it is heard at.
   const soundscapeVisuals = nativeSoundscape && installNativeSoundscapeVisuals(nativeSoundscape)
   setMusicListening(createNativeMusicListening(native, (songId) => entryOf(songId), heardGain, soundscapeVisuals))
-  const state = await native.getState()
-  followChannel(state.channel)
-  setPlaying(state.playing)
-  void native.setVolume({ volume: heardGain() })
-  publish()
   const handle = await native.addListener('heard', (heard) => {
     if (heard.playing !== playing) logPlayback(() => `heard: playing ${heard.playing}`)
+    if (heard.playing) forgetUnopened()
     setPlaying(heard.playing)
     if (heard.songId === heardSongId) return
     logPlayback(() => `heard: song ${heard.songId}`)
     heardSongId = heard.songId
+    unopenedSongId = null
     steppedSongId = null
     publish()
   })
+  // The song heard, or paused where it was left, is reported before this answers.
+  const state = await native.getState()
+  followChannel(state.channel)
+  setPlaying(state.playing)
+  void native.setVolume({ volume: heardGain() })
+  started = true
+  publish()
   // Every move of the renderer's rotation, as it happens: the queue the lists
   // show, and the pick a NEXT shown at once is made from.
   const rotated = await native.addListener('rotation', ({ rotation: json }) => {
@@ -548,16 +739,24 @@ export async function startMobileMusicPlayer(native: NativeMusicPlugin): Promise
   cancelMusicRecovery = () => recovery.cancel()
   // The car or a preset changed what plays: followed in this page's copy, and not written back.
   const edited = await native.addListener('catalog', (change) => {
+    nativeCatalog = null
     catalog = 'selection' in change ? withSelection(catalog, JSON.parse(change.selection)) : sanitizeCatalog(JSON.parse(change.catalog))
     publish()
   })
   const switched = await native.addListener('channel', ({ on }) => followChannel(on))
-  const failure = await native.addListener('failure', ({ message }) => {
+  const failure = await native.addListener('failure', ({ message, unopenedSong }) => {
+    if (unopenedSong !== undefined) {
+      unopenedSongId = unopenedSong
+      steppedSongId = unopenedSong
+      setPlaying(false)
+      publish()
+    }
     // Restarted only if it was heard playing: a renderer that died while paused stays paused.
     if (playing && message.startsWith('Music renderer stopped')) recovery.fail(message)
     else reportFailure('music', message)
   })
   let stopped = false
+  void tidySources(native).catch(error => console.warn('The library\'s permissions could not be read', error))
   void backfillSongTags(native, () => stopped).catch(error => console.warn('Song metadata scan interrupted', error))
   return () => {
     stopped = true
@@ -569,6 +768,7 @@ export async function startMobileMusicPlayer(native: NativeMusicPlugin): Promise
     void edited.remove()
     void switched.remove()
     setMusicLibraryReads(null)
+    started = false
     plugin = null
   }
 }

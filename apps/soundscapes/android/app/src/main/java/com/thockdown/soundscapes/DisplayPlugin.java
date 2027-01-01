@@ -8,22 +8,22 @@ import com.getcapacitor.annotation.CapacitorPlugin;
 
 /**
  * The Android side of src/display.ts: the x n mode (MainActivity's
- * applyDisplayScale) and whether the visualizer is open. The visualizer's
- * orientation is the page's own (packages/interaction/screenFrame.ts).
+ * applyDisplayScale), whether the page has the whole screen, whether the screen
+ * is on its side, and whether it stays on. The visualizer's orientation is the page's own (packages/interaction/screenFrame.ts).
  */
 @CapacitorPlugin(name = "Display")
 public class DisplayPlugin extends Plugin {
 
     @PluginMethod
     public void setMode(PluginCall call) {
-        Boolean visualizer = call.getBoolean("visualizer");
+        Boolean fullScreen = call.getBoolean("fullScreen");
         Integer scale = call.getInt("scale");
-        if (visualizer == null || scale == null || scale < MainActivity.MIN_DISPLAY_SCALE || scale > MainActivity.MAX_DISPLAY_SCALE) {
-            call.reject("visualizer must be true or false, scale a whole number from " + MainActivity.MIN_DISPLAY_SCALE + " to " + MainActivity.MAX_DISPLAY_SCALE);
+        if (fullScreen == null || scale == null || scale < MainActivity.MIN_DISPLAY_SCALE || scale > MainActivity.MAX_DISPLAY_SCALE) {
+            call.reject("fullScreen must be true or false, scale a whole number from " + MainActivity.MIN_DISPLAY_SCALE + " to " + MainActivity.MAX_DISPLAY_SCALE);
             return;
         }
         MainActivity activity = (MainActivity) getActivity();
-        activity.setMode(visualizer, scale, (width) -> call.resolve(applied(activity, width)));
+        activity.setMode(fullScreen, scale, call.getBoolean("landscape", false), (width) -> call.resolve(applied(activity, width)));
     }
 
     /** The page has rendered for the WebView's new size: the screen's cover goes (MainActivity.revealDisplay). */
@@ -33,11 +33,19 @@ public class DisplayPlugin extends Plugin {
         call.resolve();
     }
 
-    /** What a change of x n mode did: the mode now, and the WebView's new width in pixels, -1 when nothing changed. */
+    /** Whether the screen stays on although nobody touches it, while the app is in front. */
+    @PluginMethod
+    public void keepAwake(PluginCall call) {
+        ((MainActivity) getActivity()).keepAwake(call.getBoolean("on", false));
+        call.resolve();
+    }
+
+    /** What a change of mode did: the x n mode now, the WebView's new width in pixels, -1 when nothing changed, and the height of the navigation bar, hidden or not. */
     private static JSObject applied(MainActivity activity, int width) {
         JSObject result = new JSObject();
         result.put("scale", activity.appliedScale());
         result.put("width", width);
+        result.put("navigationBarPx", activity.navigationBarPx());
         return result;
     }
 }

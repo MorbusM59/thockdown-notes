@@ -18,7 +18,7 @@ import ts from 'typescript'
  * to keep joining -- the same argument as `focusOwnership.ts`'s predicate
  * replacing its allowlist. Three positions qualify:
  *
- *   - anything in `src/adventure/`, which is a game and is text end to end;
+ *   - anything in `packages/adventure/`, which is a game and is text end to end;
  *   - anything in `electron/help/`, which is the shipped documentation;
  *   - a string that lands in a JSX attribute a reader reads (`data-tooltip`,
  *     `aria-label`, `title`, `placeholder`), anywhere in the app.
@@ -90,7 +90,7 @@ function inReaderFacingAttribute(node: ts.Node): boolean {
 
 function offences(): string[] {
   const files = [
-    ...sourceFiles(join(ROOT, 'apps', 'notes', 'src', 'adventure')),
+    ...sourceFiles(join(ROOT, 'packages', 'adventure')),
     ...sourceFiles(join(ROOT, 'apps', 'notes', 'electron', 'help')),
     ...sourceFiles(join(ROOT, 'apps', 'notes', 'src')).filter((file) => file.endsWith('.tsx')),
     ...sourceFiles(join(ROOT, 'packages')).filter((file) => file.endsWith('.tsx')),
@@ -100,7 +100,7 @@ function offences(): string[] {
     const text = readFileSync(file, 'utf8')
     if (!text.includes('--')) continue
     const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX)
-    const alwaysReaderFacing = file.includes(`${join('src', 'adventure')}`) || file.includes(join('electron', 'help'))
+    const alwaysReaderFacing = file.includes(join('packages', 'adventure')) || file.includes(join('electron', 'help'))
     const visit = (node: ts.Node) => {
       for (const literal of literalTexts(node)) {
         if (!looseDoubleHyphens(literal)) continue

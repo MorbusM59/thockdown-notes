@@ -37,34 +37,42 @@ public class ScheduleChainVolumeTest {
         DeviceVolume.restore(context);
 
         int now = SoundscapeSchedule.minuteOfWeek(Calendar.getInstance());
-        // Entry A under way.
+        // Entry A under way, first held back by the listener's own music: the phone stays at their volume.
         store(context, now, "[" + event(now - 30, "start", "a", A) + "]");
-        DeviceVolume.followSchedule(context);
+        DeviceVolume.followSchedule(context, false);
+        Thread.sleep(300);
+        assertEquals("a run that is not heard moves nothing", before, audio.getStreamVolume(AudioManager.STREAM_MUSIC));
+        DeviceVolume.followSchedule(context, true);
         awaitPhone(audio, index(A, max), "the first entry sets the phone exactly");
         assertEquals(1f, DeviceVolume.trim(context, A), 1e-4f);
 
         // A to B, louder: raised at the crossfade's start, A trimmed by the step.
         store(context, now, "[" + event(now - 30, "start", "a", A) + "," + event(now - 1, "switch", "b", B) + "]");
-        DeviceVolume.prepare(context);
+        DeviceVolume.prepare(context, true);
         float trimA = DeviceVolume.trim(context, A);
         assertTrue("the outgoing entry is turned down by the phone's step, not " + trimA, trimA < 0.99f);
         assertEquals(1f, DeviceVolume.trim(context, B), 1e-4f);
-        DeviceVolume.followSchedule(context);
+        DeviceVolume.followSchedule(context, true);
         awaitPhone(audio, index(B, max), "the louder entry raises the phone");
 
         // B to C, quieter: the phone stays, C is trimmed instead.
         store(context, now, "[" + event(now - 30, "start", "a", A) + "," + event(now - 2, "switch", "b", B) + ","
             + event(now - 1, "switch", "c", C) + "]");
-        DeviceVolume.prepare(context);
-        DeviceVolume.followSchedule(context);
+        DeviceVolume.prepare(context, true);
+        DeviceVolume.followSchedule(context, true);
         Thread.sleep(1000);
         assertEquals("a quieter entry never lowers the phone", index(B, max), audio.getStreamVolume(AudioManager.STREAM_MUSIC));
         float trimC = DeviceVolume.trim(context, C);
         assertTrue("the quieter entry plays trimmed, not " + trimC, trimC < 0.99f && trimC > 0f);
 
+        // The listener's own music takes over during the run: the schedule leaves the phone alone.
+        DeviceVolume.followSchedule(context, false);
+        Thread.sleep(300);
+        assertEquals("a run held back moves nothing", index(B, max), audio.getStreamVolume(AudioManager.STREAM_MUSIC));
+
         // The run ends: the volume from before it.
         store(context, now, "[" + event(now - 30, "start", "a", A) + "," + event(now - 1, "stop", null, -1f) + "]");
-        DeviceVolume.followSchedule(context);
+        DeviceVolume.followSchedule(context, true);
         awaitPhone(audio, before, "the run's end restores the phone");
         assertEquals(1f, DeviceVolume.trim(context, C), 1e-4f);
     }

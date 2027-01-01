@@ -95,7 +95,7 @@ const READ_STATE = () => {
 const READ_THUMB = () => {
   // The preview's own thumb: the rail lives beside the render container, not
   // inside it, and the edit pane has a rail of its own that is inactive here.
-  const thumb = Array.from(document.querySelectorAll('.thockdown-scroll-thumb'))
+  const thumb = Array.from(document.querySelectorAll('.editor-scrollbar-slot-inner .thockdown-scroll-thumb'))
     .find((n) => !n.classList.contains('is-inactive') && n.getBoundingClientRect().height > 0)
   if (!thumb) return null
   const rect = thumb.getBoundingClientRect()
@@ -191,19 +191,19 @@ async function main() {
     // against this rather than against zero, because the track insets its
     // handle by --canonical-scroll-handle-gap at both ends by design.
     const topInsetPx = await endPage.evaluate(() => {
-      const t = document.querySelector('.thockdown-scroll-track')
-      const th = Array.from(document.querySelectorAll('.thockdown-scroll-thumb'))
+      const t = document.querySelector('.editor-scrollbar-slot-inner .thockdown-scroll-track')
+      const th = Array.from(document.querySelectorAll('.editor-scrollbar-slot-inner .thockdown-scroll-thumb'))
         .find((n) => !n.classList.contains('is-inactive') && n.getBoundingClientRect().height > 0)
       if (!t || !th) return null
       return Math.round((th.getBoundingClientRect().top - t.getBoundingClientRect().top) * 100) / 100
     })
-    const track = await endPage.$('.thockdown-scroll-track')
+    const track = await endPage.$('.editor-scrollbar-slot-inner .thockdown-scroll-track')
     const box = await track.boundingBox()
     await endPage.mouse.click(box.x + (box.width / 2), box.y + box.height - 2)
     await endPage.waitForTimeout(3000)
     const atEnd = await endPage.evaluate(() => {
-      const t = document.querySelector('.thockdown-scroll-track')
-      const th = Array.from(document.querySelectorAll('.thockdown-scroll-thumb'))
+      const t = document.querySelector('.editor-scrollbar-slot-inner .thockdown-scroll-track')
+      const th = Array.from(document.querySelectorAll('.editor-scrollbar-slot-inner .thockdown-scroll-thumb'))
         .find((n) => !n.classList.contains('is-inactive') && n.getBoundingClientRect().height > 0)
       const scroller = document.querySelector('.markdown-preview')
       if (!t || !th || !scroller) return null

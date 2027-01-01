@@ -14,8 +14,6 @@
  */
 import { brillianceCurve, BRILLIANCE_BANDS } from './brilliance';
 
-/** The neutral setting: every band flat. */
-export const BRILLIANCE_NEUTRAL = 0.5;
 /** The glide on the tone when brilliance changes, so a slider never steps. */
 export const BRILLIANCE_GLIDE_SEC = 0.05;
 

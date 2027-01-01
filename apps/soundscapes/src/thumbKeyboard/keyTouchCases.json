@@ -1,0 +1,30 @@
+{
+  "about": "Which key a touch lands on, by keyAt in keyboardLayout.ts (keyboard.test.ts) and in Android's ThumbBoard (ThumbBoardTest.java). Percent of the board's width.",
+  "keys": [
+    {"x": 20, "y": 20, "stretch": 0, "touch": 6},
+    {"x": 32, "y": 20, "stretch": 0, "touch": 6},
+    {"x": 20, "y": 30, "stretch": 0, "touch": 3},
+    {"x": 50, "y": 45, "stretch": 9, "touch": 5},
+    {"x": 72, "y": 45, "stretch": 0, "touch": 10},
+    {"x": 85, "y": 20, "stretch": 0, "touch": 0.01}
+  ],
+  "touches": [
+    {"name": "the middle of a key", "x": 20, "y": 20, "key": 0},
+    {"name": "just inside its circle", "x": 14.1, "y": 20, "key": 0},
+    {"name": "just outside it", "x": 13.9, "y": 20, "key": -1},
+    {"name": "inside on the slant", "x": 24.2, "y": 15.8, "key": 0},
+    {"name": "outside on the slant, where a square would have it", "x": 24.4, "y": 15.6, "key": -1},
+    {"name": "between two keys, nearer the first", "x": 25.9, "y": 20, "key": 0},
+    {"name": "between two keys, nearer the second", "x": 26.1, "y": 20, "key": 1},
+    {"name": "between a large circle and a small one, in neither", "x": 20, "y": 26.5, "key": -1},
+    {"name": "in the small one", "x": 20, "y": 27.1, "key": 2},
+    {"name": "below the middle of a wide key", "x": 42, "y": 49.9, "key": 3},
+    {"name": "its round end", "x": 63, "y": 45, "key": 3},
+    {"name": "beyond the corner of its end", "x": 37, "y": 41, "key": -1},
+    {"name": "in two circles, nearer the wide key", "x": 63.9, "y": 45.5, "key": 3},
+    {"name": "in the other's alone", "x": 65, "y": 45, "key": 4},
+    {"name": "the very middle of a key with hardly a circle", "x": 85, "y": 20, "key": 5},
+    {"name": "a hair beside it", "x": 85.1, "y": 20, "key": -1},
+    {"name": "off the board", "x": -30, "y": -30, "key": -1}
+  ]
+}

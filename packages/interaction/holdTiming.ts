@@ -54,6 +54,13 @@ export const HOLD_GRACE_TOUCH_PX = 10
  */
 export const DRAG_STEP_PX = 15
 
+/**
+ * How far a finger leaves its press before a drag AWAY FROM a button takes
+ * its first step (the timer's fields, stepDrag.ts): clear of the button's
+ * own wobble, so a tap never steps.
+ */
+export const DRAG_FIRST_STEP_PX = 25
+
 /** Where a press landed: what `hasLeftHoldGrace` measures from. */
 export interface PressOrigin {
   readonly pointerType: string
@@ -122,6 +129,18 @@ export function pressTakenByHold(pointerId: number): boolean {
 }
 
 /**
+ * A control's `onPointerLeave`: runs `end` only when the pointer leaving is
+ * one that is pressed. Two leaves that are not a press leaving are common: a
+ * finger's lift (its `pointerleave` follows its `pointerup` and comes ahead
+ * of its click, so ending there forgets what that click has to know), and,
+ * on a computer with a mouse and a touch screen, the mouse moving off a
+ * control a finger is holding.
+ */
+export function onPressLeave<E extends { readonly pointerId: number }>(end: (event: E) => void): (event: E) => void {
+  return (event) => { if (presses.has(event.pointerId)) end(event) }
+}
+
+/**
  * Arms a hold, returning the function that abandons it.
  *
  * A drop-in for the `window.setTimeout` every one of these gestures was
@@ -138,7 +157,7 @@ export function pressTakenByHold(pointerId: number): boolean {
  *
  * `settled` is what makes begin and end exactly paired, once, whatever the
  * caller does: several sites cancel unconditionally on release, including
- * after the hold already fired (`scroll/scrollTrackHold.ts` cleans up from
+ * after the hold already fired (`scrollTrackHold.ts` cleans up from
  * inside its own completion), and a second end would retract a swell that
  * belongs to a hold still running underneath it.
  *

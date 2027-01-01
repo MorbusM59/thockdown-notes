@@ -31,8 +31,8 @@ import { spawn } from 'node:child_process'
 import { availableParallelism } from 'node:os'
 import { writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { PROGRESSION_MIN } from '../../src/adventure/model/difficulty'
-import { THOCKQUEST } from '../../src/adventure/content'
+import { PROGRESSION_MIN } from '@thockdown/adventure/model/difficulty'
+import { THOCKQUEST } from '@thockdown/adventure/content'
 import { POLICIES, clever, playRun, type Policy, type PolicyName, type RunResult, type VectorPin } from './runner'
 
 interface Args {

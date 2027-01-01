@@ -2,10 +2,10 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useGracedWheel } from './useGracedWheel'
 import { clamp } from './clamp'
 import { encodeTooltip } from './tooltipContent'
-import { armHold, HOLD_CONFIRM_MS } from './holdTiming'
-import { registerControlStepper } from './controlSteppers'
+import { armHold, hasLeftHoldGrace, HOLD_CONFIRM_MS, type PressOrigin } from './holdTiming'
+import { isOnDefault, sideOfDefault, steppedByTap } from './sliderTouch'
 
-/** The short fade (docs/fades.md): the halo's pulse out after a reset. */
+/** The short fade (docs/fades.md): the halo's pulse out when a hold completes. */
 const HALO_PULSE_MS = 250
 /** How far the halo has grown, relative to the thumb, when the hold completes. */
 const HALO_HELD_SCALE = 1.6
@@ -36,7 +36,7 @@ type CompactScrollbarSliderProps = {
    * whenever the setting and its unit are the same word.
    */
   tooltipLabel?: string
-  /** What the slider is for, in a few words, read by the phone's info dock (TooltipContent.description). */
+  /** What the slider is for, in a few words, read by the phone's context bar after the word on the track (TooltipContent.description). */
   description?: string
   ariaLabel: string
   reverseScale?: boolean
@@ -165,14 +165,31 @@ export function CompactScrollbarSlider({
   const railRef = useRef<HTMLDivElement | null>(null)
   const shellRef = useRef<HTMLDivElement | null>(null)
   const [isDragging, setIsDragging] = useState(false)
-  const onDraggingChangeRef = useRef(onDraggingChange)
-  useEffect(() => { onDraggingChangeRef.current = onDraggingChange })
-  const draggingReportedRef = useRef(false)
+  const draggingRef = useRef(false)
+  // The host is told as the drag starts and ends, not after the next render: a
+  // hold starts one from a timer, where a commit's frame may come before that
+  // render, and the host would take the commit for one outside a drag.
+  const setDragging = (dragging: boolean) => {
+    if (draggingRef.current === dragging) return
+    draggingRef.current = dragging
+    setIsDragging(dragging)
+    onDraggingChange?.(dragging)
+  }
+
+  /**
+   * ACTIVE: the slider a finger touched last. Its track reads its value in
+   * place of its name, and a tap steps it (sliderTouch.ts); the tap that makes
+   * it active changes nothing. A press on anything else ends it.
+   */
+  const [isActive, setIsActive] = useState(false)
   useEffect(() => {
-    if (draggingReportedRef.current === isDragging) return
-    draggingReportedRef.current = isDragging
-    onDraggingChangeRef.current?.(isDragging)
-  }, [isDragging])
+    if (!isActive) return undefined
+    const onPointerDown = (event: PointerEvent) => {
+      if (!shellRef.current?.contains(event.target as Node | null)) setIsActive(false)
+    }
+    window.addEventListener('pointerdown', onPointerDown, true)
+    return () => window.removeEventListener('pointerdown', onPointerDown, true)
+  }, [isActive])
 
   const valueSpan = Math.max(max - min, Number.EPSILON)
 
@@ -193,7 +210,8 @@ export function CompactScrollbarSlider({
     return clamp(min + (steps * step), min, max)
   }, [max, min, step])
 
-  const applyPointerValue = useCallback((clientX: number) => {
+  /** Commits the value at `clientX`; with `catchesDefault`, the default on the part of the track around it (a finger's drag). */
+  const applyPointerValue = useCallback((clientX: number, catchesDefault = false) => {
     const rail = railRef.current
     if (!rail) return
 
@@ -211,28 +229,28 @@ export function CompactScrollbarSlider({
     const thumbInset = thumb.offsetTop
     const startX = rect.left + thumbInset + (thumbSize / 2)
     const travel = Math.max(1, rect.width - (thumbInset * 2) - thumbSize)
+    if (catchesDefault && defaultValue !== undefined) {
+      const resetTo = snapValue(defaultValue)
+      if (isOnDefault(clientX, startX + (valueToRatio(resetTo) * travel), rect.width)) {
+        onCommit(resetTo)
+        return
+      }
+    }
     const nextRatio = clamp((clientX - startX) / travel, 0, 1)
     onCommit(snapValue(ratioToValue(nextRatio)))
-  }, [onCommit, ratioToValue, snapValue])
+  }, [defaultValue, onCommit, ratioToValue, snapValue, valueToRatio])
 
   const nudgeBy = useCallback((delta: number) => {
     onCommit(snapValue(value + delta))
   }, [onCommit, snapValue, value])
 
-  // Another control may step this one (the phone's info dock, controlSteppers.ts).
-  // The stepper reads through a ref, so it is registered once per element and
-  // not on every value change.
-  const stepperStateRef = useRef({ value, min, max, step, commit: (next: number) => onCommit(snapValue(next)) })
-  stepperStateRef.current = { value, min, max, step, commit: (next: number) => onCommit(snapValue(next)) }
-  useEffect(() => {
-    const element = shellRef.current
-    if (!element || inert) return undefined
-    return registerControlStepper(element, {
-      read: () => { const { value: v, min: lo, max: hi, step: s } = stepperStateRef.current; return { value: v, min: lo, max: hi, step: s } },
-      commit: (next) => stepperStateRef.current.commit(next),
-    })
-  }, [inert])
+  // The value as last drawn, for the native wheel listener below, which must
+  // not be bound again on every value change.
+  const latestRef = useRef({ value, step, commit: (next: number) => onCommit(snapValue(next)) })
+  latestRef.current = { value, step, commit: (next: number) => onCommit(snapValue(next)) }
 
+  // Reads the value through the ref: the native listener is bound again
+  // whenever this callback changes, which was at every step of a drag.
   const handleWheel = useCallback((event: WheelEvent) => {
     if (inert) return
     const dominantDelta = Math.abs(event.deltaY) >= Math.abs(event.deltaX) ? event.deltaY : event.deltaX
@@ -241,9 +259,10 @@ export function CompactScrollbarSlider({
     event.preventDefault()
     event.stopPropagation()
     // Shift moves ten steps at a time, as PageUp/PageDown do.
-    const stepSize = event.shiftKey ? step * 10 : step
-    nudgeBy(dominantDelta > 0 ? -stepSize : stepSize)
-  }, [inert, nudgeBy, step])
+    const { value: current, step: baseStep, commit } = latestRef.current
+    const stepSize = event.shiftKey ? baseStep * 10 : baseStep
+    commit(current + (dominantDelta > 0 ? -stepSize : stepSize))
+  }, [inert])
 
   const commitEntry = (text: string) => {
     setEntry(null)
@@ -251,14 +270,20 @@ export function CompactScrollbarSlider({
     if (Number.isFinite(parsed)) onCommit(snapValue(parsed))
   }
 
-  /** A finger is down and has not yet left the tap radius (see onPointerDown). */
-  const touchPendingRef = useRef(false)
-  // A finger held still on the slider resets it (HOLD_CONFIRM_MS, the same
-  // hold as a preset's reset button). The halo shows the hold: it grows with
-  // it, pulses out when it completes and shrinks back if it is abandoned.
+  const readValue = (shown: number) => (formatValue ? formatValue(shown) : formatCompactSettingNumber(shown, step))
+
+  /**
+   * A finger that is down and has not left the tap radius: where it landed,
+   * and whether it has been held long enough to set the value there. Null
+   * once it drags, and when no finger is down.
+   */
+  const touchRef = useRef<{ origin: PressOrigin; held: boolean } | null>(null)
+  // A finger held still sets the slider to where it is held (HOLD_CONFIRM_MS).
+  // The halo shows the hold: it grows with it, pulses out when it completes
+  // and shrinks back if it is abandoned.
   // Only `transform` and `opacity` animate, through the Web Animations API,
   // so the compositor runs it and nothing is laid out or repainted.
-  const cancelResetHoldRef = useRef<(() => void) | null>(null)
+  const cancelHoldRef = useRef<(() => void) | null>(null)
   const haloRef = useRef<HTMLSpanElement | null>(null)
   const haloAnimationRef = useRef<Animation | null>(null)
   const animateHalo = (keyframes: Keyframe[], durationMs: number, easing: string) => {
@@ -273,19 +298,21 @@ export function CompactScrollbarSlider({
     const animation = haloAnimationRef.current
     animation.onfinish = () => { if (haloAnimationRef.current === animation) haloAnimationRef.current = null }
   }
-  const endResetHold = (completed: boolean) => {
-    const cancel = cancelResetHoldRef.current
+  const endHold = (completed: boolean) => {
+    const cancel = cancelHoldRef.current
     if (!cancel) return
-    cancelResetHoldRef.current = null
+    cancelHoldRef.current = null
     cancel()
     if (!completed) animateHalo([{}, { transform: 'scale(1)', opacity: 0 }], HOLD_CONFIRM_MS / 2, 'ease-out')
   }
   useEffect(() => () => {
-    cancelResetHoldRef.current?.()
+    cancelHoldRef.current?.()
     haloAnimationRef.current?.cancel()
   }, [])
 
   useGracedWheel(shellRef, handleWheel)
+
+  const side = sideOfDefault(value, defaultValue === undefined ? undefined : snapValue(defaultValue), step)
 
   return (
     <div
@@ -303,8 +330,9 @@ export function CompactScrollbarSlider({
       className={`utility-setting-scrollbar-shell${isDragging ? ' is-dragging' : ''}${disabled ? ' is-disabled' : ''}${dimmed ? ' is-dimmed' : ''}`}
       data-live-tooltip={encodeTooltip({
         intention: tooltipLabel ?? trackLabel,
+        name: trackLabel,
         description,
-        value: formatValue ? formatValue(value) : formatCompactSettingNumber(value, step),
+        value: readValue(value),
         gestures: inert
           ? undefined
           : secondaryPress === 'type'
@@ -354,48 +382,59 @@ export function CompactScrollbarSlider({
         // decided once it leaves the tap radius: until then the value is
         // left alone, and a release inside the radius is a tap.
         if (event.pointerType === 'touch') {
-          touchPendingRef.current = true
-          if (defaultValue !== undefined) {
-            const resetTo = snapValue(defaultValue)
-            animateHalo([{ transform: 'scale(1)', opacity: 0 }, { transform: `scale(${HALO_HELD_SCALE})`, opacity: 1 }], HOLD_CONFIRM_MS, 'ease-in')
-            cancelResetHoldRef.current = armHold(() => {
-              cancelResetHoldRef.current = null
-              // The press is spent: its release is not a tap.
-              touchPendingRef.current = false
-              animateHalo([{}, { transform: `scale(${HALO_HELD_SCALE * 1.4})`, opacity: 0 }], HALO_PULSE_MS, 'ease-out')
-              onCommit(resetTo)
-            }, HOLD_CONFIRM_MS)
-          }
+          const { pointerType, screenX, screenY, clientX, clientY } = event
+          const touch = { origin: { pointerType, screenX, screenY, clientX, clientY }, held: false }
+          touchRef.current = touch
+          animateHalo([{ transform: 'scale(1)', opacity: 0 }, { transform: `scale(${HALO_HELD_SCALE})`, opacity: 1 }], HOLD_CONFIRM_MS, 'ease-in')
+          cancelHoldRef.current = armHold(() => {
+            cancelHoldRef.current = null
+            touch.held = true
+            animateHalo([{}, { transform: `scale(${HALO_HELD_SCALE * 1.4})`, opacity: 0 }], HALO_PULSE_MS, 'ease-out')
+            setIsActive(true)
+            setDragging(true)
+            applyPointerValue(clientX)
+          }, HOLD_CONFIRM_MS)
           return
         }
-        setIsDragging(true)
+        setDragging(true)
         applyPointerValue(event.clientX)
       }}
       onPointerMove={(event) => {
-        if (touchPendingRef.current) {
-          // Still here once the finger left the radius: the move was not a swipe.
+        const touch = touchRef.current
+        if (touch) {
+          // A resting finger wobbles inside the radius. One that left it and
+          // is still the slider's is dragging: a swipe has been taken away.
+          if (!hasLeftHoldGrace(touch.origin, event)) return
           if (!event.currentTarget.hasPointerCapture(event.pointerId)) return
-          touchPendingRef.current = false
-          endResetHold(false)
-          setIsDragging(true)
-        } else if (!isDragging) return
-        applyPointerValue(event.clientX)
+          touchRef.current = null
+          endHold(false)
+          setIsActive(true)
+          setDragging(true)
+        } else if (!draggingRef.current) return
+        applyPointerValue(event.clientX, event.pointerType === 'touch')
       }}
       onPointerUp={(event) => {
-        endResetHold(false)
-        if (touchPendingRef.current) {
-          touchPendingRef.current = false
-          applyPointerValue(event.clientX)
-        } else if (!isDragging) return
+        endHold(false)
+        const touch = touchRef.current
+        touchRef.current = null
+        if (touch && !touch.held) {
+          if (isActive) {
+            // The half tapped is the side the thumb steps to.
+            const rect = event.currentTarget.getBoundingClientRect()
+            const towardsMax = (event.clientX >= rect.left + rect.width / 2) !== reverseScale
+            onCommit(steppedByTap(value, towardsMax ? 1 : -1, { step, snap: snapValue, read: readValue }))
+          }
+          setIsActive(true)
+        } else if (!draggingRef.current) return
         flushCommit()
         event.currentTarget.releasePointerCapture(event.pointerId)
-        setIsDragging(false)
+        setDragging(false)
       }}
       onPointerCancel={() => {
-        endResetHold(false)
+        endHold(false)
         flushCommit()
-        touchPendingRef.current = false
-        setIsDragging(false)
+        touchRef.current = null
+        setDragging(false)
       }}
       data-touch-slider=""
       data-secondary-press="action"
@@ -438,7 +477,16 @@ export function CompactScrollbarSlider({
         />
       ) : null}
       <div className="utility-setting-scrollbar-rail" ref={railRef} aria-hidden="true">
-        <span className="utility-setting-scrollbar-track-label">{trackLabel}</span>
+        {isActive && !inert ? (
+          <span className="utility-setting-scrollbar-track-label is-value">
+            {/* The mark hangs outside the value, so the value stays in the middle as it comes and goes. */}
+            <span className="utility-setting-scrollbar-value">
+              {side < 0 ? <span className="fa-solid fa-caret-left" /> : null}
+              {readValue(value)}
+              {side > 0 ? <span className="fa-solid fa-caret-right" /> : null}
+            </span>
+          </span>
+        ) : <span className="utility-setting-scrollbar-track-label">{trackLabel}</span>}
         <div
           className="utility-setting-scrollbar-thumb"
           style={{

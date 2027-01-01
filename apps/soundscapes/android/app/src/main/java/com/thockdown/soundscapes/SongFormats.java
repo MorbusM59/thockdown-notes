@@ -5,6 +5,9 @@ import android.media.MediaCodecList;
 import android.media.MediaExtractor;
 import android.media.MediaFormat;
 import android.net.Uri;
+import android.os.ParcelFileDescriptor;
+import java.io.FileNotFoundException;
+import java.io.IOException;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
@@ -17,8 +20,14 @@ import java.util.concurrent.ConcurrentHashMap;
  * Asked, not tried: a song is never started on one decoder and moved to the
  * other after a failure, so playback (SongStream.open) and the beat
  * analysis's copy of the song (MusicFileServer) always read the same decoded
- * samples. A file neither can read fails in the fallback and is passed over
- * as any unplayable song is.
+ * samples.
+ *
+ * ONLY A DECODER THAT TOOK THE FILE IS KEPT: the platform's when it names a
+ * decoder for the track, the fallback once it has opened the file itself. A
+ * file that cannot be read now (its folder's grant lost, the documents
+ * provider failing) has no answer: asking throws why, nothing is kept, and
+ * the next play asks again. Kept as "not the platform's", such a failure sent
+ * an mp3 to the fallback, which has no mp3 decoder, until the process ended.
  */
 final class SongFormats {
     private static final ConcurrentHashMap<String, Boolean> PLATFORM = new ConcurrentHashMap<>();
@@ -26,7 +35,8 @@ final class SongFormats {
 
     private SongFormats() {}
 
-    static boolean platformDecodes(Context context, Uri uri) {
+    /** Whether the platform decodes the song at `uri` (else the fallback does); throws when neither can open it now. */
+    static boolean platformDecodes(Context context, Uri uri) throws IOException {
         String key = uri.toString();
         Boolean known = PLATFORM.get(key);
         if (known != null) return known;
@@ -35,22 +45,37 @@ final class SongFormats {
         return decodes;
     }
 
-    private static boolean probe(Context context, Uri uri) {
+    private static boolean probe(Context context, Uri uri) throws IOException {
+        IOException refused = null;
         MediaExtractor extractor = new MediaExtractor();
-        try {
-            extractor.setDataSource(context, uri, null);
-            for (int index = 0; index < extractor.getTrackCount(); index += 1) {
-                MediaFormat format = extractor.getTrackFormat(index);
-                String mime = format.getString(MediaFormat.KEY_MIME);
-                if (mime == null || !mime.startsWith("audio/")) continue;
-                // The first audio track is the one SongDecoder plays.
-                return CODECS.findDecoderForFormat(format) != null;
+        // Opened here rather than by the extractor, so a file that cannot be
+        // reached throws its own reason instead of reading as an unknown format.
+        try (ParcelFileDescriptor file = context.getContentResolver().openFileDescriptor(uri, "r")) {
+            if (file == null) throw new FileNotFoundException("No file for " + uri);
+            try {
+                extractor.setDataSource(file.getFileDescriptor());
+                if (platformHasDecoder(extractor)) return true;
+            } catch (IOException unknownContainer) {
+                refused = unknownContainer;
             }
-            return false;
-        } catch (Exception unreadable) {
-            return false;
         } finally {
             extractor.release();
         }
+        try (FallbackSongDecoder taken = new FallbackSongDecoder(context, uri, 0)) {
+            return false;
+        } catch (IOException unreadable) {
+            if (refused != null) unreadable.addSuppressed(refused);
+            throw unreadable;
+        }
+    }
+
+    /** Whether the device has a decoder for the first audio track, the one SongDecoder plays. */
+    private static boolean platformHasDecoder(MediaExtractor extractor) {
+        for (int index = 0; index < extractor.getTrackCount(); index += 1) {
+            MediaFormat format = extractor.getTrackFormat(index);
+            String mime = format.getString(MediaFormat.KEY_MIME);
+            if (mime != null && mime.startsWith("audio/")) return CODECS.findDecoderForFormat(format) != null;
+        }
+        return false;
     }
 }

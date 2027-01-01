@@ -2,6 +2,7 @@ package com.thockdown.soundscapes;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
 import android.annotation.SuppressLint;
@@ -17,6 +18,7 @@ import androidx.test.platform.app.InstrumentationRegistry;
 import java.io.ByteArrayInputStream;
 import java.io.File;
 import java.io.FileOutputStream;
+import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.concurrent.CountDownLatch;
@@ -30,6 +32,7 @@ import org.junit.runner.RunWith;
  * The app's own decoder for the formats the phone cannot read
  * (FallbackSongDecoder, libsongfallback.so) on a real device:
  * - each format is taken by it (SongFormats), and an mp3 is not;
+ * - a file that could not be read when first asked for is asked about again;
  * - a SEEK is exact: reading from frame s is, sample for sample, the
  *   whole-file decode from s, which is what keeps the beat map on the music
  *   after a jump (docs/beat-sync-history.md);
@@ -52,6 +55,24 @@ public class FallbackDecodeTest {
             assertFalse(format + " is the fallback's", SongFormats.platformDecodes(context, asset("fallback." + format)));
         }
         assertTrue("an mp3 is the platform's", SongFormats.platformDecodes(context, asset("gap-a.mp3")));
+    }
+
+    @Test
+    public void aSongThatCouldNotBeReadOnceIsAskedAboutAgain() throws Exception {
+        Context context = context();
+        File song = new File(context.getCacheDir(), "unreadable-once.mp3");
+        song.delete();
+        Uri uri = Uri.fromFile(song);
+        assertThrows(IOException.class, () -> SongFormats.platformDecodes(context, uri));
+        java.nio.file.Files.copy(new File(asset("gap-a.mp3").getPath()).toPath(), song.toPath());
+        try {
+            assertTrue("the mp3 is the platform's once it can be read", SongFormats.platformDecodes(context, uri));
+            try (SongStream stream = SongStream.open(context, uri, 0)) {
+                assertTrue("it plays on the platform's decoder", stream instanceof SongDecoder);
+            }
+        } finally {
+            song.delete();
+        }
     }
 
     @Test

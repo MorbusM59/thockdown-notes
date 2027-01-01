@@ -75,6 +75,29 @@ export function writeScrollTop(scroller: HTMLElement, scrollTopPx: number): void
   for (const write of writes) write()
 }
 
+const scrollSpaces = new WeakMap<HTMLElement, number>()
+
+/**
+ * A number that changes whenever the owner of `scroller`'s content has
+ * changed what a `scrollTop` in it MEANS (`scrollSpaceChanged`). An engine
+ * that keeps its position to itself rather than read it back on every frame
+ * reads it again when this has moved on.
+ */
+export function scrollSpaceOf(scroller: HTMLElement): number {
+  return scrollSpaces.get(scroller) ?? 0
+}
+
+/**
+ * The content of `scroller` was exchanged under the reader: the reader's
+ * window (packages/notes/reader/usePreviewWindow.tsx) mounted or dropped
+ * blocks and moved `scrollTop` to keep the same text in view. A finger
+ * following its own idea of the position would put the reader back to where
+ * the old content was.
+ */
+export function scrollSpaceChanged(scroller: HTMLElement): void {
+  scrollSpaces.set(scroller, scrollSpaceOf(scroller) + 1)
+}
+
 /** Follows `scroller` (see the module comment). Returns a function that stops. */
 export function followScroll(scroller: HTMLElement, follower: ScrollFollower): () => void {
   let state = followed.get(scroller)

@@ -1,7 +1,8 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import {
   SOUNDSCAPE_FACTORY_PRESETS,
   MAX_SOUNDSCAPE_CUSTOM_PRESETS,
+  applySoundscapePreset,
   soundscapeSettingsSignature,
   sanitizeSoundscapePreferences,
   type SoundscapePreset,
@@ -12,6 +13,7 @@ import {
   neutralSoundscape,
   parseSoundscapeFile,
 } from './soundscapeFile'
+import { importSoundscapes } from './soundscapeFileActions'
 import { parsePresetLines } from './presetFile'
 
 const asCustom = (preset: SoundscapePreset, index: number): SoundscapePreset => ({ ...preset, id: `custom-${index}`, name: `${preset.name} ${index}` })
@@ -72,15 +74,30 @@ describe('soundscape files', () => {
   it('import as new custom soundscapes, skipping ones already held and stopping at the limit', () => {
     const preferences = sanitizeSoundscapePreferences({})
     const existing = { ...preferences, customPresets: [asCustom(SOUNDSCAPE_FACTORY_PRESETS[0], 0)] }
-    let counter = 0
-    const makeId = () => `new-${counter++}`
     const imported = parseSoundscapeFile(buildSoundscapeFile(SOUNDSCAPE_FACTORY_PRESETS.map(asCustom)))
-    const merged = mergeImportedSoundscapes(existing, imported, makeId)
+      .map((soundscape, index) => ({ ...soundscape, id: `new-${index}` }))
+    const merged = mergeImportedSoundscapes(existing, imported)
     // The first is already held (same sound, different name): skipped.
     expect(merged.customPresets.length).toBe(Math.min(MAX_SOUNDSCAPE_CUSTOM_PRESETS, SOUNDSCAPE_FACTORY_PRESETS.length))
-    expect(merged.customPresets[1].id).toBe('new-0')
+    expect(merged.customPresets[1].id).toBe('new-1')
     expect(merged.activePresetId).toBe(existing.activePresetId)
-    const again = mergeImportedSoundscapes(merged, imported, makeId)
+    const again = mergeImportedSoundscapes(merged, imported)
     expect(again.customPresets.length).toBe(merged.customPresets.length)
+  })
+
+  it('import into the preferences as they are when the file is read, not as they were when the dialog opened', async () => {
+    const file = buildSoundscapeFile([asCustom(SOUNDSCAPE_FACTORY_PRESETS[2], 0)])
+    vi.stubGlobal('window', { thockdownSoundscapeFiles: { open: async () => file, save: async () => undefined } })
+    try {
+      const addImported = await importSoundscapes()
+      // Switched and stopped meanwhile, as the phone's notification and a timer do.
+      const now = applySoundscapePreset(sanitizeSoundscapePreferences({ enabled: true }), SOUNDSCAPE_FACTORY_PRESETS[4], false)
+      const next = addImported!(now)
+      expect(next.customPresets).toHaveLength(1)
+      expect({ ...next, customPresets: [] }).toEqual(now)
+      expect(addImported!(now)).toEqual(next)
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 })

@@ -38,6 +38,22 @@ describe("a note's stored content", () => {
     expect(count(db, "SELECT COUNT(*) AS n FROM note_content WHERE noteId = 'n1'")).toBe(0)
   })
 
+  it.each(['deleted', 'Archived', 'external'])('a tag cannot be renamed to %s, which would move its notes there', async (toName) => {
+    upsert(db, 'n1', 'text')
+    db.addTagToNote('n1', 'recipes', 0)
+    expect(() => db.renameTag({ fromName: 'recipes', toName })).toThrow(/protected/)
+    expect(db.getNoteTags('n1')).toHaveLength(1)
+    expect(db.renameTag({ fromName: 'recipes', toName: 'food' }).updatedNoteIds).toEqual(['n1'])
+  })
+
+  it('leaves a note as it was when its text cannot be written', () => {
+    upsert(db, 'n1', 'first')
+    const before = db.getNoteRecord('n1')
+    rawOf(db).exec("CREATE TRIGGER refuse BEFORE UPDATE ON note_content BEGIN SELECT RAISE(ABORT, 'disk'); END")
+    expect(() => db.upsertNoteContent({ id: 'n1', title: 'second', text: 'second', createdAtMs: 1, updatedAtMs: 2 })).toThrow('disk')
+    expect(db.getNoteRecord('n1')).toEqual(before)
+  })
+
   it('always holds exactly the last text written for every live note, and nothing for any other', () => {
     let seed = 7
     const next = () => { seed = (1664525 * seed + 1013904223) >>> 0; return seed / 0x100000000 }

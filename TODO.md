@@ -1,5 +1,9 @@
 # TODO
 
+- [ ] Pool list, desktop: some songs show a faint line across their container just below the card. A slice's height is not whole pixels (the headings' are not), so two neighbours can meet inside a pixel (`packages/visualizer/library/PoolSongList.tsx`, `library.css`'s `.pool-list-slice`). There before the one-row cards.
+- [ ] Phone, double size: the visualizer opened from the Android widget while a note is on its side. The copy of the screen that covers the change of size (`MainActivity.java`, `applyDisplayScale`) is taken before Android has turned, so for up to a second it covers only part of the screen. It rights itself.
+- [ ] Text selected in the reader and the editor's stage asks for a color that does not exist, `--color-editor-selection` (`packages/notes/reader/reader.css`, `apps/notes/src/styles/components/misc.css`), so its rules set nothing; `--color-selection` may be the one meant. Found while mending `--color-text`, another such name. A test that every `var(--x)` without a fallback is defined somewhere would keep both from coming back.
+- [ ] Format buttons, both apps: a link comes off only when exactly its text is selected. With the caret inside, the lit button puts a second one inside the first, where every other format is taken off (`packages/notes/editor/ToolbarTransforms.ts`, `toggleWrappedMarker`). Taking a link off loses its address, so what the button should do there is a choice to make first.
 - [ ] Grid wave, CSS fallback only (no WebGL2): the turning band layer is the scene's diagonal wide, but its kept shift can reach one wave length (up to 128 boxes), so at large shifts a corner of the scene falls outside it and shows no band where one should be. Found comparing it with `GridWaveCanvas.tsx`, which has no edge. The layer would need the diagonal plus two wave lengths.
 - [ ] Beat map: before a long break the bar tracker drifts up to 0.1s off the beat for a few beats while its look-ahead ends inside the break (plans a second apart alternate between two paths). The synthetic breakbeat test in `apps/notes/src/sound/beatMap.test.ts` is skipped until fixed. Also: ~20s warm-up on testsong.
 - [x] Align edit and render viewport (scroll-sync rewrite: single persisted `anchorBlockIndex` per note/snapshot, mode-agnostic restore, see `docs/editor-contract.md`)
@@ -47,3 +51,16 @@
 
 - [x] **Mobile schedule: assign by MARKING a soundscape.** Built as PICKING UP: a long press on a soundscape picks it up without playing it, and every slot tap fills a slot with it until a tap on it puts it down (`SoundscapeControls`' `onPickPreset`, `ScheduleGrid.tsx`).
 - [ ] **Visualizer glaze: radial sources shake on the kick (Joe, 2026-10-31, "could").** The linear stacks are endless and take drift and snare pushes; the radial sources deliberately stay in place and only sway softly. A small shake on the kick tracker's hits is the one response Joe floated for them.
+
+- [ ] **ThockQuest's text-width metrics are out of date.** `apps/notes/src/escapeMenu/chapterBarMetrics.json` was measured in another interface font, with the strip at 492px; a run of `calibrateChapterBar.ts` on 2026-12-25 found the default font changed, the strip at 653px, and the width estimate up to 53% off for pills holding several icons. Recalibrate, fix the estimate for those, and revisit the ceilings in `choiceWidth.contract.test.ts`.
+
+## Code flaw sweep (2026-12-23), worst first
+
+Found by reading the code; each is checked against a failing test before it is fixed, and its line is deleted when the fix lands.
+
+- Phone: a picture no note shows any more stays in the note database, which has no list of pictures to delete it from, unlike the desktop's Images. Decide with the picture features the phone gets.
+- Desktop: every key puts a note's save off by another 350 ms (`noteDocumentStore.ts`), so what is typed without a rest is not saved until a pause, and a crash or power cut loses it. The phone saves at the latest after a second; on the desktop, measure first what a save in the middle of typing costs in a very large note.
+
+Fixed ones are gone from the list (see the failure log).
+
+Decided to stay as they are: an external file loses its emoji, wide characters and tabs when it is edited and saved, and the Reader shows HTML comments and tags as text.

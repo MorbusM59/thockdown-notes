@@ -24,7 +24,7 @@ declare namespace NodeJS {
 // Used in Renderer process, expose in `preload.ts`
 interface Window {
   ipcRenderer?: import('electron').IpcRenderer
-  thockdownNotes?: import('../src/shared/noteLifecycle').NoteLifecycleApi
+  thockdownNotes?: import('@thockdown/notes/store/noteLifecycle').NoteLifecycleApi
   thockdownState?: import('../src/shared/appState').AppStateApi
   thockdownExternalFiles?: import('../src/shared/externalFiles').ExternalFilesApi
   thockdownTextures?: import('../src/shared/textures').TextureCacheApi
@@ -32,7 +32,6 @@ interface Window {
   thockdownLoadouts?: import('@thockdown/look/loadouts').UiLoadoutApi
   thockdownTabs?: import('../src/shared/tabs').NoteTabsApi
   thockdownSections?: import('../src/shared/sections').EditorSectionsApi
-  thockdownChapters?: import('../src/shared/chapters').ChaptersApi
-  thockdownReviewFlags?: import('../src/shared/reviewFlags').ReviewFlagsApi
-  thockdownImages?: import('../src/shared/images').ImagesApi
+  thockdownChapters?: import('@thockdown/notes/store/chapters').ChaptersApi
+  thockdownReviewFlags?: import('@thockdown/notes/editor/reviewFlags').ReviewFlagsApi
 }

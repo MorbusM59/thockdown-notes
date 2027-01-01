@@ -374,6 +374,54 @@ describe('render ahead', () => {
     expect(Array.from(out.subarray(from)).every((value) => value === -1)).toBe(true);
   });
 
+  // Regression: a soundscape changed while the app was in the background (a wide margin), then any other change just
+  // after coming back (a narrow one), went back past where the new voice began and threw "A voice has no checkpoint".
+  it.each(['transition', 'restart'] as const)('a change under a narrower margin than the %s before it never goes back past the new voice\'s beginning', (kind) => {
+    const sent: RenderedChunk[] = [];
+    const tasks: Array<() => void> = [];
+    const renderer = new RenderAhead(
+      countingGenerator(), identityMix, SAMPLE_RATE, MARGIN_SEC, (chunk) => sent.push(chunk), (work) => tasks.push(work),
+      () => ({ generator: countingGenerator(), mix: identityMix }),
+    );
+    const drain = () => { while (tasks.length > 0) tasks.shift()!(); };
+    renderer.configure(CONFIGURE);
+    drain();
+    renderer.setMargin(4);
+    if (kind === 'transition') renderer.transition(CONFIGURE, 1);
+    else renderer.restart(CONFIGURE);
+    drain();
+    const began = Math.ceil((4 * SAMPLE_RATE) / SPLICE_GRID_FRAMES) * SPLICE_GRID_FRAMES;
+    renderer.setMargin(MARGIN_SEC);
+    sent.length = 0;
+    renderer.configure(CONFIGURE);
+    drain();
+    expect(sent[0].startFrame).toBe(began);
+  });
+
+  // The same with less queued than the margin: the new voice begins at the end of the queue, which may lie between two
+  // points of the splice grid.
+  it.each((['transition', 'restart'] as const).flatMap((kind) => [12, 13].map((chunks) => [kind, chunks] as const)))('a %s begun after %i queued chunks can be changed again', (kind, chunks) => {
+    const sent: RenderedChunk[] = [];
+    const tasks: Array<() => void> = [];
+    const renderer = new RenderAhead(
+      countingGenerator(), identityMix, SAMPLE_RATE, MARGIN_SEC, (chunk) => sent.push(chunk), (work) => tasks.push(work),
+      () => ({ generator: countingGenerator(), mix: identityMix }),
+    );
+    const drain = () => { while (tasks.length > 0) tasks.shift()!(); };
+    renderer.configure(CONFIGURE);
+    while (sent.length < chunks) tasks.shift()!();
+    const began = sent[sent.length - 1].startFrame + RENDER_CHUNK_FRAMES;
+    renderer.setMargin(4);
+    if (kind === 'transition') renderer.transition(CONFIGURE, 1);
+    else renderer.restart(CONFIGURE);
+    drain();
+    renderer.setMargin(MARGIN_SEC);
+    sent.length = 0;
+    renderer.configure(CONFIGURE);
+    drain();
+    expect(sent[0].startFrame).toBe(began);
+  });
+
   it('a transition during a transition fades from the blend being heard, without a jump, wherever the output is', () => {
     const constant = (value: number): HostedGenerator => ({
       processor: { signals: null },

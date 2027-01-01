@@ -1,12 +1,15 @@
+import { memoWithStableCallbacks } from '@thockdown/interaction/stableProps'
+import { noteById } from '@thockdown/notes/store/noteById'
 import { useMemo } from 'react'
 import type { DragEvent, MouseEvent, ReactNode } from 'react'
-import type { NoteSummary } from '../shared/noteLifecycle'
-import type { ChapterEntry } from '../shared/chapters'
-import { splitChapterFamily } from '../shared/chapters'
-import { resolveIdentityLabel } from '../shared/tabLabels'
+import type { NoteSummary } from '@thockdown/notes/store/noteLifecycle'
+import type { ChapterEntry } from '@thockdown/notes/store/chapters'
+import { splitChapterFamily } from '@thockdown/notes/store/chapters'
+import { resolveIdentityLabel } from '@thockdown/notes/store/tabLabels'
 import { InlinePillOrInput } from '../shared/InlinePillOrInput'
 import type { ChapterPillSplitArm } from './useChapterPillActions'
 import { usePillStripScroll } from '../shared/usePillStripScroll'
+import { onPressLeave } from '@thockdown/interaction/holdTiming'
 import { armPointerDrag } from '@thockdown/interaction/pointerDrag'
 
 export interface ChapterBarProps {
@@ -42,6 +45,7 @@ export interface ChapterBarProps {
   splitArmedChapter: ChapterPillSplitArm | null
   onChapterPillPointerDown: (event: MouseEvent<HTMLDivElement>, chapterNoteId: string) => void
   onChapterPillPointerUp: (event: MouseEvent<HTMLDivElement>, chapterNoteId: string) => void
+  onChapterPillPointerLeave: () => void
   onChapterPillMouseLeave: (chapterNoteId: string) => void
   onChapterPillContextMenu: (event: MouseEvent<HTMLDivElement>) => void
   onArchiveChapterClick: (chapterNoteId: string) => void
@@ -143,7 +147,7 @@ export interface ChapterBarProps {
  * unmount/remount instead of patching in place, so the plain pill's final
  * style is just painted once, correctly, with nothing to transition from.
  */
-export function ChapterBar({
+export const ChapterBar = memoWithStableCallbacks(function ChapterBar({
   parentNoteId,
   chapters,
   archivedMergedChapterIds,
@@ -165,6 +169,7 @@ export function ChapterBar({
   splitArmedChapter,
   onChapterPillPointerDown,
   onChapterPillPointerUp,
+  onChapterPillPointerLeave,
   onChapterPillMouseLeave,
   onChapterPillContextMenu,
   onArchiveChapterClick,
@@ -174,7 +179,7 @@ export function ChapterBar({
   toggleTagBarMode,
   tagBar,
 }: ChapterBarProps) {
-  const parentNote = notes.find((note) => note.id === parentNoteId)
+  const parentNote = noteById(notes, parentNoteId)
   const isParentActive = activeNoteId === parentNoteId
   const hasCurrentChapter = !isParentActive
 
@@ -250,7 +255,7 @@ export function ChapterBar({
       {isTagBarMode && !isLocked ? tagBar : (<>
       {autoOpenItemsChapter ? (() => {
         const isActive = autoOpenItemsChapter.chapterNoteId === activeNoteId
-        const note = notes.find((entry) => entry.id === autoOpenItemsChapter.chapterNoteId)
+        const note = noteById(notes, autoOpenItemsChapter.chapterNoteId)
         return (
           <button
             type="button"
@@ -265,7 +270,7 @@ export function ChapterBar({
       })() : null}
       {autoTocChapter ? (() => {
         const isActive = autoTocChapter.chapterNoteId === activeNoteId
-        const note = notes.find((entry) => entry.id === autoTocChapter.chapterNoteId)
+        const note = noteById(notes, autoTocChapter.chapterNoteId)
         return (
           <button
             type="button"
@@ -287,7 +292,6 @@ export function ChapterBar({
             role="group"
             ref={strip.ref}
             onScroll={strip.onScroll}
-            onWheel={strip.onWheel}
           >
             {/* Leading, not trailing -- it mirrors the tab bar's own "new note"
                 pill, which sits at the head of the tab strip. Sitting first
@@ -323,7 +327,7 @@ export function ChapterBar({
               const isInteractionDisabled = isGhost || isLocked
               const isEditing = !isInteractionDisabled && editingChapterNoteId === chapter.chapterNoteId
               const isActive = chapter.chapterNoteId === activeNoteId
-              const note = notes.find((entry) => entry.id === chapter.chapterNoteId)
+              const note = noteById(notes, chapter.chapterNoteId)
               const { text: label, isAssigned } = resolveIdentityLabel(chapter.chapterId, note?.leadLine, 'chapter')
               const isSplitArmed = !isInteractionDisabled && splitArmedChapter?.chapterNoteId === chapter.chapterNoteId
 
@@ -343,6 +347,7 @@ export function ChapterBar({
                       key="split"
                       className="chapter-pill-split"
                       style={{ width: `${splitArmedChapter!.widthPx}px` }}
+                      // mouse-default: ends the armed split, which a finger's lift must leave in place
                       onMouseLeave={() => onChapterPillMouseLeave(chapter.chapterNoteId)}
                     >
                       <button
@@ -375,6 +380,8 @@ export function ChapterBar({
                       onDrop={isInteractionDisabled ? undefined : (event) => onChapterDrop(event, liveIndex)}
                       onClick={() => onChapterClick(chapter.chapterNoteId)}
                       onPointerUp={isInteractionDisabled ? undefined : (event) => onChapterPillPointerUp(event, chapter.chapterNoteId)}
+                      onPointerLeave={isInteractionDisabled ? undefined : onPressLeave(onChapterPillPointerLeave)}
+                      // mouse-default: ends the armed split, as above
                       onMouseLeave={isInteractionDisabled ? undefined : () => onChapterPillMouseLeave(chapter.chapterNoteId)}
                       data-secondary-press={isInteractionDisabled ? 'none' : 'action'}
                       onContextMenu={isInteractionDisabled ? undefined : onChapterPillContextMenu}
@@ -417,4 +424,4 @@ export function ChapterBar({
       </>)}
     </div>
   )
-}
+})

@@ -51,7 +51,7 @@ import {
 } from './soundscape'
 import { roomDecaySec } from '@thockdown/audio/room'
 import { CHIME_SCALES, chimeScaleOf } from './soundscapeChimeScales'
-import { armHold, HOLD_COMMIT_MS, HOLD_CONFIRM_MS } from '@thockdown/interaction/holdTiming'
+import { armHold, HOLD_COMMIT_MS, HOLD_CONFIRM_MS, onPressLeave } from '@thockdown/interaction/holdTiming'
 import { newSoundscapeId } from './soundscapeFile'
 import { exportSoundscapes } from './soundscapeFileActions'
 import { useGracedWheel } from '@thockdown/interaction/useGracedWheel'
@@ -169,7 +169,7 @@ interface ControlSpec {
   key: string
   track: string
   tooltip: string
-  /** What it does, in as few words as possible, for the phone's info dock (TooltipContent.description). */
+  /** What it does, in as few words as possible, for the phone's context bar (TooltipContent.description). */
   description?: string
   min: number
   max: number
@@ -202,7 +202,7 @@ const unit = (key: string, track: string, tooltip: string, format: (value: numbe
   { key, track, tooltip, description, min: 0, max: 1, format }
 )
 
-const VOLUME = unit('volume', 'vol', 'Volume; scroll the channel button to adjust', formatVolume, 'This layer only.')
+const VOLUME = unit('volume', 'vol', 'Volume; scroll the channel button to adjust', formatVolume, 'How loud this layer is.')
 const DISTANCE = unit('distance', 'distance', 'Near and distinct to far, darker and diffuse in the space', (value) => formatAmount(value, 'Near', 'Far'), 'Far: quieter, darker, more room.')
 const PAN: ControlSpec = { key: 'pan', track: 'pan', tooltip: 'Where it is; toward a side it also narrows onto that side', description: 'Left to right. Off-center narrows it.', min: -1, max: 1, format: formatPan }
 const WEATHER = unit('weather', 'weather', 'How closely it follows the weather\'s gusts', (value) => formatAmount(value, 'Ignores', 'Fully'), 'Swells with gusts, fades in lulls.')
@@ -213,7 +213,7 @@ const CONTROLS: { [K in SoundscapeChannelKind]: ControlGroup[] } = {
       label: 'Sound',
       controls: [
         VOLUME,
-        unit('colour', 'color', 'The noise itself: deep brown, balanced pink, bright white, and every blend between', (value) => formatScale(value, COLOUR_POINTS)),
+        unit('colour', 'color', 'The noise itself: deep brown, balanced pink, bright white, and every blend between', (value) => formatScale(value, COLOUR_POINTS), 'Deep brown to bright white.'),
         { key: 'brightnessHz', track: 'bright', tooltip: 'Filter position', min: SOUNDSCAPE_NOISE_BRIGHTNESS_MIN_HZ, max: SOUNDSCAPE_NOISE_BRIGHTNESS_MAX_HZ, log: true, format: (value) => (value >= SOUNDSCAPE_NOISE_BRIGHTNESS_MAX_HZ * 0.99 ? 'Open' : formatHz(value)) },
         unit('focus', 'focus', 'A gentle low-pass to a narrow resonant band: a whistle at the brightness', (value) => formatAmount(value, 'Broad', 'Whistle')),
       ],
@@ -784,11 +784,11 @@ function SoundscapeParts({ preferences, onChange, framePresets = (grid) => grid,
                   presetExportHoldRef.current?.cancel()
                   presetExportHoldRef.current = null
                 }}
-                onPointerLeave={(event) => endTouchHold(event.pointerId)}
-                onMouseLeave={() => {
+                onPointerLeave={onPressLeave((event) => {
+                  endTouchHold(event.pointerId)
                   presetExportHoldRef.current?.cancel()
                   presetExportHoldRef.current = null
-                }}
+                })}
                 onContextMenu={(event) => {
                   event.preventDefault()
                   event.stopPropagation()
@@ -917,12 +917,12 @@ function SoundscapeParts({ preferences, onChange, framePresets = (grid) => grid,
                   channelDragRef.current = null
                   setVolumeDragChannelId(null)
                 }}
-                onPointerLeave={(event) => {
+                onPointerLeave={onPressLeave((event) => {
                   endChannelHold(event.pointerId, false)
                   // A touch is captured by the button it began on, so leaving
                   // its box is the volume drag's business, not an end.
                   if (event.pointerType !== 'touch') endTouchHold(event.pointerId)
-                }}
+                })}
                 onContextMenu={(event) => {
                   // The solo itself is decided on the release (endChannelHold).
                   event.preventDefault()

@@ -171,8 +171,8 @@
   opacity: 0.2;
 }
 
-/* A schedule entry docks its name, then delete (and the phone's help, its
-   app laying the row out on its own six columns). */
+/* A schedule entry docks its name, then delete (the phone's
+   app lays the row out on its own six columns). */
 .preset-dock-row.soundkeeper-schedule-dock-row {
   grid-template-columns: 1fr var(--entry-height);
 }

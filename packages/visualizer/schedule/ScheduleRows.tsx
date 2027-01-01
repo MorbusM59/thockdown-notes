@@ -29,13 +29,13 @@
  * - The "+": a tap adds an empty entry; a soundscape slid onto it from the
  *   presets adds one for that soundscape.
  */
-import { useEffect, useRef, useState, type DragEvent, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type DragEvent } from 'react'
 import { CompactScrollbarSlider } from '@thockdown/interaction/CompactScrollbarSlider'
 import { DockEntryRow } from '@thockdown/interaction/DockEntryRow'
 import { PresetGrid } from '@thockdown/interaction/PresetListControls'
 import { SOUNDSTAGE_KIND, type SoundstagePreferences } from '@thockdown/visualizer/shared/soundstages'
 import { OptionsFixedSection } from '@thockdown/interaction/OptionsFixedSection'
-import { armHold, HOLD_CONFIRM_MS } from '@thockdown/interaction/holdTiming'
+import { armHold, HOLD_CONFIRM_MS, onPressLeave } from '@thockdown/interaction/holdTiming'
 import { selectorDragType, useSelectorReorder } from '@thockdown/interaction/useSelectorReorder'
 import { type SoundscapePreset } from '@thockdown/soundscape/soundscape'
 import { musicSetMarkOf, type MusicSet } from '@thockdown/visualizer/shared/audioPlayer'
@@ -409,21 +409,20 @@ const MIX_ROWS: ReadonlyArray<ReadonlyArray<{ field: keyof ScheduleMix; label: s
 ]
 
 /**
- * The Schedules tab's dock while an entry is docked for editing (its EDIT
+ * The schedule's dock while an entry is docked for editing (its EDIT
  * button), where it is also heard (the audition, MobileSoundscapeApp): the
  * entry's name, renamed there as a song set's is, a hold on the bin to
- * delete it, and `trailing` (the help) last; then its MIX, in half-height
+ * delete it; then its MIX, in half-height
  * rows: the phone's volume, then the music's left of the soundscape's; then the soundstage
  * its music plays through, picked from every soundstage (picking one here
  * changes only the entry).
  */
-export function ScheduleDock({ schedule, editingId, soundstages, onChange, onEdit, trailing, masterVolumeName = 'phone' }: {
+export function ScheduleDock({ schedule, editingId, soundstages, onChange, onEdit, masterVolumeName = 'phone' }: {
   schedule: Schedule
   editingId: string
   soundstages: SoundstagePreferences
   onChange: (update: (schedule: Schedule) => Schedule) => void
   onEdit: (id: string | null) => void
-  trailing: ReactNode
   /** What the entry's first volume sets, as its track names it: the phone's media volume, or the desktop's master volume. */
   masterVolumeName?: string
 }) {
@@ -443,6 +442,7 @@ export function ScheduleDock({ schedule, editingId, soundstages, onChange, onEdi
     <div className="options-curve-rows options-dock-rows">
       <DockEntryRow
         className="preset-dock-row soundkeeper-schedule-dock-row"
+        entryId={entry.id}
         name={entry.name}
         takenNames={schedule.entries.filter((other) => other.id !== entry.id).map((other) => other.name)}
         onRename={(name) => onChange((current) => ({ ...current, entries: current.entries.map((candidate) => (candidate.id === entry.id ? { ...candidate, name } : candidate)) }))}
@@ -464,7 +464,7 @@ export function ScheduleDock({ schedule, editingId, soundstages, onChange, onEdi
           }}
           onPointerUp={cancelHold}
           onPointerCancel={cancelHold}
-          onMouseLeave={cancelHold}
+          onPointerLeave={onPressLeave(cancelHold)}
           onContextMenu={(event) => {
             event.preventDefault()
             event.stopPropagation()
@@ -472,7 +472,6 @@ export function ScheduleDock({ schedule, editingId, soundstages, onChange, onEdi
         >
           <span className="fa-solid fa-trash-can" aria-hidden="true" />
         </button>
-        {trailing}
       </DockEntryRow>
       {MIX_ROWS.map((row) => (
         <div key={row[0]!.field} className="soundkeeper-schedule-dock-sliders">
@@ -485,6 +484,7 @@ export function ScheduleDock({ schedule, editingId, soundstages, onChange, onEdi
                 max={100}
                 step={1}
                 trackLabel={track}
+                tooltipLabel={`${label} while this entry plays`}
                 ariaLabel={label}
                 formatValue={(value) => `${value}%`}
                 onCommit={(value) => edit({ mix: { ...entry.mix, [field]: value / 100 } })}

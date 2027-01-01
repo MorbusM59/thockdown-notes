@@ -1,8 +1,10 @@
+import { noteById } from '@thockdown/notes/store/noteById'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { MouseEvent, MutableRefObject } from 'react'
-import type { ChapterEntry } from '../shared/chapters'
-import type { NoteSummary } from '../shared/noteLifecycle'
+import type { MouseEvent } from 'react'
+import type { ChapterEntry } from '@thockdown/notes/store/chapters'
+import type { NoteSummary } from '@thockdown/notes/store/noteLifecycle'
 import { applyProtectedTagDestination } from '../shared/protectedTagActions'
+import type { TransitionLock } from '../shared/transitionLock'
 import { armHold, HOLD_CONFIRM_MS } from '@thockdown/interaction/holdTiming'
 
 /** Matches the sidebar's own right-click-hold gesture (useNoteProtectionActions.ts's NOTE_RIGHT_CLICK_HOLD_MS) -- same duration, so the two gestures feel identical even though this one shows both options at once instead of escalating a single primed action. */
@@ -21,13 +23,13 @@ export interface UseChapterPillActionsOptions {
   notes: NoteSummary[]
   /** The chapter-aware "menu identity" note -- every chapter this hook ever acts on belongs to it (a chapter has exactly one parent, ever), see useNoteChapters.ts's own doc comment. */
   menuIdentityNoteId: string | null
-  activeNoteId: string | null
   activateNote: (noteId: string, overrideCursorPos?: number) => Promise<void>
-  refreshNotes: (preferredId?: string | null) => Promise<string | null>
-  refreshChapters: () => Promise<void>
+  /** Whether the slot is still to show that note (slotNoteRequests.ts), for what follows a wait. */
+  wantsNote: (noteId: string) => boolean
+  refreshNotes: () => Promise<void>
   flushPendingSaveNow: () => Promise<void>
   persistenceReady: boolean
-  noteTransitionLockRef: MutableRefObject<boolean>
+  noteTransitionLockRef: TransitionLock
   /** Same handler the existing quick-right-click rename already calls -- a hold released before CHAPTER_PILL_SPLIT_HOLD_MS falls through to it unchanged. */
   startEditingChapterId: (chapterNoteId: string) => void
 }
@@ -37,6 +39,7 @@ export interface UseChapterPillActionsResult {
   splitArmedChapter: ChapterPillSplitArm | null
   handleChapterPillPointerDown: (event: MouseEvent<HTMLDivElement>, chapterNoteId: string) => void
   handleChapterPillPointerUp: (event: MouseEvent<HTMLDivElement>, chapterNoteId: string) => void
+  handleChapterPillPointerLeave: () => void
   handleChapterPillMouseLeave: (chapterNoteId: string) => void
   handleChapterPillContextMenu: (event: MouseEvent<HTMLDivElement>) => void
   handleArchiveChapterClick: (chapterNoteId: string) => void
@@ -69,10 +72,9 @@ export function useChapterPillActions({
   chapters,
   notes,
   menuIdentityNoteId,
-  activeNoteId,
   activateNote,
+  wantsNote,
   refreshNotes,
-  refreshChapters,
   flushPendingSaveNow,
   persistenceReady,
   noteTransitionLockRef,
@@ -129,10 +131,7 @@ export function useChapterPillActions({
   // per-mini-pill handler needed.
   const handleChapterPillMouseLeave = useCallback((chapterNoteId: string) => {
     setSplitArmedChapter((previous) => (previous?.chapterNoteId === chapterNoteId ? null : previous))
-    if (holdTimerRef.current?.chapterNoteId === chapterNoteId) {
-      clearHoldTimer()
-    }
-  }, [clearHoldTimer])
+  }, [])
 
   const handleChapterPillContextMenu = useCallback((event: MouseEvent<HTMLDivElement>) => {
     event.preventDefault()
@@ -148,18 +147,16 @@ export function useChapterPillActions({
       try {
         await flushPendingSaveNow()
 
-        const summary = notes.find((note) => note.id === chapterNoteId)
+        const summary = noteById(notes, chapterNoteId)
         await applyProtectedTagDestination(chapterNoteId, summary?.tags ?? [], 'archived')
         await window.thockdownChapters!.detachChapter(menuIdentityNoteId, chapterNoteId)
 
-        await refreshChapters()
-        const wasActive = activeNoteId === chapterNoteId
-        await refreshNotes(wasActive ? menuIdentityNoteId : activeNoteId)
+        await refreshNotes()
 
         // Same landing spot as delete: an archived chapter leaves the live
         // chapter bar too (see detachChapter), so there's nothing left here
         // to keep showing.
-        if (wasActive) {
+        if (wantsNote(chapterNoteId)) {
           await activateNote(menuIdentityNoteId)
         }
       } catch (error) {
@@ -168,7 +165,7 @@ export function useChapterPillActions({
         noteTransitionLockRef.current = false
       }
     })()
-  }, [persistenceReady, menuIdentityNoteId, noteTransitionLockRef, flushPendingSaveNow, notes, refreshChapters, refreshNotes, activeNoteId, activateNote])
+  }, [persistenceReady, menuIdentityNoteId, noteTransitionLockRef, flushPendingSaveNow, notes, refreshNotes, activateNote, wantsNote])
 
   const handleDeleteChapterClick = useCallback((chapterNoteId: string) => {
     setSplitArmedChapter(null)
@@ -180,18 +177,16 @@ export function useChapterPillActions({
       try {
         await flushPendingSaveNow()
 
-        const summary = notes.find((note) => note.id === chapterNoteId)
+        const summary = noteById(notes, chapterNoteId)
         await applyProtectedTagDestination(chapterNoteId, summary?.tags ?? [], 'deleted')
         await window.thockdownChapters!.detachChapter(menuIdentityNoteId, chapterNoteId)
 
-        await refreshChapters()
-        const wasActive = activeNoteId === chapterNoteId
-        await refreshNotes(wasActive ? menuIdentityNoteId : activeNoteId)
+        await refreshNotes()
 
         // The deleted chapter can no longer be displayed -- fall back to its
         // parent, same as handleCollapseChapterIntoPrevious's own "nothing
         // left to show, go to the parent" landing spot.
-        if (wasActive) {
+        if (wantsNote(chapterNoteId)) {
           await activateNote(menuIdentityNoteId)
         }
       } catch (error) {
@@ -200,12 +195,13 @@ export function useChapterPillActions({
         noteTransitionLockRef.current = false
       }
     })()
-  }, [persistenceReady, menuIdentityNoteId, noteTransitionLockRef, flushPendingSaveNow, notes, refreshChapters, refreshNotes, activeNoteId, activateNote])
+  }, [persistenceReady, menuIdentityNoteId, noteTransitionLockRef, flushPendingSaveNow, notes, refreshNotes, activateNote, wantsNote])
 
   return {
     splitArmedChapter,
     handleChapterPillPointerDown,
     handleChapterPillPointerUp,
+    handleChapterPillPointerLeave: clearHoldTimer,
     handleChapterPillMouseLeave,
     handleChapterPillContextMenu,
     handleArchiveChapterClick,

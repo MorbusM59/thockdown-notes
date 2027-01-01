@@ -1,7 +1,7 @@
-import type { DocumentImage } from './DocumentImages'
-import { parseImageMarkdown } from './MarkdownImageTransforms'
-import { formatImageLayout, parseImageTitle } from '../shared/imageLayout'
-import type { ImageSourceRequest, ImageSourceResult } from '../shared/images'
+import type { DocumentImage } from '@thockdown/notes/text/DocumentImages'
+import { parseImageMarkdown } from '@thockdown/notes/editor/MarkdownImageTransforms'
+import { formatImageLayout, parseImageTitle } from '@thockdown/notes/images/imageLayout'
+import type { ImageSourceRequest, ImageSourceResult } from '@thockdown/notes/images/images'
 
 // THE IMAGE BUTTON'S TWO REWRITES of a note's text, pure and tested: storing
 // turns every image that points somewhere (a URL or a file path) into a

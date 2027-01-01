@@ -1,13 +1,12 @@
 import { encodeTooltip } from '@thockdown/interaction/tooltipContent'
-import { armHold, HOLD_CONFIRM_MS } from '@thockdown/interaction/holdTiming'
+import { armHold, HOLD_CONFIRM_MS, onPressLeave } from '@thockdown/interaction/holdTiming'
 import { memo, useCallback, useMemo, useRef, useState, type CSSProperties, type DragEvent, type MouseEvent, type PointerEvent } from 'react'
 import { CategoryTree, type CategoryTreeFolds } from '../components/CategoryTree'
 import { HoverActions, type HoverAction } from '@thockdown/interaction/HoverActions'
-import { IMAGE_DRAG_MIME_TYPE, IMAGE_DRAG_TRASHED_MIME_TYPE, isImageTrashed, type NoteImageUse, type StoredImageSummary } from '../shared/images'
-import { cssInset, parseImageTitle, type ImageInset } from '../shared/imageLayout'
+import { IMAGE_DRAG_MIME_TYPE, IMAGE_DRAG_TRASHED_MIME_TYPE, isImageTrashed, type NoteImageUse, type StoredImageSummary } from '@thockdown/notes/images/images'
+import { cssInset, parseImageTitle, type ImageInset } from '@thockdown/notes/images/imageLayout'
 import { armPointerDrag } from '@thockdown/interaction/pointerDrag'
-import { localImageSrc } from '../shared/localImages'
-import { isRemoteImageSrc, useRemoteImagesAllowed } from '../shared/remoteImages'
+import { externalImageSrc, useRemoteImagesAllowed } from '@thockdown/notes/images/remoteImages'
 import { buildTagHierarchy } from '../shared/tagHierarchy'
 import { groupCardsBySection, imagesInView, imageUseCards, type ImageLibraryView, type ImageUseCard } from './imageLibraryViews'
 import { purgeImage, setImageTrashed, useImageLibrary } from './imageLibraryStore'
@@ -15,22 +14,20 @@ import { purgeImage, setImageTrashed, useImageLibrary } from './imageLibraryStor
 // THE SIDEBAR IN IMAGE MODE (App.tsx, `sidebarShowsImages`): what each view
 // lists is in imageLibraryViews.ts.
 //
-// Images in Order and Images by Section are about the CURRENT NOTE: a left
-// click goes to the image there, the X takes it out of the note, and an
-// external image (a URL or a file path) is listed too, under a globe, where
-// holding the left button stores it in the app. The Image Archive is the
-// collection: a left click puts the image at the caret (into the empty
-// `![]()` the toolbar's image button leaves, or as a new reference), and its
-// cards have the trash button. In every view, HOLDING THE RIGHT BUTTON shows
-// a stored image in the slot; a right TAP shows the image whole instead (in
-// Images in Order the card grows to the image's proportions, in a tree the
-// image opens beneath the row), and a second tap, or expanding another, folds
-// it again.
+// Images in Order and Images by Section are about the CURRENT NOTE: a click
+// goes to the image there, the X takes it out of the note, and an external
+// image (a URL or a file path) is listed too, under a globe, where holding
+// stores it in the app. The Image Archive and the trash are the collection: a
+// click opens the image in the active slot. A stored image goes into a note
+// by being dragged there. In every view a right click shows the image whole
+// (in Images in Order and the trash the card grows to the image's
+// proportions, in a tree the image opens beneath the row), and a second one,
+// or expanding another, folds it again.
 
-interface ImageLibraryListProps {
+export interface ImageLibraryListProps {
   view: ImageLibraryView
   searchQuery: string
-  /** The current note's images (shared/images.ts's imageUsesIn). */
+  /** The current note's images (packages/notes/images/images.ts's imageUsesIn). */
   uses: readonly NoteImageUse[]
   /** The image the active slot shows, if it shows one. */
   shownImageId: string | null
@@ -79,11 +76,6 @@ function CardImage({ src, inset, className }: { src: string; inset: ImageInset |
   return <img className={className} src={src} alt="" aria-hidden="true" draggable={false} style={inset ? { objectViewBox: cssInset(inset) } as CSSProperties : undefined} />
 }
 
-/** What a card for an external image shows: a file on disk always, a web image only when remote images are allowed. */
-function externalCardSrc(src: string, remoteAllowed: boolean): string | null {
-  return localImageSrc(src) ?? (remoteAllowed && isRemoteImageSrc(src) ? src : null)
-}
-
 /** A card's name: the stored image's id, or a globe and EXTERNAL. */
 function CardTitle({ image }: { image: StoredImageSummary | null }) {
   return image ? <>{image.id}</> : <><span className="fa-solid fa-globe" aria-hidden="true" /> EXTERNAL</>
@@ -127,9 +119,7 @@ function useCardPress({ onClick, onLeftHold, onRightTap }: CardPress, draggable:
     },
     onPointerUp: cancel,
     onPointerCancel: cancel,
-    // Leaving is the hover vocabulary, not the press one: a finger lifting
-    // fires pointerleave, which would end every prime the moment it was set.
-    onMouseLeave: cancel,
+    onPointerLeave: onPressLeave(cancel),
     onClick: () => {
       if (heldRef.current) return
       onClick?.()
@@ -171,20 +161,27 @@ function actionsForUse(card: ImageUseCard, onOpen: (id: string) => void, onRemov
   ]
 }
 
-/** A card with the image behind its text: Images in Order and the trash. */
-/** A card's tooltip: a click shows the image, the other presses as gestures. `label` (a use's alt text) leads when given. */
+function trashActions(image: StoredImageSummary): HoverAction[] {
+  // A trashed image a note still uses cannot be deleted: that note would break.
+  return [
+    { icon: 'fa-rotate-left', label: 'Take out of the trash', onHold: () => { void setImageTrashed(image.id, false) } },
+    ...(image.useCount > 0 ? [] : [{ icon: 'fa-trash-can', label: 'Delete for good', onHold: () => { void purgeImage(image.id) } }]),
+  ]
+}
+
+/** A card's tooltip, naming its presses (see the top of the file). `label` (a use's alt text) leads when given. */
 function imageCardTooltip(image: StoredImageSummary | null, use: NoteImageUse | null, label?: string): string {
   const lead = [label, use && !image ? use.src : undefined].filter(Boolean).join('. ')
-  const intention = lead ? `${lead}\nSee the image` : 'See the image'
-  if (!use) return encodeTooltip({ intention, gestures: [{ press: 'drag', intention: 'Put it into a note' }, { press: 'holdRight', intention: 'Show it' }] })
+  if (!use) return encodeTooltip({ intention: 'Open it', gestures: [{ press: 'right', intention: 'See it whole' }, { press: 'drag', intention: 'Put it into a note' }] })
   return encodeTooltip({
-    intention,
+    intention: lead ? `${lead}\nGo to it` : 'Go to it',
     gestures: image
-      ? [{ press: 'right', intention: 'Go to it' }, { press: 'holdRight', intention: 'Show it' }]
-      : [{ press: 'right', intention: 'Go to it' }, { press: 'hold', intention: 'Store it in the app' }],
+      ? [{ press: 'right', intention: 'See it whole' }]
+      : [{ press: 'right', intention: 'See it whole' }, { press: 'hold', intention: 'Store it in the app' }],
   })
 }
 
+/** A card with the image behind its text: Images in Order and the trash. */
 const ImageCard = memo(function ImageCard({ image, use, isActive, expanded, press, actions, nameFirst = false }: {
   image: StoredImageSummary | null
   /** The image's place in the note; null in the trash. */
@@ -199,7 +196,7 @@ const ImageCard = memo(function ImageCard({ image, use, isActive, expanded, pres
 }) {
   const handlers = useCardPress(press, image !== null)
   const remoteAllowed = useRemoteImagesAllowed()
-  const src = image ? image.src : use ? externalCardSrc(use.src, remoteAllowed) : null
+  const src = image ? image.src : use ? externalImageSrc(use.src, remoteAllowed) : null
   const part = shownPart(image, use)
   const style = part.width > 0 ? { '--image-ratio': part.height / part.width } as CSSProperties : undefined
   const tooltip = imageCardTooltip(image, use)
@@ -251,7 +248,7 @@ const ImageTreeCard = memo(function ImageTreeCard({ image, use, isActive, expand
 }) {
   const handlers = useCardPress(press, image !== null)
   const remoteAllowed = useRemoteImagesAllowed()
-  const src = image ? image.src : use ? externalCardSrc(use.src, remoteAllowed) : null
+  const src = image ? image.src : use ? externalImageSrc(use.src, remoteAllowed) : null
   const part = shownPart(image, use)
   const previewing = expanded && src !== null
   const tooltip = imageCardTooltip(image, use, use?.alt)
@@ -307,6 +304,12 @@ export const ImageLibraryList = memo(function ImageLibraryList({ view, searchQue
     onRightTap: () => toggleExpanded(id),
   }), [onOpen, toggleExpanded])
 
+  // Built per card once per list, so a caret moving between images renders the two cards it concerns.
+  const pressByCard = useMemo(() => new Map(cards.map((card) => [card, { press: pressFor(card), actions: actionsForUse(card, onOpen, onRemove) }])), [cards, onOpen, onRemove, pressFor])
+  const pressByImage = useMemo(() => new Map(libraryImages.map((image) => [image, {
+    press: libraryPress(image.id),
+    actions: view === 'trash' ? trashActions(image) : [{ icon: 'fa-trash-can', label: 'Put in the trash', onHold: () => { void setImageTrashed(image.id, true) } }],
+  }])), [libraryImages, libraryPress, view])
   const sectionGroups = useMemo(() => (view === 'category' ? groupCardsBySection(cards) : null), [cards, view])
   // The archive is the notes' tree: an image sits in one place, by the order of its tags.
   const tagGroups = useMemo(() => (view === 'archive' ? buildTagHierarchy(libraryImages, (image) => image.tags) : null), [libraryImages, view])
@@ -322,10 +325,9 @@ export const ImageLibraryList = memo(function ImageLibraryList({ view, searchQue
       use={card.use}
       isActive={isActiveUse(card)}
       expanded={expandedKey === card.key}
-      press={pressFor(card)}
-      actions={actionsForUse(card, onOpen, onRemove)}
+      {...pressByCard.get(card)!}
     />
-  ), [expandedKey, isActiveUse, onOpen, onRemove, pressFor])
+  ), [expandedKey, isActiveUse, pressByCard])
   const renderImageTreeCard = useCallback((image: StoredImageSummary) => (
     <ImageTreeCard
       key={image.id}
@@ -333,10 +335,9 @@ export const ImageLibraryList = memo(function ImageLibraryList({ view, searchQue
       use={null}
       isActive={image.id === shownImageId}
       expanded={expandedKey === image.id}
-      press={libraryPress(image.id)}
-      actions={[{ icon: 'fa-trash-can', label: 'Put in the trash', onHold: () => { void setImageTrashed(image.id, true) } }]}
+      {...pressByImage.get(image)!}
     />
-  ), [expandedKey, libraryPress, shownImageId])
+  ), [expandedKey, pressByImage, shownImageId])
 
   if (!loaded) return null
   if ((isNoteView ? cards.length : libraryImages.length) === 0) {
@@ -356,8 +357,7 @@ export const ImageLibraryList = memo(function ImageLibraryList({ view, searchQue
             use={card.use}
             isActive={isActiveUse(card)}
             expanded={expandedKey === card.key}
-            press={pressFor(card)}
-            actions={actionsForUse(card, onOpen, onRemove)}
+            {...pressByCard.get(card)!}
           />
         ))}
       </>
@@ -366,26 +366,17 @@ export const ImageLibraryList = memo(function ImageLibraryList({ view, searchQue
   if (view === 'trash') {
     return (
       <>
-        {libraryImages.map((image) => {
-          // A trashed image a note still uses cannot be deleted: that note would break.
-          const isUsed = image.useCount > 0
-          const actions: HoverAction[] = [
-            { icon: 'fa-rotate-left', label: 'Take out of the trash', onHold: () => { void setImageTrashed(image.id, false) } },
-            ...(isUsed ? [] : [{ icon: 'fa-trash-can', label: 'Delete for good', onHold: () => { void purgeImage(image.id) } }]),
-          ]
-          return (
-            <ImageCard
-              key={image.id}
-              image={image}
-              use={null}
-              isActive={image.id === shownImageId}
-              expanded={expandedKey === image.id}
-              press={libraryPress(image.id)}
-              actions={actions}
-              nameFirst
-            />
-          )
-        })}
+        {libraryImages.map((image) => (
+          <ImageCard
+            key={image.id}
+            image={image}
+            use={null}
+            isActive={image.id === shownImageId}
+            expanded={expandedKey === image.id}
+            {...pressByImage.get(image)!}
+            nameFirst
+          />
+        ))}
       </>
     )
   }

@@ -2,15 +2,15 @@
  * What the native session's media controls step through, and how the page
  * follows them (MobileSoundscapeApp.tsx).
  *
- * The cycle is the desktop's (soundscapeCycle: every factory soundscape,
- * then the user's own). The page is always on an entry: the soundscape
+ * They step through every soundscape in the listener's own order
+ * (`orderedSoundscapePresets`), as the desktop's button does. The page is always on an entry: the soundscape
  * that plays (`activePresetId`), whose edits are written to it.
  */
 import { soundscapeConfiguration } from '@thockdown/soundscape/SoundscapeEngine'
 import {
   activeSoundscape,
   cloneSettings,
-  soundscapeCycle,
+  soundscapePresets,
   type SoundscapePreferences,
   type SoundscapePreset,
 } from '@thockdown/soundscape/soundscape'
@@ -65,7 +65,7 @@ export function followSession(
 ): SoundscapePreferences {
   let next = preferences
   if (state.currentId !== null && state.currentId !== currentEntryId(preferences)) {
-    const preset = soundscapeCycle(preferences).find((candidate) => candidate.id === state.currentId)
+    const preset = soundscapePresets(preferences).find((candidate) => candidate.id === state.currentId)
     // Exactly the soundscape the session now plays, so the engine's next
     // configuration is the one already in force: not applySoundscapePreset,
     // which carries a soloed channel across, while the session switched

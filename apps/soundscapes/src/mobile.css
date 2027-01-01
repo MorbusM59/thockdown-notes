@@ -59,6 +59,9 @@ body {
    it previews the font rather than being an icon. */
 .mobile-app-shell .typography-grid > * {
   aspect-ratio: 1;
+  /* A side dock's cells are narrower than the desktop's button. */
+  min-width:    0;
+  min-height:   0;
 }
 
 .mobile-app-shell {
@@ -92,8 +95,7 @@ body {
 }
 
 /* The active soundscape docks into the same six-cell grid as its presets:
-   one cell for the mark, two for the name and one for each action, the last
-   being help. */
+   one cell for the mark, three for the name and one for each action. */
 .mobile-app-shell .preset-dock-row {
   grid-template-columns: repeat(6, minmax(0, 1fr));
   column-gap: var(--toolbar-options-gap);
@@ -109,26 +111,71 @@ body {
   font-size: var(--mobile-button-icon-size);
 }
 
-.mobile-app-shell .preset-dock-row .options-curve-cell > .fa-solid,
-.mobile-app-shell .preset-dock-row > .soundkeeper-dock-info {
+.mobile-app-shell .preset-dock-row .options-curve-cell > .fa-solid {
   font-size: var(--mobile-button-icon-size);
 }
 
 .mobile-app-shell .preset-dock-row > .options-dock-entry-name {
-  grid-column: span 2;
+  grid-column: span 3;
   aspect-ratio: auto;
 }
 
-/* A schedule entry docks its name over four cells, then delete and help. */
+/* A section row's factory presets, over as many cells as there are of them. */
+.mobile-app-shell .sidebar-section-row > .options-loadout-grid > .button-group {
+  aspect-ratio: auto;
+}
+
+/* A PRESET BAR (the Keyboard and Layouts tabs): the same row in a section row's
+   frame, above the keys or in the dock's place: its buttons as low as that row's,
+   the name over what the mark and the actions leave. */
+.sidebar-section-row > .options-dock-rows {
+  flex: 1 1 auto;
+}
+
+.mobile-app-shell .sidebar-section-row .preset-dock-row {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  grid-auto-rows:        var(--section-row-height);
+}
+
+/* With the keyboard's "123" before it, in the same eight cells as the other bars over the keys. */
+.mobile-app-shell .sidebar-section-row .preset-dock-row:has(> .mobile-key-page) { grid-template-columns: repeat(8, minmax(0, 1fr)); }
+.mobile-app-shell .sidebar-section-row .preset-dock-row:has(> .mobile-key-page) > .options-dock-entry-name { grid-column: span 4; }
+
+.mobile-app-shell .sidebar-section-row .preset-dock-row > * {
+  aspect-ratio: auto;
+}
+
+.mobile-app-shell .sidebar-section-row .preset-dock-row > .options-curve-display.options-dock-entry-name {
+  display:       block;
+  line-height:   calc(var(--section-row-height) - 2px);
+  overflow-wrap: normal;
+  white-space:   nowrap;
+}
+
+.mobile-app-shell .sidebar-section-row .preset-dock-row.is-only-named > .options-dock-entry-name {
+  grid-column: span 5;
+}
+
+.mobile-app-shell .sidebar-section-row .preset-dock-row.is-only-named > .options-dock-entry-icon {
+  display: flex;
+  padding: 0;
+}
+
+.mobile-app-shell .sidebar-section-row .preset-dock-row > .options-dock-entry-icon,
+.mobile-app-shell .sidebar-section-row .preset-dock-row > .options-curve-cell > .fa-solid {
+  font-size: var(--section-row-glyph);
+}
+
+/* A schedule entry docks its name over five cells, then delete. */
 .mobile-app-shell .preset-dock-row.soundkeeper-schedule-dock-row > .options-dock-entry-name {
-  grid-column: span 4;
+  grid-column: span 5;
 }
 
 /* The open song set docks on the dashboard's grid: twelve chip columns, two
    chip rows, so a regular button is two by two and a half-height one two by
    one. Left to right: the grouping pair (artist over folder, as the pairs
    beside the dashboard's play button), the mark, the name with its count
-   over the add buttons (files, folder) and delete, then help. The chip is
+   over the add buttons (files, folder), then delete. The chip is
    measured on the dock (a box's cqw resolves against its ANCESTOR). */
 .mobile-app-shell .options-music-set-list-dock {
   container-type: inline-size;
@@ -152,10 +199,9 @@ body {
 .mobile-app-shell .options-music-set-row > .options-music-set-grouping-folder { grid-area: 2 / 1 / span 1 / span 2; }
 .mobile-app-shell .options-music-set-row > .options-dock-entry-icon           { grid-area: 1 / 3 / span 2 / span 2; }
 .mobile-app-shell .options-music-set-row > .options-dock-entry-name           { grid-area: 1 / 5 / span 1 / span 6; }
-.mobile-app-shell .options-music-set-row > .options-music-set-add-files       { grid-area: 2 / 5 / span 1 / span 2; }
-.mobile-app-shell .options-music-set-row > .options-music-set-add-folder      { grid-area: 2 / 7 / span 1 / span 2; }
-.mobile-app-shell .options-music-set-row > .options-music-set-delete          { grid-area: 2 / 9 / span 1 / span 2; }
-.mobile-app-shell .options-music-set-row > .soundkeeper-dock-info                  { grid-area: 1 / 11 / span 2 / span 2; }
+.mobile-app-shell .options-music-set-row > .options-music-set-add-files       { grid-area: 2 / 5 / span 1 / span 3; }
+.mobile-app-shell .options-music-set-row > .options-music-set-add-folder      { grid-area: 2 / 8 / span 1 / span 3; }
+.mobile-app-shell .options-music-set-row > .options-music-set-delete          { grid-area: 1 / 11 / span 2 / span 2; }
 
 /* The name is one line at half height: the title cut by its ellipsis, the count kept whole. */
 .mobile-app-shell .preset-dock-row.options-music-set-row > .options-curve-display.options-dock-entry-name {
@@ -165,30 +211,13 @@ body {
 }
 
 .mobile-app-shell .options-music-set-row .options-dock-entry-name.has-suffix > .options-dock-entry-title {
-  display:       inline;
-  min-width:     0;
-  overflow:      hidden;
-  text-overflow: ellipsis;
-  white-space:   nowrap;
-}
-
-.mobile-app-shell .options-music-set-row .options-dock-entry-suffix {
+  display:     flex;
   white-space: nowrap;
 }
 
 /* Half-height buttons carry the dashboard chips' smaller icon. */
-.mobile-app-shell .options-music-set-row > [class*='options-music-set-'] > .fa-solid {
+.mobile-app-shell .options-music-set-row > [class*='options-music-set-']:not(.options-music-set-delete) > .fa-solid {
   font-size: calc(var(--mobile-button-icon-size) * 0.75);
-}
-
-/* A count after a name ("Chill (42)") wraps with it rather than keeping its
-   own line: the name breaks where it must, the count never inside itself. */
-.mobile-app-shell .preset-dock-row .options-dock-entry-name.has-suffix > .options-dock-entry-title {
-  display: -webkit-box;
-}
-
-.mobile-app-shell .preset-dock-row .options-dock-entry-suffix {
-  white-space: normal;
 }
 
 /* The Songs dock: the indexing bar while songs are read, the groupings, then
@@ -207,7 +236,7 @@ body {
   font-size: calc(15px * var(--ui-font-scale));
 }
 
-/* Two cells are narrow for a name, so it breaks onto at most two lines,
+/* Three cells are narrow for a name, so it breaks onto at most two lines,
    then an ellipsis, centered both ways, with the time left under it. (The
    dashboard's song is not: its lines never wrap, soundkeeper.css.) */
 .mobile-app-shell .preset-dock-row > .options-curve-display.options-dock-entry-name {
@@ -299,6 +328,16 @@ body {
    rather than the desktop's slider-track height, and text to match. */
 .mobile-app-shell .options-curve-rows {
   --entry-height: 44px;
+}
+
+/* A curve's points are rows of half that height, their icons with them (sized
+   by the height); the buttons keep a full row's width, for a finger. */
+.mobile-app-shell .options-curve-editor .options-curve-rows {
+  --entry-height: 22px;
+}
+
+.mobile-app-shell .options-curve-editor :is(.options-curve-row, .options-curve-header) {
+  grid-template-columns: 0.8fr 1.5fr 1.5fr 1.1fr 44px 44px;
 }
 
 .mobile-app-shell .options-curve-cell {
@@ -398,9 +437,6 @@ html[data-beat-pane] .visualizer-page > .editor-beat-pane.has-grid {
   height: calc((100cqw - (5 * var(--toolbar-options-gap))) / 6);
 }
 
-/* Help sits at the bottom right of every dock: the last column of its row (the dashboard places its own). */
-.mobile-app-shell .soundkeeper-dock-info { grid-column: 6; }
-
 /* ONE FIELD HEIGHT for the docks' text rows: the icon picker's filter and the
    indexing bar. The text's height plus a regular spacing above and below,
    and the field's border. */
@@ -493,12 +529,12 @@ html[data-beat-pane] .visualizer-page > .editor-beat-pane.has-grid {
 .mobile-app-shell .visualizer-orientation-arrow:is(.is-up, .is-down) { width: 0.6em; height: 0.35em; }
 .mobile-app-shell .visualizer-orientation-arrow:is(.is-left, .is-right) { width: 0.35em; height: 0.6em; }
 
-.dashboard-help-entry {
+.divider-entry {
   font-size: calc(13px * var(--ui-font-scale));
   color: var(--color-text-80);
 }
 
-.dashboard-help-entry h3 {
+.divider-entry h3 {
   margin-bottom: 0;
   font-size: 1em;
   font-weight: normal;
@@ -506,7 +542,7 @@ html[data-beat-pane] .visualizer-page > .editor-beat-pane.has-grid {
   overflow-wrap: anywhere;
 }
 
-.dashboard-help-icon {
+.divider-entry-icon {
   flex: none;
   margin-right: auto;
   font-size: 1.25em;
@@ -514,13 +550,612 @@ html[data-beat-pane] .visualizer-page > .editor-beat-pane.has-grid {
   letter-spacing: normal;
 }
 
-.dashboard-help-entry p {
+.divider-entry p {
   margin: var(--spacing-regular) var(--spacing-regular) 0;
   line-height: 1.45;
 }
 
-.dashboard-help-entry strong {
+.divider-entry strong {
   font-weight: 600;
-  color: var(--color-text);
+  color: var(--color-text-base);
 }
 
+
+/* THE OPEN NOTE (MobileReader.tsx, MobileEditor.tsx) fills the panel, over the base the
+   desktop's reader lies on (.visualizer-page above): the panel's own surface
+   and texture are the sidebar's. */
+.mobile-reader {
+  position: relative;
+  z-index:  2;
+  flex:     1 1 auto;
+  min-width: 0;
+  height:   100%;
+  background:
+    linear-gradient(var(--palette-parchment-lightest), var(--palette-parchment-lightest)),
+    var(--background-color-root);
+}
+
+/* The page is moved by the app's own scrolling, never by the browser's. */
+.mobile-reader .markdown-preview {
+  scroll-behavior: auto;
+  scrollbar-width: none;
+}
+
+.mobile-reader .markdown-preview::-webkit-scrollbar {
+  display: none;
+}
+
+/* A note read full screen: its text alone, between the camera's cutout and
+   where the dock ends, clear of the navigation buttons' place although they
+   are hidden (useDisplayMode.ts). The dock lies over the bottom of it while a
+   tap has it shown, so the text stays where it is. */
+.mobile-soundscape-shell.is-reader-full {
+  --reader-full-end: calc(max(env(safe-area-inset-bottom), var(--navigation-bar-height, 0px)) + var(--spacing-regular));
+  position: relative;
+  padding:  env(safe-area-inset-top) 0 var(--reader-full-end);
+}
+
+.is-reader-full > .mobile-tab-selector,
+.is-reader-full > .sidebar-section-row,
+.is-reader-full .sidebar-scrollbar-slot,
+.is-reader-full:not(.is-dock-shown) .sidebar-plain-dock {
+  display: none;
+}
+
+.is-reader-full .sidebar-scroll-frame {
+  border-color: transparent;
+}
+
+.is-reader-full .sidebar-plain-dock {
+  position:   absolute;
+  inset:      auto 0 0;
+  z-index:    4;
+  padding:    var(--spacing-regular) var(--spacing-regular) var(--reader-full-end) 0;
+  background:
+    linear-gradient(var(--palette-parchment-lightest), var(--palette-parchment-lightest)),
+    var(--background-color-root);
+}
+
+/* THE PHONE ON ITS SIDE, for an open note (MobileSoundscapeApp.tsx's
+   `landscape`): the note stands between two side docks, each half as wide as
+   the screen is upright and out to the screen's edge, the camera's side like the
+   other (Joe, 2027-01-01). The section bar is split over their tops, and the dock
+   or the keyboard over their feet; both lie across the whole width over the
+   note's frame, the middle left to it. Every length that goes by the width of
+   the row upright goes by `--upright` here. */
+.mobile-soundscape-shell.is-landscape {
+  --upright:    100vh;
+  --side:       calc(var(--upright) / 2);
+  /* What stands in a side dock: clear of the screen's edge and of the note. */
+  --side-room:  calc(var(--side) - 2 * var(--spacing-regular));
+  --row-inset:  calc(var(--toolbar-options-gap) + 1px);
+  --bar-height: calc(var(--section-row-height) + 2 * var(--row-inset));
+  --view-cell:  calc((var(--upright) - 6 * var(--spacing-regular) - var(--spacing-small)) / 6);
+  --section-row-height: round(down, calc((var(--view-cell) - var(--spacing-small)) / 2), 1px);
+  position: relative;
+  padding:  0;
+  margin:   0;
+}
+
+.is-landscape > .mobile-tab-selector { display: none; }
+
+.is-landscape .sidebar-section-row {
+  --view-cell:     inherit;
+  position:        relative;
+  background:      none;
+  border-color:    transparent;
+  box-shadow:      none;
+  container-type:  normal;
+  pointer-events:  none;
+}
+
+.is-landscape > .sidebar-section-row {
+  position: absolute;
+  inset:    var(--spacing-regular) var(--spacing-regular) auto;
+  z-index:  4;
+  margin:   0;
+}
+
+/* Its frame, one for each side. */
+.is-landscape .sidebar-section-row::before,
+.is-landscape .sidebar-section-row::after {
+  content:       '';
+  position:      absolute;
+  z-index:       -1;
+  inset-block:   -1px;
+  box-sizing:    border-box;
+  width:         var(--side-room);
+  background:    #FFFFFF66;
+  border:        1px solid var(--btn-border-default);
+  border-radius: var(--border-radius-small);
+  box-shadow:    var(--box-shadow-regular-light);
+}
+
+.is-landscape .sidebar-section-row::before { left: -1px; }
+.is-landscape .sidebar-section-row::after  { right: -1px; }
+.is-landscape .sidebar-section-row         { isolation: isolate; }
+
+/* Half of its cells on each side: the first of the second half goes past the middle, and the others follow. */
+.notes-sidebar.is-landscape .sidebar-section-row > .options-loadout-grid {
+  --side-cells: 3;
+  --cell: calc((var(--side-room) - 2 * var(--row-inset) - (var(--side-cells) - 1) * var(--toolbar-options-gap)) / var(--side-cells));
+  grid-template-columns: repeat(var(--side-cells), var(--cell)) minmax(0, 1fr) repeat(var(--side-cells), var(--cell));
+}
+
+.notes-sidebar.is-landscape .mobile-keyboard-dock .sidebar-section-row > .options-loadout-grid { --side-cells: 4; }
+.is-landscape > .sidebar-section-row > .options-loadout-grid > :nth-child(6n + 4)               { grid-column-start: 5; }
+.is-landscape .mobile-keyboard-dock .sidebar-section-row > .options-loadout-grid > :nth-child(8n + 5) { grid-column-start: 6; }
+.is-landscape .sidebar-section-row > .options-loadout-grid > *                                  { pointer-events: auto; }
+
+.is-landscape .sidebar-scroll-frame {
+  box-sizing:    border-box;
+  width:         auto;
+  margin-inline: var(--side);
+  padding-block: var(--spacing-regular);
+}
+
+.is-landscape .sidebar-content {
+  border-left:   var(--backdrop-surface-border);
+  border-radius: var(--border-radius-regular);
+}
+
+.is-landscape .sidebar-plain-dock {
+  position:       absolute;
+  inset:          auto 0 0;
+  z-index:        4;
+  padding:        0 var(--spacing-regular) var(--spacing-regular);
+  pointer-events: none;
+}
+
+/* The keyboard, as large as what the two bars above it leave. Two rows of
+   buttons have the section bar's place as well, so that the keys stay. */
+.is-landscape .mobile-keyboard-dock {
+  --notice-top: var(--bar-height);
+  position: relative;
+  margin:   0 calc(-1 * var(--spacing-regular)) calc(-1 * var(--spacing-regular));
+}
+
+/* There is no room above the bars, so a notice lies over the left half's keys until it is tapped. */
+.is-landscape .mobile-keyboard-dock:has(.has-rows) { --notice-top: calc(2 * var(--bar-height)); }
+.is-landscape .mobile-keyboard-dock > .options-music-add-notice {
+  position:       absolute;
+  top:            calc(var(--notice-top) + var(--spacing-regular));
+  left:           0;
+  z-index:        1;
+  box-sizing:     border-box;
+  width:          var(--side-room);
+  pointer-events: auto;
+}
+
+.is-landscape .mobile-keyboard-dock > .thumb-keyboard {
+  height: calc(100vh - 2 * var(--bar-height) - 2.5 * var(--spacing-regular));
+}
+
+.is-landscape .mobile-keyboard-dock > .sidebar-section-row { margin-bottom: 0; }
+.is-landscape:has(.mobile-keyboard-dock .has-rows) > .sidebar-section-row { visibility: hidden; }
+
+/* The open note's dock: what leads somewhere on the left, what is done to the text on the right. */
+.is-landscape :is(.mobile-reader-dock, .mobile-guide-dock) { container-type: normal; }
+.is-landscape :is(.mobile-reader-dock-row, .mobile-guide-dock-row) > *,
+.is-landscape .mobile-reader-dock > :not(.mobile-reader-dock-row) { pointer-events: auto; }
+
+.is-landscape :is(.mobile-reader-dock-row, .mobile-guide-dock-row) {
+  --dock-chip: calc((var(--side-room) - 5 * var(--toolbar-options-gap)) / 6);
+  grid-template-columns: repeat(6, var(--dock-chip)) minmax(0, 1fr) repeat(6, var(--dock-chip));
+  grid-template-rows:    repeat(4, var(--dock-chip));
+}
+
+.is-landscape .mobile-guide-dock-row { grid-template-rows: calc(1.5 * var(--dock-chip)); }
+.mobile-app-shell .is-landscape .mobile-guide-dock-row > :first-child       { grid-column: 1 / span 2; }
+.mobile-app-shell .is-landscape .mobile-guide-dock-row > .mobile-reader-name { grid-column: 3 / span 4; }
+.mobile-app-shell .is-landscape .mobile-guide-dock-row > :last-child        { grid-column: 12 / span 2; }
+
+/* What folds out of it stands over its left half, the text formats over the right one. */
+.is-landscape .mobile-reader-dock > :not(.mobile-reader-dock-row) {
+  box-sizing: border-box;
+  width:      var(--side-room);
+}
+
+.is-landscape .mobile-reader-dock > .mobile-editor-formats {
+  grid-auto-rows: calc((var(--side-room) - 5 * var(--toolbar-options-gap)) / 6);
+  margin-left:    auto;
+}
+
+.mobile-app-shell .is-landscape .mobile-reader-dock-row > .mobile-reader-name        { grid-area: 1 / 1 / span 1 / span 6; }
+.mobile-app-shell .is-landscape .mobile-reader-dock-row > .mobile-reader-font-button { grid-area: 2 / 1 / span 1 / span 3; }
+.mobile-app-shell .is-landscape .mobile-reader-dock-row > .mobile-send-note          { grid-area: 2 / 4 / span 1 / span 3; }
+.mobile-app-shell .is-landscape .mobile-reader-dock-row > .mobile-reader-back        { grid-area: 3 / 1 / span 2 / span 2; }
+.mobile-app-shell .is-landscape .mobile-reader-dock-row > .mobile-reader-previous    { grid-area: 3 / 3 / span 2 / span 4; }
+.mobile-app-shell .is-landscape .mobile-reader-dock-row > .mobile-reader-paged       { grid-area: 2 / 8 / span 1 / span 2; }
+.mobile-app-shell .is-landscape .mobile-reader-dock-row > .mobile-reader-speed       { grid-area: 2 / 10 / span 1 / span 2; }
+.mobile-app-shell .is-landscape .mobile-reader-dock-row > .mobile-reader-full        { grid-area: 2 / 12 / span 1 / span 2; }
+.mobile-app-shell .is-landscape .mobile-reader-dock-row > .mobile-reader-next        { grid-area: 3 / 8 / span 2 / span 4; }
+.mobile-app-shell .is-landscape .mobile-reader-dock-row > .mobile-dock-spare         { grid-area: 3 / 12 / span 2 / span 2; }
+
+.mobile-app-shell .is-landscape .mobile-reader-dock-row.is-editor > .mobile-reader-previous { grid-area: 3 / 3 / span 2 / span 2; }
+.mobile-app-shell .is-landscape .mobile-reader-dock-row.is-editor > .mobile-reader-next     { grid-area: 3 / 5 / span 2 / span 2; }
+.mobile-app-shell .is-landscape .mobile-reader-dock-row.is-editor > .mobile-editor-undo     { grid-area: 1 / 8 / span 1 / span 2; }
+.mobile-app-shell .is-landscape .mobile-reader-dock-row.is-editor > .mobile-editor-redo     { grid-area: 1 / 10 / span 1 / span 2; }
+.mobile-app-shell .is-landscape .mobile-reader-dock-row.is-editor > .mobile-editor-format   { grid-area: 1 / 12 / span 1 / span 2; }
+.mobile-app-shell .is-landscape .mobile-reader-dock-row.is-editor > .mobile-editor-cut      { grid-area: 2 / 8 / span 1 / span 2; }
+.mobile-app-shell .is-landscape .mobile-reader-dock-row.is-editor > .mobile-editor-copy     { grid-area: 2 / 10 / span 1 / span 2; }
+.mobile-app-shell .is-landscape .mobile-reader-dock-row.is-editor > .mobile-editor-paste    { grid-area: 2 / 12 / span 1 / span 2; }
+.mobile-app-shell .is-landscape .mobile-reader-dock-row.is-editor > .mobile-dock-spare      { grid-area: 3 / 8 / span 2 / span 2; }
+.mobile-app-shell .is-landscape .mobile-reader-dock-row.is-editor > .mobile-reader-speed    { grid-area: 3 / 10 / span 2 / span 2; }
+.mobile-app-shell .is-landscape .mobile-reader-dock-row.is-editor > .mobile-editor-spare { grid-area: 3 / 12 / span 2 / span 2; font-size: var(--mobile-button-icon-size); }
+
+/* A note read full screen has all of it there, too. */
+/* Text under the camera could not be read, and there is no dock to make the narrower. */
+.is-landscape.is-reader-full .sidebar-scroll-frame {
+  margin-inline: max(env(safe-area-inset-left), env(safe-area-inset-right));
+  padding-block: 0;
+}
+
+.is-landscape.is-reader-full .sidebar-plain-dock { padding: var(--spacing-regular); pointer-events: auto; }
+
+/* The phone as it stands after a tap. */
+.mobile-landscape-glyph { transform: rotate(-90deg); }
+
+/* Room below a last page shorter than the screen (readerPages.ts). */
+.mobile-reader.is-paged .markdown-preview::after {
+  content: '';
+  display: block;
+  height:  var(--reader-page-tail, 0);
+}
+
+/* Speed reading in the Editor's boxes: the fingers are the words', and there is
+   nothing to scroll. */
+.mobile-speed-reading-cover {
+  position:     absolute;
+  inset:        0;
+  z-index:      20;
+  touch-action: none;
+}
+
+.sidebar-frame-stack:has(.mobile-reader.is-speed-reading) .sidebar-scrollbar-slot {
+  visibility: hidden;
+}
+
+/* A table or code block wider than the page is panned sideways by the
+   browser; up and down stays the page's (sidewaysBox.ts). */
+.mobile-app-shell .mobile-reader :is(.markdown-table-box, pre),
+.mobile-app-shell .mobile-reader :is(.markdown-table-box, pre) * {
+  touch-action: pan-x;
+}
+
+/* The Editor's own scrollbar, taking a finger on its whole column as the page's does. */
+.mobile-editor-scrollbar {
+  position: absolute;
+  inset: 0;
+}
+
+.mobile-editor-scrollbar :is(.thockdown-scroll-track, .thockdown-scroll-thumb)::before {
+  content:  '';
+  position: absolute;
+  inset:    0 calc(-1 * var(--spacing-regular)) 0 calc(var(--canonical-scroll-thickness) - var(--canonical-scroll-handle-gap) - var(--sidebar-scrollbar-slot-width));
+}
+
+.mobile-reader-failed,
+.mobile-notes-empty {
+  margin:      0;
+  font-size:   calc(13px * var(--ui-font-scale));
+  line-height: 1.45;
+  color:       var(--color-text-80);
+}
+
+.mobile-reader-failed {
+  position: absolute;
+  inset:    0 0 auto;
+  z-index:  3;
+  padding:  var(--spacing-large);
+}
+
+/* A note's or a text's card with a second line (NotesList.tsx, NotesTab.tsx):
+   the title over what there is to say of it. */
+.options-curve-row.options-music-song-row.is-two-row > .options-curve-display.options-music-set-name {
+  flex-direction:  column;
+  align-items:     stretch;
+  justify-content: center;
+  gap:             0;
+  line-height:     1.2;
+}
+
+.options-music-song-row.is-two-row .options-music-song-title {
+  flex: 0 0 auto;
+}
+
+.mobile-note-detail {
+  display: flex;
+}
+
+.mobile-note-folder {
+  opacity:       0.75;
+  overflow:      hidden;
+  text-overflow: ellipsis;
+  white-space:   nowrap;
+}
+
+.mobile-library-folder {
+  display: grid;
+  gap:     var(--spacing-regular);
+}
+
+.mobile-library-folder > .options-music-add-notice {
+  width:       100%;
+  height:      auto;
+  min-height:  var(--entry-height);
+  padding:     var(--spacing-regular);
+  white-space: normal;
+  line-height: 1.3;
+}
+
+/* The filter over the list of notes, and what can be done with a note beside its title. */
+.mobile-notes-filter {
+  display:       flex;
+  gap:           var(--toolbar-options-gap);
+  margin-bottom: var(--spacing-regular);
+}
+
+.mobile-notes-filter > input {
+  flex:       1 1 auto;
+  min-width:  0;
+  height:     var(--entry-height);
+  text-align: start;
+}
+
+.mobile-app-shell .mobile-notes-filter > button {
+  width:  calc(1.25 * var(--entry-height));
+  height: var(--entry-height);
+}
+
+.mobile-app-shell .mobile-note-row             { grid-template-columns: minmax(0, 1fr) calc(1.25 * var(--entry-height)); }
+.mobile-app-shell .mobile-note-row.is-in-trash { grid-template-columns: minmax(0, 1fr) repeat(2, calc(1.25 * var(--entry-height))); }
+
+.mobile-app-shell .mobile-note-row > button {
+  width:        100%;
+  height:       100%;
+  min-width:    0;
+  aspect-ratio: auto;
+}
+
+/* The notes' docks: the list's one row (a preset dock's), with what there is
+   to say above it; the open note's on the dashboard's grid of
+   twelve chip columns and two chip rows. */
+.mobile-notes-dock > .options-music-add-notice,
+.mobile-reader-dock > .options-music-add-notice {
+  width:       100%;
+  height:      auto;
+  min-height:  var(--entry-height);
+  padding:     var(--spacing-regular);
+  white-space: normal;
+  line-height: 1.3;
+}
+
+.mobile-app-shell .mobile-notes-dock .preset-dock-row > .options-loadout-btn {
+  font-size: var(--mobile-button-icon-size);
+}
+
+/* The list's row, on the same grid: adding files over adding a folder, in one button's place. */
+.mobile-notes-dock {
+  container-type: inline-size;
+}
+
+.mobile-app-shell .preset-dock-row.mobile-notes-dock-row {
+  --dock-chip: calc((100cqw - (11 * var(--toolbar-options-gap))) / 12);
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  grid-template-rows:    repeat(2, var(--dock-chip));
+  gap:                   var(--toolbar-options-gap);
+}
+
+.mobile-app-shell .preset-dock-row.mobile-notes-dock-row > * {
+  width:        100%;
+  height:       100%;
+  min-width:    0;
+  aspect-ratio: auto;
+}
+
+.mobile-app-shell .mobile-notes-dock-row > .options-dock-entry-name  { grid-area: 1 / 1 / span 2 / span 4; }
+.mobile-app-shell .mobile-notes-dock-row.is-notes > .options-dock-entry-name { grid-column: 1 / span 6; }
+.mobile-app-shell .mobile-notes-dock-row > .mobile-notes-new         { grid-area: 1 / 7 / span 2 / span 2; }
+.mobile-app-shell .mobile-notes-dock-row > .mobile-notes-trash       { grid-area: 1 / 9 / span 2 / span 2; }
+.mobile-app-shell .mobile-notes-dock-row > .mobile-copy-to-notes     { grid-area: 1 / 5 / span 2 / span 2; }
+.mobile-app-shell .mobile-notes-dock-row > .mobile-notes-add-files   { grid-area: 1 / 7 / span 1 / span 2; }
+.mobile-app-shell .mobile-notes-dock-row > .mobile-notes-add-folder  { grid-area: 2 / 7 / span 1 / span 2; }
+.mobile-app-shell .mobile-notes-dock-row > .mobile-notes-remove      { grid-area: 1 / 9 / span 2 / span 2; }
+.mobile-app-shell .mobile-notes-dock-row > .mobile-dock-spare    { grid-area: 1 / 11 / span 2 / span 2; }
+
+.mobile-app-shell .mobile-notes-dock-row > [class*='mobile-notes-add-'] > .fa-solid {
+  font-size: calc(var(--mobile-button-icon-size) * 0.75);
+}
+
+.mobile-reader-dock {
+  container-type: inline-size;
+}
+
+.mobile-reader-dock > .options-music-add-notice {
+  margin-bottom: var(--spacing-regular);
+}
+
+.mobile-reader-font {
+  display:       grid;
+  gap:           var(--toolbar-options-gap);
+  margin-bottom: var(--spacing-regular);
+}
+
+.mobile-speed-reading-row-width {
+  margin-bottom: var(--spacing-regular);
+}
+
+.mobile-reader-dock-row {
+  --dock-chip: calc((100cqw - (11 * var(--toolbar-options-gap))) / 12);
+  display:               grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  grid-template-rows:    repeat(3, var(--dock-chip));
+  gap:                   var(--toolbar-options-gap);
+}
+
+.mobile-app-shell .mobile-reader-dock-row > * {
+  width:     100%;
+  height:    100%;
+  min-width: 0;
+  font-size: calc(var(--mobile-button-icon-size) * 0.75);
+}
+
+.mobile-app-shell .mobile-reader-dock-row > .mobile-reader-font-button    { grid-area: 1 / 1 / span 1 / span 2; }
+.mobile-app-shell .mobile-reader-dock-row > .mobile-reader-name           { grid-area: 1 / 3 / span 1 / span 6; font-size: calc(15px * var(--ui-font-scale)); }
+/* A document of the Library has its versions beside its name. */
+.mobile-app-shell .mobile-reader-dock-row:has(> .mobile-versions-button) > .mobile-reader-name { grid-column: 3 / span 4; }
+.mobile-app-shell .mobile-reader-dock-row > .mobile-versions-button       { grid-area: 1 / 7 / span 1 / span 2; }
+/* What goes from Notes to the Library, or back. */
+.mobile-app-shell .mobile-reader-dock-row > :is(.mobile-send-note, .mobile-open-its-note, .mobile-copy-to-notes) { grid-area: 1 / 9 / span 1 / span 2; }
+.mobile-app-shell .mobile-reader-dock-row > .mobile-reader-full           { grid-area: 1 / 11 / span 1 / span 2; }
+.mobile-app-shell .mobile-reader-dock-row > .mobile-reader-back           { grid-area: 2 / 1 / span 2 / span 2; font-size: var(--mobile-button-icon-size); }
+.mobile-app-shell .mobile-reader-dock-row > .mobile-reader-previous       { grid-area: 2 / 3 / span 2 / span 3; font-size: var(--mobile-button-icon-size); }
+.mobile-app-shell .mobile-reader-dock-row > .mobile-reader-paged          { grid-area: 2 / 6 / span 1 / span 2; }
+.mobile-app-shell .mobile-reader-dock-row > .mobile-reader-speed          { grid-area: 3 / 6 / span 1 / span 2; }
+.mobile-app-shell .mobile-reader-dock-row > .mobile-reader-next           { grid-area: 2 / 8 / span 2 / span 3; font-size: var(--mobile-button-icon-size); }
+.mobile-app-shell .mobile-reader-dock-row > .mobile-dock-spare        { grid-area: 2 / 11 / span 2 / span 2; font-size: var(--mobile-button-icon-size); }
+
+/* The Editor's has a row for editing under the name. */
+.mobile-reader-dock-row.is-editor { grid-template-rows: repeat(4, var(--dock-chip)); }
+.mobile-app-shell .mobile-reader-dock-row.is-editor > .mobile-editor-spare    { grid-area: 1 / 11 / span 1 / span 2; }
+.mobile-app-shell .mobile-reader-dock-row.is-editor > .mobile-editor-undo        { grid-area: 2 / 1 / span 1 / span 2; }
+.mobile-app-shell .mobile-reader-dock-row.is-editor > .mobile-editor-redo        { grid-area: 2 / 3 / span 1 / span 2; }
+.mobile-app-shell .mobile-reader-dock-row.is-editor > .mobile-editor-cut         { grid-area: 2 / 5 / span 1 / span 3; }
+.mobile-app-shell .mobile-reader-dock-row.is-editor > .mobile-editor-copy        { grid-area: 2 / 7 / span 1 / span 2; }
+.mobile-app-shell .mobile-reader-dock-row.is-editor > .mobile-editor-paste       { grid-area: 2 / 9 / span 1 / span 2; }
+.mobile-app-shell .mobile-reader-dock-row.is-editor > .mobile-editor-format      { grid-area: 2 / 11 / span 1 / span 2; }
+.mobile-app-shell .mobile-reader-dock-row.is-editor > .mobile-reader-back        { grid-row: 3 / span 2; }
+.mobile-app-shell .mobile-reader-dock-row.is-editor > .mobile-reader-previous    { grid-area: 3 / 3 / span 2 / span 3; }
+.mobile-app-shell .mobile-reader-dock-row.is-editor > .mobile-reader-speed       { grid-area: 3 / 6 / span 2 / span 2; font-size: var(--mobile-button-icon-size); }
+.mobile-app-shell .mobile-reader-dock-row.is-editor > .mobile-reader-next        { grid-area: 3 / 8 / span 2 / span 3; }
+.mobile-app-shell .mobile-reader-dock-row.is-editor > .mobile-dock-spare     { grid-row: 3 / span 2; }
+
+.mobile-editor-formats {
+  display:               grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-auto-rows:        calc((100cqw - (11 * var(--toolbar-options-gap))) / 12);
+  gap:                   var(--toolbar-options-gap);
+  margin-bottom:         var(--spacing-regular);
+}
+
+.mobile-app-shell .mobile-editor-formats > * {
+  width:     100%;
+  height:    100%;
+  min-width: 0;
+  font-size: calc(var(--mobile-button-icon-size) * 0.75);
+}
+
+.mobile-app-shell .mobile-editor-formats > .is-heading2 { font-size: calc(var(--mobile-button-icon-size) * 0.6); }
+.mobile-app-shell .mobile-editor-formats > .is-heading3 { font-size: calc(var(--mobile-button-icon-size) * 0.45); }
+
+.mobile-app-shell .mobile-reader-name {
+  display:         flex;
+  align-items:     center;
+  justify-content: center;
+  gap:             var(--spacing-regular);
+  box-sizing:      border-box;
+}
+
+.mobile-reader-name > .options-dock-entry-title {
+  overflow:      hidden;
+  white-space:   nowrap;
+  text-overflow: ellipsis;
+}
+
+.mobile-note-contents {
+  display: grid;
+  gap:     var(--toolbar-options-gap);
+}
+
+.mobile-app-shell .mobile-note-contents > button {
+  display:         block;
+  width:           100%;
+  height:          auto;
+  aspect-ratio:    auto;
+  padding:         var(--spacing-regular) calc(2 * var(--spacing-regular));
+  font-size:       calc(15px * var(--ui-font-scale));
+  text-align:      left;
+  overflow-wrap:   anywhere;
+}
+
+.mobile-app-shell .mobile-note-contents > .is-section {
+  width:       calc(100% - 20px);
+  margin-left: 20px;
+}
+
+/* The guide (UserGuide.tsx) lies in the frame's room over the tab's page,
+   which stays laid out under it, not drawn: without its boxes, its lists
+   would measure nothing and lose their place. */
+.mobile-tab-frames {
+  position:       relative;
+  display:        flex;
+  flex-direction: column;
+  flex:           1 1 0;
+  min-height:     0;
+}
+.mobile-tab-frame { display: contents; }
+.mobile-tab-frame.is-covered { visibility: hidden; }
+.mobile-tab-frames > .sidebar-frame-stack {
+  position: absolute;
+  inset:    0;
+}
+
+/* The guide's bar, one row: the sections beside this one, and its name. */
+.mobile-guide-dock { container-type: inline-size; }
+
+.mobile-guide-dock-row {
+  display:               grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  grid-template-rows:    calc(1.5 * (100cqw - (11 * var(--toolbar-options-gap))) / 12);
+  gap:                   var(--toolbar-options-gap);
+}
+
+.mobile-app-shell .mobile-guide-dock-row > * {
+  grid-column: span 2;
+  width:       100%;
+  height:      100%;
+  min-width:   0;
+  font-size:   calc(var(--mobile-button-icon-size) * 0.75);
+}
+
+.mobile-app-shell .mobile-guide-dock-row > .mobile-reader-name {
+  grid-column: span 8;
+  font-size:   calc(15px * var(--ui-font-scale));
+}
+
+/* A version, and beside it what makes the note that version again. */
+.mobile-note-versions {
+  --version-row: calc(44px * var(--ui-font-scale));
+  display:               grid;
+  grid-template-columns: minmax(0, 1fr) var(--version-row);
+  grid-auto-rows:        var(--version-row);
+  gap:                   var(--toolbar-options-gap);
+}
+
+.mobile-app-shell .mobile-note-versions > button {
+  width:        100%;
+  height:       100%;
+  aspect-ratio: auto;
+}
+
+.mobile-app-shell .mobile-note-versions > button:nth-child(odd) {
+  display:         flex;
+  flex-direction:  column;
+  align-items:     flex-start;
+  justify-content: center;
+  padding:         0 calc(2 * var(--spacing-regular));
+}
+
+.mobile-note-versions > button > :is(.mobile-note-version-title, .mobile-note-version-facts) {
+  max-width:     100%;
+  overflow:      hidden;
+  font-size:     calc(14px * var(--ui-font-scale));
+  white-space:   nowrap;
+  text-overflow: ellipsis;
+}
+
+.mobile-note-versions > button > .mobile-note-version-facts {
+  font-size: calc(12px * var(--ui-font-scale));
+  opacity:   0.6;
+}

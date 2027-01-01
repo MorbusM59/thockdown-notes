@@ -2,7 +2,7 @@ import { useEffect, useRef, useSyncExternalStore, type ButtonHTMLAttributes, typ
 
 import { ButtonGroup } from '@thockdown/interaction/ButtonGroup'
 import { DockEntryRow } from '@thockdown/interaction/DockEntryRow'
-import { armHold, HOLD_CONFIRM_MS } from '@thockdown/interaction/holdTiming'
+import { armHold, HOLD_CONFIRM_MS, onPressLeave } from '@thockdown/interaction/holdTiming'
 import { PresetMark } from '@thockdown/interaction/PresetMark'
 import {
   activePreset,
@@ -164,11 +164,11 @@ export function PresetIconPicker<S>({ kind, list, onChange, pickKind, query }: P
  * The active entry's dock. `resetTo` is what the reset writes into it (as an
  * edit like any other).
  */
-export function PresetDock<S>({ kind, list, onChange, pickKind, resetTo, trailing }: PresetListHostProps<S> & {
+export function PresetDock<S>({ kind, list, onChange, pickKind, resetTo, leading }: PresetListHostProps<S> & {
   pickKind: PresetPickKind
   resetTo: S
-  /** A cell after the dock's own actions (the phone's help button), or nothing. */
-  trailing?: ReactNode
+  /** A cell of the host's before the mark. */
+  leading?: ReactNode
 }) {
   const pick = useSyncExternalStore(subscribeIconPick, readIconPick)
   const preset = activePreset(kind, list)
@@ -185,6 +185,8 @@ export function PresetDock<S>({ kind, list, onChange, pickKind, resetTo, trailin
     <div className="options-curve-rows options-dock-rows">
       <DockEntryRow
         className="preset-dock-row"
+        leading={leading}
+        entryId={preset.id}
         name={preset.name}
         takenNames={presetsOf(kind, list).filter((other) => other.id !== preset.id).map((other) => other.name)}
         onRename={(name) => onChange(renamePreset(kind, list, preset.id, name))}
@@ -223,7 +225,7 @@ export function PresetDock<S>({ kind, list, onChange, pickKind, resetTo, trailin
           }}
           onPointerUp={cancelHold}
           onPointerCancel={cancelHold}
-          onMouseLeave={cancelHold}
+          onPointerLeave={onPressLeave(cancelHold)}
           onContextMenu={(event) => {
             event.preventDefault()
             event.stopPropagation()
@@ -231,7 +233,6 @@ export function PresetDock<S>({ kind, list, onChange, pickKind, resetTo, trailin
         >
           <span className={`fa-solid ${factory ? 'fa-rotate-left' : 'fa-trash-can'}`} aria-hidden="true" />
         </button>
-        {trailing}
       </DockEntryRow>
     </div>
   )

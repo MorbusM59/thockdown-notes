@@ -35,8 +35,9 @@ final class CarLibrary {
     private final Set<Integer> active = new TreeSet<>();
     private final List<JSONObject> songs = new ArrayList<>();
 
-    CarLibrary(String json) throws JSONException {
-        catalog = new JSONObject(json);
+    /** `catalog` is read, never changed: it is the session's own (MusicSession.library). */
+    CarLibrary(JSONObject catalog) throws JSONException {
+        this.catalog = catalog;
         JSONArray sets = catalog.optJSONArray("sets");
         for (int i = 0; sets != null && i < sets.length(); i++) slots.add(sets.getJSONObject(i).getInt("slot"));
         JSONArray selected = catalog.optJSONArray("activeSetIds");
@@ -143,8 +144,9 @@ final class CarLibrary {
         return rows;
     }
 
-    /** Revalidate a cached row against today's catalog before changing anything. */
-    String select(String id) throws JSONException {
+    /** The catalog with a cached row's choice made in it, or null for a row today's catalog no longer has. */
+    JSONObject select(String id) throws JSONException {
+        JSONObject next = CatalogDocument.shallowCopy(catalog);
         if (id.startsWith(SET_PREFIX)) {
             String key = id.substring(SET_PREFIX.length());
             active.clear();
@@ -158,7 +160,7 @@ final class CarLibrary {
             // The play order stays as it is: an artist or folder pick set it to that grouping, and
             // the order is the reader's own control (the playback menu's Source button shows and
             // switches it), so a set picked afterwards plays in whatever order is showing.
-            catalog.remove("libraryChoice");
+            next.remove("libraryChoice");
         } else {
             JSONArray choice = new JSONArray(id.substring(PREFIX.length()));
             boolean artist = "artist".equals(choice.optString(0));
@@ -167,14 +169,14 @@ final class CarLibrary {
                 if (row.id.equals(id)) { valid = true; break; }
             }
             if (!valid) return null;
-            catalog.put("libraryChoice", choice);
-            catalog.put("playMode", artist ? "artist" : "folder");
+            next.put("libraryChoice", choice);
+            next.put("playMode", artist ? "artist" : "folder");
         }
         if (active.isEmpty()) return null;
-        catalog.remove("tagFilters");
-        catalog.put("activeSetIds", new JSONArray(active));
+        next.remove("tagFilters");
+        next.put("activeSetIds", new JSONArray(active));
         JSONObject filter = catalog.optJSONObject("filter");
-        if (filter != null) filter.put("enabled", false);
-        return catalog.toString();
+        if (filter != null) next.put("filter", CatalogDocument.shallowCopy(filter).put("enabled", false));
+        return next;
     }
 }

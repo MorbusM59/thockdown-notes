@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { EMPTY_POOL_FILTER, type MusicPoolFilter } from '../shared/audioPlayer'
+import type { LibraryChoice } from '../shared/poolSources'
+import type { PoolTag } from '../shared/songTags'
 import { publishNowPlaying, readNowPlaying } from '../sound/nowPlaying'
-import { applyPoolFilterDraft, clearPoolFilter, endPoolFilterEdit, readShownPoolFilter, setPoolFilterQuery, subscribePoolFilterDraft, togglePoolFilter } from './poolFilterDraft'
+import { applyPoolFilterDraft, clearPoolFilter, endPoolFilterEdit, readShownPoolFilter, resetPool, setPoolFilterQuery, subscribePoolFilterDraft, togglePoolFilter } from './poolFilterDraft'
 
 /** Playback as the desktop has it: a filter handed over is published LATER (`land`). */
 function installPlayback() {
@@ -57,5 +59,26 @@ describe('the pool filter outside text entry is the applied one', () => {
     expect(playback.applied()).toEqual(EMPTY_POOL_FILTER)
     expect(readShownPoolFilter()).toEqual(EMPTY_POOL_FILTER)
     unsubscribe()
+  })
+
+  it('resets the pool to its sets: filter, choice and tags, each only where it stands', () => {
+    const calls: string[] = []
+    const play = (filter: MusicPoolFilter, choice: LibraryChoice | null, tags: PoolTag[]) => {
+      calls.length = 0
+      publishNowPlaying({
+        ...readNowPlaying(),
+        pool: { active: [1], counts: {}, filter, playMode: 'folder', playOrder: 'folder', tags, narrowing: { choice, tags, sources: '' } },
+        setPoolFilter: (next) => calls.push(`filter ${JSON.stringify(next)}`),
+        clearPoolNarrowing: () => calls.push('narrowing'),
+        selectSlot: () => calls.push('sets'),
+      })
+      resetPool()
+      return [...calls]
+    }
+    const cleared = `filter ${JSON.stringify(EMPTY_POOL_FILTER)}`
+    // A filter switched off but kept goes too: its text would come back with the next switch.
+    expect(play({ query: 'rain', enabled: false }, ['folder', 'x'], [{ kind: 'genre', name: 'DnB' }])).toEqual([cleared, 'narrowing'])
+    expect(play(EMPTY_POOL_FILTER, null, [{ kind: 'genre', name: 'DnB' }])).toEqual(['narrowing'])
+    expect(play(EMPTY_POOL_FILTER, null, [])).toEqual([])
   })
 })

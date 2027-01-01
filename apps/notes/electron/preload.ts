@@ -1,6 +1,6 @@
 import { ipcRenderer, contextBridge, webFrame, webUtils } from 'electron'
-import type { NoteLifecycleApi, NoteLifecycleEvents } from '../src/shared/noteLifecycle'
-import { NOTE_LIFECYCLE_CHANNELS, NOTE_LIFECYCLE_EVENTS } from '../src/shared/noteLifecycle'
+import type { NoteLifecycleApi, NoteLifecycleEvents } from '@thockdown/notes/store/noteLifecycle'
+import { NOTE_LIFECYCLE_CHANNELS, NOTE_LIFECYCLE_EVENTS } from '@thockdown/notes/store/noteLifecycle'
 import type { AppStateApi } from '../src/shared/appState'
 import { APP_STATE_CHANNELS } from '../src/shared/appState'
 import type { ExternalFileEvents, ExternalFilesApi } from '../src/shared/externalFiles'
@@ -14,17 +14,17 @@ import type { SoundscapeFileApi } from '@thockdown/soundscape/soundscapeFile'
 import { SOUNDSCAPE_FILE_CHANNELS } from '@thockdown/soundscape/soundscapeFile'
 import type { FileSyncApi } from '../src/shared/fileSync'
 import { FILE_SYNC_CHANNELS } from '../src/shared/fileSync'
-import type { AudioPlayerApi } from '@thockdown/visualizer/shared/audioPlayer'
-import { AUDIO_PLAYER_CHANNELS } from '@thockdown/visualizer/shared/audioPlayer'
+import type { AudioPlayerApi, AudioPlayerEvents } from '@thockdown/visualizer/shared/audioPlayer'
+import { AUDIO_PLAYER_CHANNELS, AUDIO_PLAYER_EVENTS } from '@thockdown/visualizer/shared/audioPlayer'
 import type { NoteTabsApi } from '../src/shared/tabs'
 import { NOTE_TABS_CHANNELS } from '../src/shared/tabs'
 import type { EditorSectionsApi } from '../src/shared/sections'
 import { EDITOR_SECTIONS_CHANNELS } from '../src/shared/sections'
-import type { ChaptersApi } from '../src/shared/chapters'
-import { CHAPTER_CHANNELS } from '../src/shared/chapters'
-import type { ReviewFlagsApi } from '../src/shared/reviewFlags'
-import { REVIEW_FLAG_CHANNELS } from '../src/shared/reviewFlags'
-import { IMAGE_CHANNELS, type ImagesApi } from '../src/shared/images'
+import type { ChapterEvents, ChaptersApi } from '@thockdown/notes/store/chapters'
+import { CHAPTER_CHANNELS, CHAPTER_EVENTS } from '@thockdown/notes/store/chapters'
+import type { ReviewFlagsApi } from '@thockdown/notes/editor/reviewFlags'
+import { REVIEW_FLAG_CHANNELS } from '@thockdown/notes/editor/reviewFlags'
+import { IMAGE_CHANNELS, type ImagesApi } from '@thockdown/notes/images/images'
 import { eventSubscriber, invokeBridge, sendBridge } from '@thockdown/visualizer/shared/ipcContract'
 import { WINDOW_CONTROL_INVOKE_CHANNELS, WINDOW_CONTROL_SEND_CHANNELS, WINDOW_EVENT_CHANNELS, type WindowControlsApi, type WindowEvents } from '../src/shared/windowControls'
 import { EXPORT_CHANNELS, type ExportApi } from '../src/shared/exportApi'
@@ -102,7 +102,11 @@ const fileSyncApi: FileSyncApi = invokeBridge<FileSyncApi>(FILE_SYNC_CHANNELS, i
 
 contextBridge.exposeInMainWorld('thockdownFileSync', fileSyncApi)
 
-const audioPlayerApi: AudioPlayerApi = invokeBridge<AudioPlayerApi>(AUDIO_PLAYER_CHANNELS, invoke)
+const audioPlayerApi: AudioPlayerApi = {
+  ...invokeBridge<AudioPlayerApi>(AUDIO_PLAYER_CHANNELS, invoke),
+  onTagsRead: (callback) =>
+    eventSubscriber<AudioPlayerEvents, Electron.IpcRendererEvent>(AUDIO_PLAYER_EVENTS, on, off)('tagsRead', () => callback()),
+}
 
 contextBridge.exposeInMainWorld('thockdownAudioPlayer', audioPlayerApi)
 
@@ -114,7 +118,11 @@ const editorSectionsApi: EditorSectionsApi = invokeBridge<EditorSectionsApi>(EDI
 
 contextBridge.exposeInMainWorld('thockdownSections', editorSectionsApi)
 
-const chaptersApi: ChaptersApi = invokeBridge<ChaptersApi>(CHAPTER_CHANNELS, invoke)
+const chaptersApi: ChaptersApi = {
+  ...invokeBridge<ChaptersApi>(CHAPTER_CHANNELS, invoke),
+  onChaptersChanged: (callback) =>
+    eventSubscriber<ChapterEvents, Electron.IpcRendererEvent>(CHAPTER_EVENTS, on, off)('changed', callback),
+}
 
 contextBridge.exposeInMainWorld('thockdownChapters', chaptersApi)
 

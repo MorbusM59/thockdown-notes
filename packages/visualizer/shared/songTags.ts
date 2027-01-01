@@ -17,6 +17,8 @@
  * membership and what is left to pick the same way.
  */
 
+import { compareNames } from './compareNames'
+
 /** The longest tag name kept: a name is a word or two, shown on a half-width button. */
 export const MAX_TAG_LENGTH = 40
 
@@ -65,8 +67,6 @@ export function withoutTag(tags: readonly string[], name: string): string[] {
   return tags.filter((tag) => !sameTag(tag, name))
 }
 
-const byName = (a: string, b: string) => a.localeCompare(b, undefined, { sensitivity: 'base' })
-
 /** Every tag carried by any of `songs`, once each, in alphabetical order. */
 export function tagsIn(songs: Iterable<readonly string[] | undefined>): string[] {
   const found = new Map<string, string>()
@@ -76,7 +76,7 @@ export function tagsIn(songs: Iterable<readonly string[] | undefined>): string[]
       if (key && !found.has(key)) found.set(key, tagName(tag))
     }
   }
-  return [...found.values()].sort(byName)
+  return [...found.values()].sort(compareNames)
 }
 
 /** Whether a song carrying `tags` carries every one of `required`. */

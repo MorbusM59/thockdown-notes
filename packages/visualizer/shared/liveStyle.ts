@@ -1,7 +1,7 @@
 /**
  * CSS variables that change every frame -- the beat pulse's (`--beat-caret`,
- * `--beat-edge`, `--beat-pane`, `--beat-wash`) and the caret's typing hold
- * (`--caret-typing-hold`, `typingTrail/typingTrail.ts`) -- written onto the
+ * `--beat-edge`, `--beat-pane`, `--beat-reader-text`) and the caret's typing hold
+ * (`--caret-typing-hold`, `packages/notes/editor/typingTrail.ts`) -- written onto the
  * elements that read them rather than onto `<html>`.
  *
  * A custom property is inherited by every element below the one it is set
@@ -9,7 +9,7 @@
  * whole document once a frame -- measured at 16ms a frame on a 3,000-element
  * page against 0.1ms for the same write on the one element that uses it. The
  * readers are a few leaves per editor (the caret, the beat edge, and the beat
- * pane's grid copy and wash), so each registers itself (`liveStyleTarget`)
+ * pane's grid copy, the reader's page), so each registers itself (`liveStyleTarget`)
  * and receives the current values on registration and every change after it.
  *
  * Each target names the variables it READS and receives only those. Every

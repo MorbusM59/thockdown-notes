@@ -90,12 +90,11 @@ where the data lives; line numbers are approximate, as of that date.
 
 *Database schema:*
 - The `ensure…Column` helpers in `ensureSchema` (~4181–4291). **Checked, not
-  assumed:** 10 of the 21 columns they add are already in their `CREATE TABLE`
-  (notes: `sourceAnchorLine`, `sourceAnchorText`, `contentChecksum`,
-  `previewBlockCache`; `note_snapshots.isFromDisk`; editor_sections:
+  assumed:** some of the columns they add are already in their `CREATE TABLE`
+  (notes: `sourceAnchorLine`, `sourceAnchorText`, `contentChecksum`; `note_snapshots.isFromDisk`; editor_sections:
   `lastActiveNoteId`, `fixedWidthPx`, `noteSlotInitialized`;
   `note_tabs.lastActiveChapterNoteId`; `chapters.chapterId`) — for those the
-  helper is pure upgrade code. **11 are ALTER-only** — notes: `assignedId`,
+  helper is pure upgrade code. **Others are ALTER-only** — notes: `assignedId`,
   `anchorBlockIndex`, `chapterOnly`, `isAutoToc`, `isAutoOpenItems`,
   `isTimeless`, `detachedChapterParentId` / `Position` / `ChapterId` /
   `Sequence`; `note_snapshots.anchorBlockIndex`. A fresh install gets those ONLY
@@ -119,7 +118,7 @@ where the data lives; line numbers are approximate, as of that date.
   written before content was stored.
 - `EditorSection.tsx` (~832–852): backfills the from-disk baseline for an
   external note from before baselines existed.
-- `useMarkdownFormattingToolbar.ts` `unwrapLegacyAnchorHeading` (~148–180):
+- `packages/notes/editor/noteTableOfContents.ts` `unwrapLegacyAnchorHeading`:
   cleans out TOC blocks and anchor-linked headings from before the TOC stopped
   linking.
 - `App.tsx` (~863) and `EditRestoreMath.ts` (~147–156): converts a pixel scroll
@@ -149,7 +148,7 @@ current builds.
   current format (they are). Then the reading code goes, together with the tests
   that exercise it — the migration cases in `databaseService.chapters.test.ts`
   and `databaseService.music.test.ts`, and the pre-feature TOC case in
-  `useMarkdownFormattingToolbar.test.ts`.
+  `noteTableOfContents.test.ts`.
 - Schema, in this order: FIRST fold the 11 ALTER-only columns into their
   `CREATE TABLE` statements, THEN delete the `ensure…Column` helpers. Deleting
   them first breaks every fresh install. The retired `editor_sections` width
@@ -222,7 +221,7 @@ during the windowing build.
 
 ### `surveyByGeometryRef` — the completed-survey cache
 
-**What.** A 4-entry LRU in `usePreviewMarkdownRendering.tsx` keyed by geometry
+**What.** A 4-entry LRU in `packages/notes/reader/useReaderPane.tsx` keyed by geometry
 signature, holding every block height a completed survey measured, so returning
 to a geometry costs nothing.
 
@@ -253,7 +252,7 @@ in flight).
 
 ### `readLineMetrics`' `charsPerLine`, for the preview
 
-**What.** `readLineMetrics` in `usePreviewMarkdownRendering.tsx` derives a
+**What.** `readLineMetrics` in `packages/notes/reader/useReaderPane.tsx` derives a
 per-line character capacity from the typography probe as
 `probeTextLength / probeLines`, and `countWrappedLines` turns it into a per-block
 line estimate.
@@ -380,7 +379,7 @@ rebuild; it showed up as continuous background cost rather than keystroke cost.
 
 ### findOwnTitleLineIndex scans the whole note when there is no title
 
-**What.** `findOwnTitleLineIndex` in `useMarkdownFormattingToolbar.ts` looks
+**What.** `findOwnTitleLineIndex` in `packages/notes/editor/noteTableOfContents.ts` looks
 for the note's own title line -- the first heading at `titleLevel` -- by
 walking every line and running `parseMarkdownHeading` on each. A note whose
 first line is not a level-1 heading has no title, so the search finds nothing
@@ -406,7 +405,7 @@ effect that dominated it was fixed.
 
 ### `documentFactsClient`'s main-thread fallback may have no reachable trigger
 
-**What.** `ensureWorker()` in `apps/notes/src/editor/documentFactsClient.ts` catches a failed
+**What.** `ensureWorker()` in `packages/notes/text/documentFactsClient.ts` catches a failed
 construction and installs an `onerror` handler; both routes resolve every
 pending request with `splitMarkdownIntoPreviewBlocksIncremental(text, null)` --
 a full remark parse, on the main thread, of the whole document.
@@ -438,7 +437,7 @@ last exception to a rule the rest of the codebase now holds by construction.
 
 ### `hiddenSplitKey`'s reasoning predates the split having a producer
 
-**What.** `usePreviewMarkdownRendering` keeps `hiddenSplitKey`, which freezes
+**What.** `useReaderPane` keeps `hiddenSplitKey`, which freezes
 which text is split while the render pane is hidden (it was `hiddenSplitText`,
 a copy of the text itself, until the text stopped being React state), so that typing in edit
 mode does not drive the split. Its long doc comment argues the case from a
@@ -465,31 +464,6 @@ go.
 **Noticed.** Making the split asynchronous, where the seeded initial value
 turned out to be why a freshly-mounted section splits its first note even in
 edit mode.
-
-### The under-construction stage has no route in
-
-**What.** `apps/notes/src/adventure/stages/underConstruction.ts` and
-`UNDER_CONSTRUCTION_STAGE_ID` in `stages/ids.ts`. The stage shows a wall that
-says, in the game, that a feature is not built yet. Its only caller was the
-hub's "Go Exploring" cell; tracking replaced both hub cells (commit
-`bf946fa`), and the stage was taken out of `stages/index.ts`'s registry at the
-same time, leaving the module and its id behind.
-
-**Why it is suspect.** Nothing can reach it: an unregistered stage cannot be
-entered, so the file is dead code today. But it is also the mechanism
-`docs/adventure-platform.md` names for how the platform treats unbuilt rules
-("routes them to a stage that says so *in the game* rather than stubbing
-them"), so deleting it deletes a policy's vehicle, not just a file.
-
-**What would have to be true to remove it.** A decision that the next unbuilt
-feature will not be surfaced as a reachable cell at all (so the wall has no
-use), plus the doc's "Not built, on purpose" paragraph and its open-questions
-entries that mention the wall updated in the same change. If the opposite is
-decided, the stage goes back into the registry when its next caller arrives,
-and this entry is deleted.
-
-**Noticed.** Documenting tracking during the week-of-24-September quality
-review.
 
 ### Playlist slot 1 has songs but no button
 
@@ -592,3 +566,27 @@ the desktop is to get a music channel like the phone's (which pauses the
 music rather than silencing it, `MusicSession.setChannel`).
 
 **Noticed.** While making the phone's music channel pause the music (2026-11-26).
+
+## Alumni Sans and Alumni Sans Pinstripe
+
+`apps/notes/src/fonts/`. Alumni Sans has a face in `fonts.css` and one in
+`exportStyles.ts`, but no reader, editor or interface style names it;
+Alumni Sans Pinstripe is not even declared.
+
+**To remove.** Confirm no saved setting maps to them (`renamedFontKey` in
+`apps/notes/electron/stateService.ts`), then delete the files, both
+declarations and their names in `LICENSES.md`.
+
+**Noticed.** While moving the reader's fonts into `packages/notes` (2026-12-28).
+
+## The phone's notes from before its database
+
+`apps/soundscapes/src/oldNotes.ts`, `noteStore.ts`'s `moveOldNotes`, and `NotesPlugin.java`'s
+`listDrafts` and `dropDraft` turn what an app from before 2026-12-31 left (edits not yet in
+their file, files it kept itself) into notes. No released version ever wrote either: only the dev builds
+on Joe's phone did.
+
+**To remove.** Every phone that ran such a build has started a later one once.
+The tidying of permissions at the end of `moveOldNotes` stays.
+
+**Noticed.** While moving the phone's notes into the database (2026-12-31).

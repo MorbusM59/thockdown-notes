@@ -185,7 +185,7 @@ async function main() {
     })
 
     await watch(page, 'dragging the scrollbar thumb', async () => {
-      const thumb = page.locator('.thockdown-scroll-thumb')
+      const thumb = page.locator('.editor-scrollbar-slot-inner .thockdown-scroll-thumb')
       const thumbBox = await thumb.boundingBox()
       await page.mouse.move(thumbBox.x + thumbBox.width / 2, thumbBox.y + thumbBox.height / 2)
       await page.mouse.down()
@@ -197,14 +197,14 @@ async function main() {
     })
 
     await watch(page, 'a scrollbar track click that travels', async () => {
-      const track = page.locator('.thockdown-scroll-track')
+      const track = page.locator('.editor-scrollbar-slot-inner .thockdown-scroll-track')
       const trackBox = await track.boundingBox()
       await page.mouse.click(trackBox.x + trackBox.width / 2, trackBox.y + trackBox.height * 0.75)
       await page.waitForTimeout(1500)
     })
 
     await watch(page, 'a scrollbar track hold that snaps', async () => {
-      const track = page.locator('.thockdown-scroll-track')
+      const track = page.locator('.editor-scrollbar-slot-inner .thockdown-scroll-track')
       const trackBox = await track.boundingBox()
       await page.mouse.move(trackBox.x + trackBox.width / 2, trackBox.y + trackBox.height * 0.35)
       await page.mouse.down()

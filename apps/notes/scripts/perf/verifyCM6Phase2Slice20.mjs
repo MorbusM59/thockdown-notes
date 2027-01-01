@@ -61,7 +61,7 @@ async function main() {
 
     // Drive to an ODD lineHeightPx (default 16*1.6=25.6 -> round 26, EVEN;
     // two 0.05 steps -> 16*1.7=27.2 -> round 27, ODD -- half is fractional).
-    await page.click('[aria-label="View options"]')
+    await page.click('[aria-label="Options"]')
     await page.waitForTimeout(300)
     // The options sections are accordions that start collapsed, and a slider
     // inside a closed <details> cannot take focus.

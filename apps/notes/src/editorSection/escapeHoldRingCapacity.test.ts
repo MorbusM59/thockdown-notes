@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { computeEscapeHoldRingPoints } from './escapeHoldRingLayout'
-import { MAX_STAGE_CHOICES } from '../adventure/core/screen'
+import { MAX_STAGE_CHOICES } from '@thockdown/adventure/core/screen'
 import {
   BORDER_RADIUS_REGULAR_MAX_PX,
   BORDER_RADIUS_REGULAR_MIN_PX,

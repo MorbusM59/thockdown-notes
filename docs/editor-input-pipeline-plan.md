@@ -328,7 +328,7 @@ the wrong line and returns an edit at the wrong place — and the whole-document
 *correct* in precisely the case where it is a *no-op*.
 
 Ingress is in fact canonical by construction: paste goes through
-`sanitizeDocumentText`/`sanitizeDocumentTextExtended`, whose
+`sanitizeDocumentText`/`sanitizeForeignTextExtended`, whose
 `normalizeLineSeparators` + tab expansion are a superset of
 `normalizeInternalText`; Tab keypresses are intercepted and inserted as spaces;
 ordinary typing cannot produce `\r`. The one ingress worth checking before
@@ -387,7 +387,7 @@ thread. Verified by reading, not assumed:
   re-serializes the entire note store to `localStorage`. No real counterpart.
 * `extractChecklistCheckedStates` (99ms) — reached only via
   `checklistStateChanged`, whose sole real caller is
-  `apps/notes/electron/noteLifecycleService.ts`, i.e. the **main process, on save**. In the
+  `packages/notes/store/noteLifecycleService.ts`, i.e. the **main process, on save**. In the
   real app this is off the renderer's keystroke path entirely.
 
 **What is left is real renderer work, and most of it is not the Enter
@@ -545,7 +545,10 @@ The largest single per-keystroke cost found in this whole effort was invisible
 to every measurement in it, for a reason worth stating plainly: **every
 performance fixture in this repo was a note without a table of contents.**
 
-`useMarkdownFormattingToolbar`'s regeneration layout effect keeps a note's
+(Since 2026-12-23 the upkeep is part of the edit that changes a heading,
+`packages/notes/editor/tableOfContentsUpkeep.ts`, and the effect described here is gone.)
+
+`useMarkdownFormattingToolbar`'s regeneration layout effect kept a note's
 table of contents in step with its headings. It is keyed on the note text, so
 in a note that has one it ran on every keystroke and did three full-document
 passes -- strip, rebuild, compare -- before almost always deciding to do
@@ -589,7 +592,7 @@ derived from the text that a render scope would hold:
 * **A substring is the document.** V8 keeps a substring of 13+ characters as
   a slice pointing at its parent, so a title cut from the first line retained
   the whole note (+85MB over 40 keystrokes typed on line 1). Derived strings
-  that are KEPT go through `shared/detachString.ts`.
+  that are KEPT go through `packages/notes/text/detachString.ts`.
 * **A memo's value is a variable.** The formatting toolbar's memo returned the
   resolver's result -- the inline cache (whole text + line array) and the
   caret's line text -- and its callbacks captured it. It returns flags now.
@@ -602,7 +605,7 @@ derived from the text that a render scope would hold:
   passed new arrows to each EditorSection on every render; the section's
   memoized callbacks captured them, and App's scope held the section's handle
   -- one chain across both components, still ~20KB per cycle. EditorSection's
-  callback props now go through `shared/useStableCallbacks.ts`, and App's one
+  callback props now go through `packages/interaction/useStableCallbacks.ts`, and App's one
   per-keystroke memoized callback (`getCurrentExternalNoteModifiedState`)
   looks the section up when called instead of depending on it.
 
@@ -655,6 +658,24 @@ the big string -- the variable names identify the hooks directly.
   None of that is editor work, and none of it is proportional to the
   document. Whoever takes the floor on next is optimizing **app render cost**,
   which is a different problem from the one this document was written about.
+
+  **Taken on (session 6).** In the real app with 2,000 notes, script time per
+  key went from 16.7 to 5.7 ms, per caret move from 12.4 to 1.7 ms, per
+  wheel notch from 4.8 to 2.5 ms. What holds it there:
+
+  - A slot's components render for a changed VALUE, never for a new function:
+    `memoWithStableCallbacks` and `useStableBundle` (`packages/interaction/stableProps.tsx`).
+    A function prop is something the component calls, never something whose
+    answer it draws.
+  - What moves per key or per frame is not React state of the editor. The caret
+    and the scrollbar thumb are written to their elements; the gutter and the
+    selection boxes are a `DrawnValue` (`packages/interaction/drawnValue.ts`) only their own
+    component renders for. The selection is a ref with subscribers.
+  - The note's string is spliced from the edit (`packages/notes/editor/textEdits.ts`), not
+    rebuilt from the document's lines.
+
+  `scripts/perf/verifyRenderScope.mjs` fails when a caret move renders the
+  editor or a key renders the app.
 
 * **Q6 -- the 1,319 orphaned lines: DONE.** All nine files deleted, consumer
   lists re-verified first rather than taken from the write-up. The comments in

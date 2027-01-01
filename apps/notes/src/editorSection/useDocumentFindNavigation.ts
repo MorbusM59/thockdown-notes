@@ -1,21 +1,26 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { MutableRefObject } from 'react'
-import type { EditorAdapter } from '../editor/EditorContract'
-import { normalizeInternalText } from '../editor/TextPolicy'
+import type { EditorAdapter } from '@thockdown/notes/editor/EditorContract'
+import { normalizeInternalText } from '@thockdown/notes/text/TextPolicy'
 import {
   resolveDocumentFindDirective,
   applyPreserveCase,
-  createFindScanner,
+  createFindScanner, findSnippetOf,
   isWholeWordMatch,
   type FindMatching,
   type DocumentFindDirective,
   type DocumentFindHit,
-} from '../editor/FindReplaceEngine'
+  type SourceRange,
+  findSourceMatches,
+  replaceMatches,
+} from '@thockdown/notes/text/FindReplaceEngine'
+import { requestVisibleMatches } from '@thockdown/notes/text/documentFactsClient'
 import { scrollToNonQuantizedSmooth } from '@thockdown/interaction/NonQuantizedSmoothScroll'
 import { isSmoothScrollActive } from '@thockdown/interaction/smoothScrollRegistry'
+import { revealSideways } from '../scroll/sidewaysScroll'
 import { resolvePreviewHitRange, resolveSourceLineForOffset } from './PreviewFindHitLocator'
 import { traceFindMarking } from './findMarkingTrace'
-import type { PreviewDocumentPositionApi, PreviewScrollToSourceLineFn } from './usePreviewMarkdownRendering'
+import type { PreviewDocumentPositionApi, PreviewScrollToSourceLineFn } from '@thockdown/notes/reader/useReaderPane'
 import { clamp } from '@thockdown/interaction/clamp'
 
 /**
@@ -48,7 +53,7 @@ export interface UseDocumentFindNavigationOptions {
    * until its own block is scrolled into range.
    */
   previewScrollToSourceLineRef: MutableRefObject<PreviewScrollToSourceLineFn | null>
-  /** The pane's position in ratios -- see editor/documentPosition.ts. */
+  /** The pane's position in ratios -- see packages/notes/reader/documentPosition.ts. */
   previewDocumentPositionRef: MutableRefObject<PreviewDocumentPositionApi | null>
   /**
    * The scrollbar's own journey, published by useCanonicalScroller. A hit
@@ -69,6 +74,7 @@ export interface UseDocumentFindNavigationOptions {
   previewBlockCount: number
   /** The section's live text, read when needed (see useDisplayedNoteText.ts for why it is never a string here). */
   readEditorText: () => string
+  activeNoteIdRef: MutableRefObject<string | null>
   syncPreviewCustomScrollbar: () => void
   isPreviewMode: boolean
   adapterRef: MutableRefObject<EditorAdapter | null>
@@ -123,6 +129,7 @@ export function useDocumentFindNavigation({
   findMatching,
   preserveCase,
   readEditorText,
+  activeNoteIdRef,
   syncPreviewCustomScrollbar,
   isPreviewMode,
   adapterRef,
@@ -391,6 +398,7 @@ export function useDocumentFindNavigation({
 
     const marked = resolveMarkTarget(hit)
     if (!marked) return false
+    revealSideways(range, scroller)
 
     markedPreviewHitRef.current?.classList.remove(PREVIEW_HIT_MARK_CLASS)
     marked.classList.add(PREVIEW_HIT_MARK_CLASS)
@@ -487,6 +495,7 @@ export function useDocumentFindNavigation({
         scroller.scrollTop = targetPx
         scroller.style.scrollBehavior = previousScrollBehavior
       }
+      revealSideways(range, scroller)
       syncPreviewCustomScrollbar()
       return true
     }
@@ -563,7 +572,8 @@ export function useDocumentFindNavigation({
 
   // The hit last marked by a card, Enter or Replace. The reader view marks a
   // hit in its pane and never in the editor's selection, so this is what its
-  // Replace button replaces.
+  // Replace button replaces. After a replacement it is the empty place behind
+  // the new text, which is where the reader view goes on from.
   const markedHitRef = useRef<DocumentFindHit | null>(null)
   // Bumped whenever a hit is marked, so the position below is re-derived.
   const [markedHitVersion, setMarkedHitVersion] = useState(0)
@@ -585,7 +595,7 @@ export function useDocumentFindNavigation({
       if (documentFindHits[middle].index < marked.index) low = middle + 1
       else high = middle
     }
-    return documentFindHits[low]?.index === marked.index ? low : null
+    return marked.matchLength > 0 && documentFindHits[low]?.index === marked.index ? low : null
     // markedHitVersion stands for markedHitRef, which a memo cannot watch.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [documentFindHits, markedHitVersion])
@@ -663,15 +673,20 @@ export function useDocumentFindNavigation({
     // jump instead so a non-match is never replaced.
     const selectedText = sourceText.slice(hit.index, hit.index + hit.matchLength)
     const scanner = createFindScanner(directive.findText, findMatching)
-    if (scanner.fold(selectedText) !== scanner.fold(directive.findText)
-      || (findMatching.wholeWord && !isWholeWordMatch(sourceText, hit.index, directive.findText))) {
+    const isStillMatch = hit.visibleIndex === undefined
+      ? scanner.fold(selectedText) === scanner.fold(directive.findText)
+        && (!findMatching.wholeWord || isWholeWordMatch(sourceText, hit.index, directive.findText))
+      // A Reader hit may be written otherwise than it is shown.
+      : hit.written === selectedText && scanner.fold(findSnippetOf(sourceText, hit).snippetMatch) === scanner.fold(directive.findText.replace(/\s+/g, ' '))
+    if (!isStillMatch) {
       handleJumpToDocumentFindHit(hit)
       return
     }
 
-    const replacementText = preserveCase ? applyPreserveCase(selectedText, directive.replaceText) : directive.replaceText
+    const replacementText = preserveCase ? applyPreserveCase(hit.visibleIndex === undefined ? selectedText : findSnippetOf(sourceText, hit).snippetMatch, directive.replaceText) : directive.replaceText
     const nextText = `${sourceText.slice(0, hit.index)}${replacementText}${sourceText.slice(hit.index + hit.matchLength)}`
     const replacementEnd = hit.index + replacementText.length
+    markedHitRef.current = { ...hit, index: replacementEnd, matchLength: 0 }
     applyProgrammaticEditorText(nextText, hit.index, replacementEnd)
   }, [applyProgrammaticEditorText, documentFindQuery, documentReplaceQuery, findMatching, handleJumpToDocumentFindHit, isDocumentReplaceMode, preserveCase, readEditorText])
 
@@ -683,35 +698,23 @@ export function useDocumentFindNavigation({
     }
 
     // Every match, not the listed ones: the hit list stops at MAX_FIND_HITS,
-    // and a replace-all that stopped with it would leave the rest. Scanned
-    // here without building hits, since no snippet is needed.
-    const scanner = createFindScanner(directive.findText, findMatching)
-    const folded = scanner.fold(sourceText)
-    let foundIndex = scanner.next(sourceText, folded, 0)
-    if (foundIndex < 0) {
+    // and a replace-all that stopped with it would leave the rest.
+    const replace = (matches: readonly SourceRange[]) => {
+      const replaced = replaceMatches(sourceText, matches, directive.replaceText, preserveCase)
+      if (replaced) applyProgrammaticEditorText(replaced.text, replaced.first.start, replaced.first.end)
+    }
+    if (!isPreviewMode) {
+      replace(findSourceMatches(sourceText, directive.findText, findMatching))
       return
     }
-
-    const firstHitStart = foundIndex
-    let firstReplacementLength = directive.replaceText.length
-    const parts: string[] = []
-    let cursor = 0
-    while (foundIndex >= 0) {
-      parts.push(sourceText.slice(cursor, foundIndex))
-      const matchedText = sourceText.slice(foundIndex, foundIndex + scanner.length)
-      const replacementText = preserveCase ? applyPreserveCase(matchedText, directive.replaceText) : directive.replaceText
-      if (foundIndex === firstHitStart) {
-        firstReplacementLength = replacementText.length
-      }
-      parts.push(replacementText)
-      cursor = foundIndex + scanner.length
-      foundIndex = scanner.next(sourceText, folded, cursor)
-    }
-    parts.push(sourceText.slice(cursor))
-    const nextText = parts.join('')
-    const firstHitEnd = firstHitStart + firstReplacementLength
-    applyProgrammaticEditorText(nextText, firstHitStart, firstHitEnd)
-  }, [applyProgrammaticEditorText, documentFindQuery, documentReplaceQuery, findMatching, isDocumentReplaceMode, preserveCase, readEditorText])
+    // The Reader replaces what it shows, and leaves the rest of the Markdown
+    // (a link's address) alone. What that is, is the worker's to say; by its
+    // answer the slot may show another note, or the note another text.
+    const { current: noteId } = activeNoteIdRef
+    void requestVisibleMatches(sourceText, directive.findText, findMatching).then((matches) => {
+      if (activeNoteIdRef.current === noteId && readEditorText() === sourceText) replace(matches)
+    })
+  }, [activeNoteIdRef, applyProgrammaticEditorText, documentFindQuery, documentReplaceQuery, findMatching, isDocumentReplaceMode, isPreviewMode, preserveCase, readEditorText])
 
   const replaceSelectedDocumentFindHit = useCallback((): number | null => {
     if (documentFindHits.length === 0) return null
@@ -723,8 +726,8 @@ export function useDocumentFindNavigation({
     const selected = selection && selection.end > selection.start
       ? documentFindHits.find((hit) => hit.index === selection.start && hit.index + hit.matchLength === selection.end)
       : undefined
-    if (selected) {
-      markedHitRef.current = null
+    // One the Reader cannot replace (formatting divides it) is stepped over.
+    if (selected && (selected.visibleIndex === undefined || selected.written !== undefined)) {
       replaceDocumentFindHit(selected)
       return null
     }

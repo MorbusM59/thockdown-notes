@@ -30,14 +30,20 @@ The goal is deterministic behavior with one source of truth per interaction phas
 
 ### 3a. One scrolling, adapted only where a surface must differ
 Every scroll box shares one implementation; a surface supplies only what is
-genuinely its own. All of it is in `apps/notes/src/scroll/` (the engines and the
-thumb arithmetic in `packages/interaction/`):
+genuinely its own. It is in `apps/notes/src/scroll/`, what both apps scroll with
+in `packages/visualizer/scroll/`, and the engines, the notch resolution and the
+thumb arithmetic in `packages/interaction/`:
 - **Drivers**: `rowWheel.ts` (the wheel in whole rows: the editor, the
   visualizer's song list) and `continuousWheel.ts` (the wheel in pixels: the
   reader, the sidebar, an image in a slot) share the notch resolution
   (`wheelNotch.ts`), the reader's step (`wheelStep.ts`) and the spin coast
   (`wheelSpin.ts`). `pageKeys.ts` is PageUp/PageDown for both, a surface
   passing its page size, its grid (`snap`, the editor's rows) and its travel.
+- **Sideways**: a page never moves sideways. In the reader a word longer than a
+  line breaks, and a code block or a table wider than the page scrolls in a box
+  of its own: by a sideways stroke or Shift + wheel, which the reader's wheel
+  driver hands to `sidewaysScroll.ts`, and to show a find hit in its hidden
+  part.
 - **Scrollbar**: `useCanonicalScroller` (`editorSection/`, drawn by
   `components/CanonicalScrollRail.tsx` outside the reader) for every pixel
   scroller, and CM6Editor's own row-quantized bar for the editor, whose thumb
@@ -47,7 +53,8 @@ thumb arithmetic in `packages/interaction/`):
   bridged journey (the phone's `PageScrollbar` too), started for every bridged
   journey on their scroller through `journeyAnnouncements.ts`, whoever began
   it (a song list's own travel included), and
-  `scrollTrackHold.ts` for click-travels, hold-snaps.
+  `scrollTrackHold.ts` for click-travels, hold-snaps. A bar is not inside what
+  it scrolls, so each hands a wheel over it on (`handWheelTo.ts`).
 - **Not scrollers**: the escape ring and the growing section selectors (the
   Music Library's sets and the Soundscapes view's presets, both in
   `packages/interaction/SelectorRows.tsx`: three rows shown, one row per notch, the edge
@@ -79,7 +86,7 @@ any of them is a defect.
 ### 3c. The scrollbar describes the text, not the layout
 - A scrollbar asks one question of the document -- "where am I, as a fraction?"
   -- and gets it two different ways depending on size
-  (`apps/notes/src/editor/documentPosition.ts`). The scrollbar itself only ever deals in
+  (`packages/notes/reader/documentPosition.ts`). The scrollbar itself only ever deals in
   ratios and knows nothing about which answer it got.
 - **Under 50,000 characters**: ordinary pixel scrolling. The whole document is
   rendered, its height is genuinely known, and pretending otherwise would be
@@ -102,14 +109,14 @@ any of them is a defect.
   work rather than by the reader doing something, it is the wrong trigger.
 - That rule is now enforced rather than merely intended: the size is COMMITTED
   against a signature of exactly those inputs and held until one of them moves
-  (`createCommittedThumbHeight`, `apps/notes/src/scroll/scrollThumbMetrics.ts`). Deriving
+  (`createCommittedThumbHeight`, `packages/interaction/scrollThumbMetrics.ts`). Deriving
   the right answer on every sync is not the same thing as holding it -- any
   wobble in the reading became a thumb that resized under the reader, most
   visibly at the end of a long journey.
 - A provisional answer is never committed. "Not yet" is not an answer, and a
   document entitled to an exact scrollbar must not be pinned to whatever
   estimate happened to be current the first time it could say anything
-  (`isThumbRatioSettled`, `apps/notes/src/editor/documentPosition.ts`).
+  (`isThumbRatioSettled`, `packages/notes/reader/documentPosition.ts`).
 - Where a thumb is written directly to the DOM for an animation, handing it
   back has to write the DOM directly too. A restore that only sets React state
   is silently conditional on that state having changed -- and once the size is
@@ -435,7 +442,7 @@ any of them is a defect.
   precomputed curve and measures it, the edit view reads its decayed interval
   -- so the gesture layer offers the rate and the animation layer decides.
 - **A coast ends at the document's edge, not the scroller's.** A windowed
-  render view (`editorSection/previewWindow.ts`) runs out of mounted content
+  render view (`packages/notes/reader/previewWindow.ts`) runs out of mounted content
   many times on the way through a large note. The edit view can read "it did
   not move" as the end of the document; this pane must ask
   `isAtDocumentEdge`, or a coast would die a third of the way down.
@@ -484,7 +491,7 @@ any of them is a defect.
   thumb drag, a resize, a mid-flight animation frame. There is no moment,
   however brief, at which a line is allowed to sit half a row off its box.
 - This is a hard guard, not a convention: every engine that writes `scrollTop`
-  quantizes on the way out, and `apps/notes/src/editor/rowGridGuard.ts` is the net beneath
+  quantizes on the way out, and `packages/notes/editor/rowGridGuard.ts` is the net beneath
   them for the writes the app does not make (chiefly CodeMirror adjusting
   `scrollTop` as its own height estimates firm up). Two correctors never run on
   one scroller at once; the guard stands down while a drag-selection owns the
@@ -499,7 +506,7 @@ any of them is a defect.
   own and which put every right-half click one box too far. A drag selects
   every box it covers, the box under the pointer included; double and triple
   clicks keep CodeMirror's word and line selection. One rule for every editor
-  click, in `apps/notes/src/editor/boxPointer.ts`: plain presses and drags, right-click
+  click, in `packages/notes/editor/boxPointer.ts`: plain presses and drags, right-click
   scope cycling and the checkbox caret-click all resolve their position there.
 - The drawn mouse cursor sits exactly on the pointer, everywhere. It used to
   be drawn 5px right of it to make editor clicks feel accurate, which made
@@ -525,7 +532,7 @@ any of them is a defect.
   to a row, as every edit-view scroll is. The thumb is a whole number of rows
   (decided where its size is decided, not only where it is drawn), and its
   two edges are each rounded to their own nearest row boundary
-  (`apps/notes/src/scroll/immersiveScrollColumn.ts`). That is what keeps it steady while
+  (`packages/notes/editor/immersiveScrollColumn.ts`). That is what keeps it steady while
   it moves, makes it always cover the box that was clicked (pinned against
   either end of the track included), and keeps a journey's stretch from ever
   colouring a box past where it lands -- rounding a size and a start

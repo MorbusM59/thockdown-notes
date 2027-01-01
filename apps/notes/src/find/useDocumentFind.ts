@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { Dispatch, SetStateAction } from 'react'
-import type { DocumentFindDirective, DocumentFindHit, FindMatching } from '../editor/FindReplaceEngine'
+import type { DocumentFindDirective, DocumentFindHit, FindMatching } from '@thockdown/notes/text/FindReplaceEngine'
 import {
   MAX_FIND_HITS,
   resolveDocumentFindDirective,
   buildDocumentFindHits,
-} from '../editor/FindReplaceEngine'
-import { requestPreviewFindHits } from '../editor/documentFactsClient'
+} from '@thockdown/notes/text/FindReplaceEngine'
+import { requestPreviewFindHits } from '@thockdown/notes/text/documentFactsClient'
 
 /**
  * The one empty hit list, shared.
@@ -195,6 +195,7 @@ export function useDocumentFind(options: UseDocumentFindOptions): UseDocumentFin
    * This was one `useMemo` covering both views. In edit mode that is right
    * and stays: `buildDocumentFindHits` is an indexOf scan over the raw text,
    * cheap enough to run in render and needed in the same frame as the query.
+   * It keeps no snippets: the cards on screen make their own (`findSnippetOf`).
    *
    * In render view it was a full remark parse of the whole document, run
    * synchronously during React's render phase -- the same shape, in a third

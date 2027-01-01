@@ -1,5 +1,6 @@
 package com.thockdown.soundscapes;
 
+import android.content.pm.ActivityInfo;
 import android.graphics.Bitmap;
 import android.os.Handler;
 import android.os.Looper;
@@ -8,14 +9,17 @@ import android.util.Log;
 import android.view.PixelCopy;
 import android.webkit.WebView;
 import java.util.function.IntConsumer;
+import android.os.Build;
 import android.os.Bundle;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.WindowManager;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import androidx.core.content.ContextCompat;
 import androidx.core.splashscreen.SplashScreen;
+import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
@@ -47,7 +51,7 @@ public class MainActivity extends BridgeActivity {
     static final int MIN_DISPLAY_SCALE = 1;
     static final int MAX_DISPLAY_SCALE = 2;
     /**
-     * The visualizer's x n mode (applied only while it is open): the WebView is laid out at 1/n of its parent and drawn n
+     * The visualizer's x n mode (1 whenever anything else is shown): the WebView is laid out at 1/n of its parent and drawn n
      * times larger, into a hardware layer of its own size. The page sees a
      * screen n times smaller, so everything on it is n times larger and
      * there are n squared fewer pixels to draw: every filter, mask and
@@ -59,11 +63,12 @@ public class MainActivity extends BridgeActivity {
     private static final android.graphics.Paint UNFILTERED_LAYER = new android.graphics.Paint();
     static { UNFILTERED_LAYER.setFilterBitmap(false); }
     /*
-     * The activity is ALWAYS portrait (the manifest): the page turns its own
-     * root with CSS for a turned visualizer (packages/interaction/screenFrame.ts)
-     * and keeps that choice itself, so Android never rotates the window.
+     * The activity is portrait (the manifest) but for an open note the reader
+     * turned on its side (setMode), whichever side is up. A turned visualizer is
+     * no rotation: the page turns its own root with CSS
+     * (packages/interaction/screenFrame.ts) and keeps that choice itself.
      */
-    private boolean visualizerOpen = false;
+    private boolean fullScreen = false;
     /** The x n mode the WebView is laid out for now (applyDisplayScale). */
     private int appliedScale = MIN_DISPLAY_SCALE;
     /**
@@ -128,10 +133,21 @@ public class MainActivity extends BridgeActivity {
         // Local plugins must be registered before the bridge is created.
         registerPlugin(BackgroundAudioPlugin.class);
         registerPlugin(MusicPlugin.class);
+        registerPlugin(NotesPlugin.class);
+        registerPlugin(NoteDatabasePlugin.class);
+        registerPlugin(KeyboardPlugin.class);
+        registerPlugin(ClipboardPlugin.class);
+        registerPlugin(HapticsPlugin.class);
+        registerPlugin(KeySoundsPlugin.class);
         registerPlugin(LaunchPlugin.class);
         registerPlugin(DisplayPlugin.class);
         registerPlugin(AudioRoutePlugin.class);
         super.onCreate(savedInstanceState);
+        // Android keeps a requested orientation when it makes the activity
+        // anew (MusicFileServer, when the page's process is gone), and a new
+        // page is upright until it asks (setMode).
+        setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
+        keySounds = (KeySoundsPlugin) getBridge().getPlugin("KeySounds").getInstance();
         // The music files, served to the page for the visualizer's beat analysis.
         getBridge().setWebViewClient(new MusicFileServer(getBridge()));
         // The page draws its own scrollbar (src/PageScrollbar.tsx), the only
@@ -145,6 +161,11 @@ public class MainActivity extends BridgeActivity {
         // made letters larger than their boxes. The page sets its own sizes.
         getBridge().getWebView().getSettings().setMinimumFontSize(1);
         getBridge().getWebView().getSettings().setMinimumLogicalFontSize(1);
+        // Android's WebView also multiplies every font size and line height by
+        // the phone's own font size setting, but not letter spacing, canvas
+        // text or any length the page works out from a size, so letters left
+        // their boxes. The app's size settings are the only ones.
+        getBridge().getWebView().getSettings().setTextZoom(100);
         addLaunchOverlay();
         takeLaunchTarget(getIntent());
         View webView = getBridge().getWebView();
@@ -157,6 +178,28 @@ public class MainActivity extends BridgeActivity {
         applyDisplayScale(null);
     }
 
+    /** Takes a connected keyboard's keys first while a page asks for it (KeyboardPlugin); null for none. */
+    private volatile DeadKeys deadKeys;
+
+    void setDeadKeys(DeadKeys keys) {
+        deadKeys = keys;
+    }
+
+    @Override
+    public boolean dispatchKeyEvent(android.view.KeyEvent event) {
+        DeadKeys keys = deadKeys;
+        return (keys != null && keys.take(event)) || super.dispatchKeyEvent(event);
+    }
+
+    /** Hears and feels a press on the thumb keyboard before the page has it. */
+    private KeySoundsPlugin keySounds;
+
+    @Override
+    public boolean dispatchTouchEvent(android.view.MotionEvent event) {
+        if (keySounds != null) keySounds.touched(event);
+        return super.dispatchTouchEvent(event);
+    }
+
     /** The x n mode in effect now. */
     int appliedScale() {
         return appliedScale;
@@ -164,29 +207,57 @@ public class MainActivity extends BridgeActivity {
 
     /**
      * What the page shows next (src/useDisplayMode.ts, the one caller): the
-     * visualizer open or not, and its x n mode. `applied` receives the
+     * whole screen or not, the x n mode, and the screen on its side or not
+     * (the page hears of that by its new size). `applied` receives the
      * WebView's new width in pixels when the scale changed under a frozen
      * copy of the screen, -1 when the scale did not change.
      */
-    void setMode(boolean visualizer, int scale, IntConsumer applied) {
+    void setMode(boolean wholeScreen, int scale, boolean landscape, IntConsumer applied) {
         runOnUiThread(() -> {
-            visualizerOpen = visualizer;
+            fullScreen = wholeScreen;
             displayScale = scale;
             applySystemBars();
+            setRequestedOrientation(landscape ? ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE : ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
+            layOutUnderCamera(landscape);
             applyDisplayScale(applied);
         });
     }
 
+    /** On its side the page goes out to both edges of the screen, the camera's as well; upright it is as Android has it. From Android 15 on it is so at any time. */
+    private void layOutUnderCamera(boolean landscape) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return;
+        WindowManager.LayoutParams attributes = getWindow().getAttributes();
+        int mode = landscape ? WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS : WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_DEFAULT;
+        if (attributes.layoutInDisplayCutoutMode == mode) return;
+        attributes.layoutInDisplayCutoutMode = mode;
+        getWindow().setAttributes(attributes);
+    }
+
+    /** The height of the navigation bar in the page's pixels at x 1, whether or not it is hidden now. */
+    float navigationBarPx() {
+        WindowInsetsCompat insets = ViewCompat.getRootWindowInsets(getWindow().getDecorView());
+        if (insets == null) return 0;
+        return insets.getInsetsIgnoringVisibility(WindowInsetsCompat.Type.navigationBars()).bottom / getResources().getDisplayMetrics().density;
+    }
+
+    /** Keeps the screen on while the app is in front, for a page that is watched and not touched. */
+    void keepAwake(boolean on) {
+        runOnUiThread(() -> {
+            if (on) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+            else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        });
+    }
+
     /**
-     * The visualizer is the whole screen: the status bar and the navigation
-     * bar are hidden while it is open. A swipe in from the screen's edge
-     * brings them back over the scene for a moment, and the system hides
+     * The visualizer and a note read full screen have the whole screen: the
+     * status bar and the navigation bar are hidden meanwhile. A swipe in from the screen's edge
+     * brings them back over the page for a moment, and the system hides
      * them again on its own (Android's immersive mode; how long they stay is
      * the system's, not the app's to set).
      */
     private void applySystemBars() {
         WindowInsetsControllerCompat bars = WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
-        if (visualizerOpen) {
+        if (fullScreen) {
             bars.setSystemBarsBehavior(WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
             bars.hide(WindowInsetsCompat.Type.systemBars());
         } else {
@@ -204,8 +275,7 @@ public class MainActivity extends BridgeActivity {
     private void applyDisplayScale(IntConsumer applied) {
         View webView = getBridge().getWebView();
         View parent = (View) webView.getParent();
-        // Only the visualizer is drawn at x n; the rest of the app always at x1.
-        int n = visualizerOpen ? displayScale : MIN_DISPLAY_SCALE;
+        int n = displayScale;
         int width = parent.getWidth();
         int height = parent.getHeight();
         if (applied == null || n == appliedScale || width == 0 || height == 0) {
@@ -227,7 +297,7 @@ public class MainActivity extends BridgeActivity {
         parent.getLocationInWindow(at);
         PixelCopy.request(getWindow(), new android.graphics.Rect(at[0], at[1], at[0] + width, at[1] + height), shot, (result) -> {
             // The mode may have moved on while the copy was taken: apply whatever is current.
-            int now = visualizerOpen ? displayScale : MIN_DISPLAY_SCALE;
+            int now = displayScale;
             trace("screen copied (" + (result == PixelCopy.SUCCESS ? "ok" : "FAILED " + result) + "), applying x" + now);
             if (result == PixelCopy.SUCCESS) {
                 ImageView cover = new ImageView(this);

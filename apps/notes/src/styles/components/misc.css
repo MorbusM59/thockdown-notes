@@ -29,10 +29,6 @@
   background-color: var(--color-editor-selection);
 }
 
-.markdown-preview ::selection {
-  background-color: var(--color-editor-selection);
-}
-
 /* Scrollbar gutters */
 .ProseMirror {
   padding-right: calc(var(--spacing-regular) * 3);

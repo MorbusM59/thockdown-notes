@@ -18,7 +18,7 @@
 // the same character genuinely sits at a different fraction of what can be
 // reached, and the thumb moving then is right rather than wrong.
 //
-// See src/editor/documentPosition.ts.
+// See packages/notes/reader/documentPosition.ts.
 //
 // Usage: node scripts/perf/verifyScrollbarSemantics.mjs
 

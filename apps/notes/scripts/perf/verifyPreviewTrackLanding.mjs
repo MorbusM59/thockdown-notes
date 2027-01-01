@@ -61,8 +61,8 @@ const READ = () => {
   const scroller = document.querySelector('.markdown-preview')
   const nodes = Array.from(document.querySelectorAll('.markdown-preview [data-index]'))
   const indices = nodes.map((n) => Number(n.getAttribute('data-index')))
-  const track = document.querySelector('.thockdown-scroll-track')
-  const thumb = Array.from(document.querySelectorAll('.thockdown-scroll-thumb'))
+  const track = document.querySelector('.editor-scrollbar-slot-inner .thockdown-scroll-track')
+  const thumb = Array.from(document.querySelectorAll('.editor-scrollbar-slot-inner .thockdown-scroll-thumb'))
     .find((n) => !n.classList.contains('is-inactive') && n.getBoundingClientRect().height > 0)
   // The block covering the top edge: what the reader is actually looking at.
   const top = scroller.getBoundingClientRect().top
@@ -101,7 +101,7 @@ async function main() {
     await page.waitForSelector('.markdown-preview', { timeout: 15000 })
     await page.waitForTimeout(1500)
 
-    const track = await page.$('.thockdown-scroll-track')
+    const track = await page.$('.editor-scrollbar-slot-inner .thockdown-scroll-track')
     const box = await track.boundingBox()
 
     // Start well down the document so a click near the top is a long journey.
@@ -132,11 +132,11 @@ async function main() {
     // afterwards catches only the aftermath, which is how this check first
     // reported a perfectly flat band.
     await page.evaluate(() => {
-      const track = document.querySelector('.thockdown-scroll-track')
+      const track = document.querySelector('.editor-scrollbar-slot-inner .thockdown-scroll-track')
       window.__band = []
       window.__banding = true
       const tick = () => {
-        const th = Array.from(document.querySelectorAll('.thockdown-scroll-thumb'))
+        const th = Array.from(document.querySelectorAll('.editor-scrollbar-slot-inner .thockdown-scroll-thumb'))
           .find((n) => !n.classList.contains('is-inactive') && n.getBoundingClientRect().height > 0)
         if (th && track) {
           const r = th.getBoundingClientRect()
@@ -167,8 +167,8 @@ async function main() {
     // what a reader reported. The click's own arithmetic is
     // `clickY - thumbHeight / 2`, clamped to the track.
     const geom = await page.evaluate(() => {
-      const track = document.querySelector('.thockdown-scroll-track')
-      const thumb = Array.from(document.querySelectorAll('.thockdown-scroll-thumb'))
+      const track = document.querySelector('.editor-scrollbar-slot-inner .thockdown-scroll-track')
+      const thumb = Array.from(document.querySelectorAll('.editor-scrollbar-slot-inner .thockdown-scroll-thumb'))
         .find((n) => !n.classList.contains('is-inactive') && n.getBoundingClientRect().height > 0)
       return {
         trackHeight: track.clientHeight,

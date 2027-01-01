@@ -1,5 +1,7 @@
+import { memoWithStableCallbacks } from '@thockdown/interaction/stableProps'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { CSSProperties, KeyboardEvent } from 'react'
+import { startHeldRepeat } from '@thockdown/interaction/heldRepeat'
 import {
   buildContinuationPlan,
   estimateVelocityAndAcceleration,
@@ -11,15 +13,16 @@ import {
 import { buildEscapeHoldRotationPlan, pixelsPerSlotAt } from './escapeHoldRotationCurve'
 import { computeEscapeHoldPointAtSlot, escapeHoldRingHalfExtentPx } from './escapeHoldRingLayout'
 import { createWheelNotchState, resolveWheelEventUnits } from '@thockdown/interaction/wheelNotch'
-import { typingSoundManager } from '../sound/TypingSoundManager'
-import { TYPING_SOUND_SAMPLES_PER_SET } from '../sound/typingSounds'
+import { typingSoundManager } from '@thockdown/keystrokes/TypingSoundManager'
+import { TYPING_SOUND_SAMPLES_PER_SET } from '@thockdown/keystrokes/typingSounds'
 import {
   burstGapMs, burstNoteVoice, cellActivationVoice, cellArrivalMs, dialStepVoice,
   hoverStepVoice, panForRingX, planScreenBurst,
 } from '../escapeMenu/menuSounds'
 import { useNonPassiveWheel } from '@thockdown/interaction/useNonPassiveWheel'
 import type { EscapeHoldRingParams } from './escapeHoldRingLayout'
-import type { EscapeMenuContribution } from '../escapeMenu/escapeMenuContract'
+import type { EscapeMenuContribution } from '@thockdown/interaction/escapeMenu/escapeMenuContract'
+import { dismissActionFailure, useActionFailure } from '@thockdown/interaction/actionFailures'
 import { directionFromKey } from './escapeHoldDirection'
 import { angleAbout, offsetDeltaForAngle, offsetVelocity, swipeLanding } from './escapeHoldSwipe'
 import { installTouchSwipe, VELOCITY_WINDOW_MS, type SwipeSample } from '@thockdown/interaction/touchScroll'
@@ -296,7 +299,7 @@ interface PanelCell {
  * rotating ring (toolbar assumes a static linear layout), but closer than
  * grid.
  */
-export function EscapeHoldPanel({
+export const EscapeHoldPanel = memoWithStableCallbacks(function EscapeHoldPanel({
   isOpen,
   isSectionActive,
   activeNoteId,
@@ -916,6 +919,7 @@ export function EscapeHoldPanel({
 
     const count = cellsRef.current.length
     if (count === 0) return
+    dismissActionFailure()
 
     // Also the throttle baseline a held arrow key measures from, so a wheel
     // notch and a key repeat cannot both spend the same moment.
@@ -1097,18 +1101,17 @@ export function EscapeHoldPanel({
    * time after the hold has stopped.
    *
    * THE FIRST PRESS IS THE READER'S, not the timer's: the cell fires
-   * immediately and the interval only governs what follows, so a tap of
-   * space still means exactly what it meant before this existed.
+   * immediately and only what follows is timed. The first timed press waits
+   * out a hold whatever the interval (`startHeldRepeat`), so a tap of space
+   * is always one press.
    */
-  const autoAdvanceTimerRef = useRef<number | null>(null)
+  const autoAdvanceEndRef = useRef<(() => void) | null>(null)
   const autoAdvanceBoundaryRef = useRef<string | null>(null)
   const autoAdvanceReleaseRef = useRef<(() => void) | null>(null)
 
   const stopAutoAdvance = useCallback(() => {
-    if (autoAdvanceTimerRef.current !== null) {
-      window.clearInterval(autoAdvanceTimerRef.current)
-      autoAdvanceTimerRef.current = null
-    }
+    autoAdvanceEndRef.current?.()
+    autoAdvanceEndRef.current = null
     autoAdvanceReleaseRef.current?.()
     autoAdvanceReleaseRef.current = null
     autoAdvanceBoundaryRef.current = null
@@ -1137,12 +1140,26 @@ export function EscapeHoldPanel({
   }, [isOpen, activeMode, stopAutoAdvance])
   useEffect(() => stopAutoAdvance, [stopAutoAdvance])
 
+  // A failed export or import, told in the middle of the active slot's ring
+  // until the reader chooses, by the dial or the pointer.
+  const latestFailure = useActionFailure()
+  const failure = isSectionActive ? latestFailure : null
+
   const handleRingKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     // Alt+ArrowLeft/Right is the app's global "switch active section"
     // shortcut (App.tsx) -- must pass through untouched, not get hijacked
     // as a rotation. Plain Ctrl/Cmd+Arrow are excluded too on the same
     // principle: this ring only owns unmodified arrow/Tab presses.
     if (event.altKey || event.ctrlKey || event.metaKey) return
+
+    // A ring raised to tell of a failure takes the keyboard from a reader who
+    // may be typing: whatever a sentence is typed with (W, A, S and D among it,
+    // which turn the dial otherwise) does nothing until an arrow key or the
+    // pointer has ended it.
+    if (failure !== null && !activeMode && (event.key.length === 1 || event.key === 'Enter' || event.key === 'Tab')) {
+      event.preventDefault()
+      return
+    }
 
     if (event.key === ' ' || event.key === 'Spacebar') {
       // Always ours while a ring is up: it must not scroll the page, and it
@@ -1159,7 +1176,7 @@ export function EscapeHoldPanel({
       if (!auto) return
       stopAutoAdvance()
       autoAdvanceBoundaryRef.current = auto.boundaryKey
-      autoAdvanceTimerRef.current = window.setInterval(() => {
+      autoAdvanceEndRef.current = startHeldRepeat(() => {
         const live = autoAdvanceRef.current
         const next = activeCellRef.current
         if (!live || !next || live.boundaryKey !== autoAdvanceBoundaryRef.current) {
@@ -1167,7 +1184,7 @@ export function EscapeHoldPanel({
           return
         }
         runCellRef.current(next)
-      }, Math.max(1, auto.intervalMs))
+      }, auto.intervalMs)
 
       // THE RELEASE IS A WINDOW-LEVEL FACT, not the ring's.
       //
@@ -1232,6 +1249,7 @@ export function EscapeHoldPanel({
     // SAYS so (EscapeMenuCell.isBack) -- every way back in the adventure
     // happens to share one icon, and so does combat's "Withdraw", which is
     // a decision the fight is for rather than a way out of a screen.
+    dismissActionFailure()
     void typingSoundManager.playRandomClick(cellActivationVoice(cell.isBack))
     void cell.onSelect()
     if (!cell.keepsMenuOpen) onClose()
@@ -1264,7 +1282,6 @@ export function EscapeHoldPanel({
   activeCellRef.current = activeCell
   runCellRef.current = runCell
   const displayedLabel = activeCell?.label ?? ''
-
   // ONE resolution, two surfaces. The centre label and the chapter bar's
   // detail pill are both "the cell you are about to activate", and computing
   // that twice is how they would come to name different cells -- the same
@@ -1284,6 +1301,11 @@ export function EscapeHoldPanel({
       role="toolbar"
       aria-label="Quick note actions"
       onKeyDown={handleRingKeyDown}
+      // Moved on a cell, not merely there: a ring raised under a resting pointer gets an event too.
+      onPointerMove={(event) => {
+        if (failure === null || (event.movementX === 0 && event.movementY === 0)) return
+        if ((event.target as Element).closest('.editor-escape-hold-panel-btn')) dismissActionFailure()
+      }}
     >
       {/* Centered label of whichever cell is focused, or hovered while the
           mouse is over one -- see displayedLabel above. Sized/shaped in
@@ -1292,7 +1314,9 @@ export function EscapeHoldPanel({
           --circle-diameter/--spacing-large/--btn-square-larger-size tokens
           the ring geometry itself is built from, so it never needs to be
           kept in sync by hand). */}
-      <div className="editor-escape-hold-label"><div className="editor-escape-hold-label-box">{displayedLabel}</div></div>
+      <div className={`editor-escape-hold-label${failure ? ' is-message' : ''}`}>
+        {failure ?? <div className="editor-escape-hold-label-box">{displayedLabel}</div>}
+      </div>
       {cells.map((cell, index) => {
         // This cell's position around the ring relative to the current top
         // ("slot 0"), not its fixed array index -- rotating the dial is
@@ -1341,6 +1365,7 @@ export function EscapeHoldPanel({
               )
               setHoveredIndex(index)
             }}
+            // mouse-default: hover, not a press
             onMouseLeave={() => setHoveredIndex((current) => (current === index ? null : current))}
           >
             {/* THE ARRIVAL LIVES HERE, not on the button: see the CSS. The
@@ -1354,4 +1379,4 @@ export function EscapeHoldPanel({
       })}
     </div>
   )
-}
+})

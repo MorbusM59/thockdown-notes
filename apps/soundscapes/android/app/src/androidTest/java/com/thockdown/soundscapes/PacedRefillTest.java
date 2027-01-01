@@ -108,7 +108,7 @@ public class PacedRefillTest {
     /** Choose `songId`, return how long until it is heard and the most queued after, and watch the lane for WATCH_MS after, failing if it runs dry. */
     private long[] change(MusicRenderer renderer, OutputLane lane, int songId, String name) throws Exception {
         long pressed = System.nanoTime();
-        renderer.choose(songId);
+        renderer.choose(songId, true);
         waitHeard(songId, 10000);
         long latencyMs = (heardAtNanos - pressed) / 1_000_000;
         long least = Long.MAX_VALUE;
@@ -152,7 +152,7 @@ public class PacedRefillTest {
             @Override public void onRotation(String rotationJson) { }
             @Override public void onQueue(String queueJson) { }
             @Override public void onCatalogEdited(String catalogJson) { }
-            @Override public void onFailure(String message) { report.append(" failure: ").append(message).append(';'); }
+            @Override public void onFailure(String message, Integer unopenedSong) { report.append(" failure: ").append(message).append(';'); }
             @Override public void onPoolEmptied() { }
             @Override public void onRanOut(int songId) { }
             @Override public void onFileTags(int songId, JSONObject tags, android.graphics.Bitmap cover) { }

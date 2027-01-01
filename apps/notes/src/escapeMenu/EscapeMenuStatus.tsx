@@ -1,9 +1,13 @@
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { createWheelNotchState, resolveWheelEventUnits } from '@thockdown/interaction/wheelNotch'
 import { usePillStripScroll } from '../shared/usePillStripScroll'
-import { typingSoundManager } from '../sound/TypingSoundManager'
-import { TAB_KEY_VOICE } from '../sound/keyVoices'
-import { DETAIL_SEPARATOR, narrationText, parseNarration, splitNarration } from './narrationMarkup'
+import { typingSoundManager } from '@thockdown/keystrokes/TypingSoundManager'
+import { TAB_KEY_VOICE } from '@thockdown/keystrokes/keyVoices'
+import { chapterBarRowsFor, nextChapterBarFit, type ChapterBarFit } from './chapterBarRows'
+import { NarrationSpans } from '@thockdown/interaction/escapeMenu/NarrationSpans'
+import { DETAIL_SEPARATOR, narrationPills, narrationText, parseNarration } from '@thockdown/interaction/escapeMenu/narrationMarkup'
 import type { EscapeMenuCellDetail, EscapeMenuChromeMeter, EscapeMenuChromePill,
-  EscapeMenuChromeToggle, EscapeMenuModeChrome, EscapeMenuReadout } from './escapeMenuContract'
+  EscapeMenuChromeToggle, EscapeMenuModeChrome, EscapeMenuReadout } from '@thockdown/interaction/escapeMenu/escapeMenuContract'
 
 /**
  * A mode's two output channels, and WHICH BAR each one lands on.
@@ -21,13 +25,7 @@ import type { EscapeMenuCellDetail, EscapeMenuChromeMeter, EscapeMenuChromePill,
  * reason for existing) -- and so a mode reads as something this app is
  * showing you rather than a guest with its own furniture.
  *
- * Nothing on the two BARS is interactive: every gesture a mode has belongs in
- * the ring. The toggle below is the one exception, and it is a button the
- * host already had in that position rather than furniture a mode brought
- * with it.
  */
-
-/** Tooltip text for a pill or a gauge: its label, then a line per detail. */
 
 /** One markup line as the words a reader would say. */
 function narrationOf(line: string): string {
@@ -56,15 +54,19 @@ function tooltipOf(label: string, detail?: string[]): string {
  * tooltip, where it costs nothing and is unabbreviated.
  */
 export function EscapeMenuReadouts({ status }: { status: EscapeMenuModeChrome }) {
-  if (status.readouts.length === 0) return null
+  return <ReadoutGroup entries={status.readouts} label={`${status.title} state`} />
+}
+
+function ReadoutGroup({ entries, label, side }: { entries: EscapeMenuReadout[]; label: string; side?: string }) {
+  if (!entries.length && side !== 'trailing') return null
   return (
     <div
-      className="escape-menu-readouts"
+      className={side ? `escape-menu-readouts chapter-tab-mode-shell escape-menu-vitals is-${side}` : 'escape-menu-readouts'}
       role="status"
       aria-live="polite"
-      aria-label={`${status.title} state`}
+      aria-label={label}
     >
-      {status.readouts.map((readout) => (
+      {entries.map((readout) => (
         // A readout with NO VALUE names something instead of measuring it
         // (escapeMenuContract.ts): it draws square, on its icon alone, and
         // its whole content is the tooltip. The value span is omitted rather
@@ -90,17 +92,15 @@ export function EscapeMenuReadouts({ status }: { status: EscapeMenuModeChrome })
 }
 
 /**
- * ONE narration entry: the pill, with the line's markup rendered inside it.
+ * ONE pill of a narration entry, with the line's markup rendered inside it.
  *
  * `is-inert` is the one difference from a chapter pill: a chapter pill is
  * something you press, and every gesture a mode has is in the ring.
  */
-function EscapeMenuNarrationPill({ entry }: { entry: string }) {
+function EscapeMenuNarrationPill({ line, detail, isPreview }: { line: string; detail: readonly string[]; isPreview: boolean }) {
   // The pill shows the LINE; anything behind it is the arithmetic, and lands
-  // in the tooltip under the words (narrationMarkup.ts's `splitNarration`).
-  const { line, detail } = splitNarration(entry)
-  const spans = parseNarration(line)
-  const words = narrationText(spans)
+  // in the tooltip under the words (narrationMarkup.ts's `narrationPills`).
+  const words = narrationOf(line)
   return (
     // The words, on the pill itself: the spans below are glyphs and figures,
     // and a pill reading "8" to a screen reader is a pill saying nothing.
@@ -112,179 +112,167 @@ function EscapeMenuNarrationPill({ entry }: { entry: string }) {
     // that stands for several things -- the charm pill, which is one glyph
     // and a count -- can say which ones.
     <span
-      className="tag-pill escape-menu-narration is-inert"
+      className={`tag-pill escape-menu-narration is-inert${isPreview ? ' is-preview' : ''}`}
       aria-label={words}
       data-tooltip={[words, ...detail].join('\n')}
     >
-      {/* ONE flex item, not one per span. `.tag-pill` is inline-flex, so a
-          span per run makes every run a flex ITEM -- and a flex item whose
-          whole content is a space collapses to nothing, which ate the gap
-          between the bold action and the italic outcome. Inside a single
-          inline child they are ordinary inline runs and the spaces between
-          them are text. */}
-      <span className="escape-menu-narration-text" aria-hidden="true">
-        {spans.map((span, index) => (span.kind === 'icon' ? (
-          <span key={`${index}:${span.icon}`} className={`${span.icon} escape-menu-narration-icon`} aria-hidden="true" />
-        ) : (
-          <span
-            key={`${index}:${span.text}`}
-            className={`${span.bold ? 'escape-menu-narration-strong' : ''}${span.italic ? ' escape-menu-narration-em' : ''}`.trim() || undefined}
-          >
-            {span.text}
-          </span>
-        )))}
-      </span>
+      <NarrationSpans line={line} hidden />
     </span>
   )
 }
 
-/**
- * THE WHOLE CHAPTER-BAR ROW while a mode owns the slot, on the tag bar's own
- * anatomy: the layer toggle, the id pill saying which one this is, then the
- * strip. Every element is the real bar's -- the same well, fade-masked scroll
- * shell, display row and pill a note's tags and chapters use, sharing
- * shared/usePillStripScroll.ts -- so a strip longer than the bar scrolls
- * under the same fades instead of overrunning it, and the bar sits at exactly
- * the height it does for a note (the pills are what set it; narration
- * rendered as prose made this bar shorter and the editor moved when a mode
- * took the slot).
- *
- * NEWEST FIRST, which is DOM order and therefore also reading order: a new
- * entry appears at the head and pushes the round's older ones rightward,
- * where they stay legible until the mode says they are spent.
- */
-export function EscapeMenuChromeBarRow({ status, detail }: {
-  status: EscapeMenuModeChrome
-  /** What the cell the ring is sitting on would do -- see the detail pill below. */
-  detail?: EscapeMenuCellDetail | null
-}) {
-  const detailLines = detail?.lines.filter((line) => line.trim().length > 0) ?? []
-  // Called before any early return, and keyed on what the strip CONTAINS:
-  // the detail pill appears and disappears as the dial turns, and entries
-  // accumulate within a round, either of which changes the strip's width
-  // without changing the row's box -- so the observer alone would never
-  // re-measure the fades.
-  const strip = usePillStripScroll(`${status.narration.join('\u0001')}\u0000${detail?.title ?? ''}\u0000${detailLines.join('|')}`)
+/** The highlighted choice in words, below the ring. One with a `preview` is shown on the bar instead (EscapeMenuChromeBarRow). */
+export function EscapeMenuChoicePreview({ detail }: { detail: EscapeMenuCellDetail }) {
+  if (detail.preview) return null
+  const lines = detail.lines.filter(line => line.trim())
+  if (!lines.length) return null
   return (
-    <div className="chapter-bar-row">
-      {status.barToggle ? <EscapeMenuChromeButton control={status.barToggle} shape="chapter-auto-button" /> : null}
-      {status.identity ? (
-        <div className="section-identity-tab-shell">
-          <span className="tag-pill note-identity-tab is-inert escape-menu-identity-tab" data-tooltip={status.identity}>
-            <span className="tag-pill-label">{status.identity}</span>
-          </span>
-        </div>
-      ) : null}
-      {/* Either one fills the strip: a screen with no history yet can still
-          have a choice being weighed, and its preview must not vanish with it. */}
-      {status.narration.length > 0 || detailLines.length > 0 ? (
-        <div className="chapter-tab-mode-shell">
-          <div className={`chapter-bar-scroll-shell${strip.fadeClassName}`}>
-            <div
-              className="chapter-bar-display"
-              role="status"
-              aria-live="polite"
-              aria-label={`${status.title} narration`}
-              ref={strip.ref}
-              onScroll={strip.onScroll}
-              onWheel={strip.onWheel}
-            >
-              {status.narration.map((entry, index) => (
-                <EscapeMenuNarrationPill key={`${index}:${entry}`} entry={entry} />
-              ))}
-              {/* What the cell the ring is sitting on would do. DASHED,
-                  because it is the one thing on this bar that has not
-                  happened: everything else here is the state of the run, and
-                  this is a preview of an option still being weighed. The
-                  border is the whole signal, so it needs no other marking.
-
-                  The lines only. `detail.title` is always the cell's own
-                  label, which the ring's centre is showing at this exact
-                  moment -- see EscapeMenuCellDetail. It rides the tooltip and
-                  the accessible name instead, where the lines still need
-                  attributing to something. */}
-              {detailLines.length > 0 ? (
-                <span
-                  className="tag-pill escape-menu-choice-detail is-inert"
-                  // The MARKUP's own words, not the raw line: an icon carries
-                  // the word it stands for (narrationMarkup.ts), so a tooltip
-                  // built from the source string would read out its class
-                  // names. Same treatment the narration pill beside it gets.
-                  data-tooltip={tooltipOf(detail?.title ?? '', [...detailLines, ...(detail?.more ?? [])])}
-                  aria-label={`${detail?.title ?? ''}: ${[...detailLines, ...(detail?.more ?? [])].map(narrationOf).join(DETAIL_SEPARATOR)}`}
-                >
-                  {detailLines.map((line, index) => (
-                    <span key={line} className="escape-menu-choice-detail-line">
-                      {index > 0 ? <span className="escape-menu-choice-detail-sep" aria-hidden="true">{DETAIL_SEPARATOR}</span> : null}
-                      {/* A detail line is the same small vocabulary a
-                          narration entry is, so it is rendered by the same
-                          parser -- and in ONE inline box, for the reason the
-                          narration pill gives: a span per run made every run
-                          a flex item of this inline-flex line, which trimmed
-                          each run's edge spaces and put the line's gap where
-                          a space was written. */}
-                      <span className="escape-menu-narration-text">
-                        {parseNarration(line).map((span, at) => (span.kind === 'icon' ? (
-                          <span key={`${at}:${span.icon}`} className={`${span.icon} escape-menu-narration-icon`} aria-hidden="true" />
-                        ) : (
-                          <span
-                            key={`${at}:${span.text}`}
-                            className={`${span.bold ? 'escape-menu-narration-strong' : ''}${span.italic ? ' escape-menu-narration-em' : ''}`.trim() || undefined}
-                          >
-                            {span.text}
-                          </span>
-                        )))}
-                      </span>
-                    </span>
-                  ))}
-                </span>
-              ) : null}
-            </div>
-          </div>
-        </div>
-      ) : null}
+    <div className="escape-menu-choice-preview">
+      <div
+        className="tag-pill escape-menu-choice-detail is-inert"
+        role="status"
+        data-tooltip={tooltipOf(detail.title, [...lines, ...(detail.more ?? [])])}
+        aria-label={`${detail.title}: ${lines.map(narrationOf).join(DETAIL_SEPARATOR)}`}
+      >
+        {lines.map((line, index) => <NarrationSpans key={index} line={line} />)}
+      </div>
     </div>
   )
 }
 
 /**
- * One of the chrome's two button positions -- the slot's toggle, or the
- * action beside the counter.
+ * The narration on top, the player's and the enemy's vitals under it.
  *
- * A control with no `onActivate` is RESERVED: the button's exact shape and
- * style, carrying `fa-ban`. That icon is the app-wide convention for "this
- * position is spoken for and does not work yet" -- an empty frame reads as a
- * rendering fault, and a plausible icon reads as a control that is broken.
- * `fa-ban` reads as neither.
- *
- * Omitting the position instead would close the gap it holds and shift the
- * panels beside it, which is how the word-count panel acquired a leading
- * space it never had.
+ * The narration pages through whole actions, newest first, and the
+ * highlighted choice's preview, where it has one, is the page before them.
+ * Horizontal scrolling remains available for a page wider than the bar.
  */
-export const RESERVED_POSITION_ICON = 'fa-solid fa-ban'
-
-/**
- * `shape` is the HOST's class for a button in that position, not a choice a
- * mode makes: the two bars size their buttons differently (the chapter bar's
- * track the pill height, the stats row's the scrollbar's thickness), and a
- * reserved position has to be exactly the button it is holding open or it
- * does not hold the geometry it exists to hold.
- */
-export function EscapeMenuChromeButton({ control, shape = 'chapter-toggle-button' }: {
-  control: EscapeMenuChromeToggle
-  shape?: 'chapter-toggle-button' | 'chapter-auto-button'
+export function EscapeMenuChromeBarRow({ status, comparison, preview }: {
+  status: EscapeMenuModeChrome
+  comparison?: EscapeMenuReadout[]
+  preview?: EscapeMenuCellDetail['preview']
 }) {
-  if (!control.onActivate) {
-    return (
-      <span className={`ui-btn btn-icon ${shape} is-reserved`} aria-hidden="true" data-tooltip={control.label}>
-        <span className={RESERVED_POSITION_ICON} aria-hidden="true" />
-      </span>
-    )
-  }
+  const { history, chapterReadouts } = status
+  const trailing = comparison ?? chapterReadouts?.trailing ?? []
+  const previewEntry = preview?.entry
+  const [cursor, setCursor] = useState({ history, previewEntry, index: 0 })
+  const index = cursor.history === history && cursor.previewEntry === previewEntry ? cursor.index : 0
+  const pages = [...(previewEntry ? [[previewEntry]] : []), status.narration, ...(history ?? [])]
+  const entries = pages[index] ?? status.narration
+  const isPreview = previewEntry !== undefined && index === 0
+  const panels = isPreview ? preview?.panels : undefined
+  const row = useRef<HTMLDivElement>(null)
+  const ruler = useRef<HTMLDivElement>(null)
+  const fit = useRef<ChapterBarFit | null>(null)
+  // Measure only the intrinsic icon and value widths. Observing the stretched
+  // pills themselves would prevent both panels from shrinking again.
+  //
+  // The same pass decides how many rows the bar takes (chapterBarRows.ts) and
+  // writes it as `data-rows`, which editor.css lays out and reserves height
+  // for. It reads the ruler rather than the row: the ruler has no height, so
+  // the rows changing never re-triggers the observer that chose them. Both
+  // the layout effect and the observer run before the frame is painted.
+  const playerCount = status.chapterReadouts?.leading.length
+  const enemyCount = trailing.length
+  useLayoutEffect(() => {
+    const node = row.current
+    const width = ruler.current
+    if (!node || !width || !playerCount) return
+    const pills = Array.from(node.querySelectorAll<HTMLElement>('.escape-menu-vitals .escape-menu-readout'))
+    const measure = () => {
+      node.style.setProperty('--vital-count', String(panels
+        ? Math.max(1, panels.leading.length, panels.trailing.length)
+        : Math.max(playerCount, enemyCount)))
+      const widths = pills.map(pill =>
+        Array.from(pill.children).reduce((sum, child) => sum + child.getBoundingClientRect().width, 0),
+      )
+      node.style.setProperty('--vital-content-width', `${Math.max(0, ...widths)}px`)
+      const available = width.getBoundingClientRect().width
+      const vitals = width.firstElementChild?.getBoundingClientRect().width ?? 0
+      const gap = parseFloat(getComputedStyle(node).columnGap) || 0
+      const iconSize = pills[0]?.firstElementChild ? getComputedStyle(pills[0].firstElementChild).fontSize : ''
+      fit.current = nextChapterBarFit(fit.current, `${available}|${gap}|${iconSize}`, chapterBarRowsFor(available, vitals, gap))
+      node.dataset.rows = String(fit.current.rows)
+    }
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(width)
+    for (const pill of pills) {
+      for (const child of pill.children) observer.observe(child)
+    }
+    return () => {
+      observer.disconnect()
+      delete node.dataset.rows
+    }
+  }, [playerCount, enemyCount, panels])
+  const oldest = pages.length - 1
+  const strip = usePillStripScroll(JSON.stringify(entries))
+  useEffect(() => {
+    const node = row.current
+    if (!node || !history) return
+    const wheel = createWheelNotchState()
+    // Capture before the ordinary pill strip translates vertical wheel to horizontal.
+    function browse(event: WheelEvent) {
+      if (!(event.target instanceof Element) || !event.target.closest('.chapter-narration-well')) return
+      if (event.ctrlKey || event.shiftKey || Math.abs(event.deltaX) >= Math.abs(event.deltaY)) return
+      event.preventDefault()
+      event.stopPropagation()
+      const step = -resolveWheelEventUnits(event, wheel, event.timeStamp)
+      if (!step) return
+      setCursor(previous => {
+        const current = previous.history === history && previous.previewEntry === previewEntry ? previous.index : 0
+        return { history, previewEntry, index: Math.max(0, Math.min(oldest, current + step)) }
+      })
+    }
+    node.addEventListener('wheel', browse, { capture: true, passive: false })
+    return () => node.removeEventListener('wheel', browse, true)
+  }, [history, previewEntry, oldest])
+  useEffect(() => {
+    const display = row.current?.querySelector('.chapter-bar-display')
+    if (display) display.scrollLeft = 0
+  }, [history, previewEntry, index])
+  return (
+    <div className="chapter-bar-row" ref={row}>
+      <div className="escape-menu-vitals-ruler" ref={ruler} aria-hidden="true"><div /></div>
+      <div className="chapter-tab-mode-shell chapter-narration-well">
+        <div className={`chapter-bar-scroll-shell${strip.fadeClassName}`}>
+          <div
+            className={`chapter-bar-display${isPreview && preview?.mirrored ? ' escape-menu-mirrored' : ''}`}
+            role="status"
+            aria-live="polite"
+            aria-label={`${status.title} narration`}
+            ref={strip.ref}
+            onScroll={strip.onScroll}
+          >
+            {entries.flatMap(narrationPills).map(({ line, detail }, index) => (
+              <EscapeMenuNarrationPill key={`${index}:${line}`} line={line} detail={detail} isPreview={isPreview} />
+            ))}
+          </div>
+        </div>
+      </div>
+      {panels ? (['leading', 'trailing'] as const).map(side => (
+        <div key={side} className={`chapter-tab-mode-shell escape-menu-vitals is-exchange is-${side}`}
+          role="group" aria-label={side === 'leading' ? 'Gained effects' : 'Dropped effects'}>
+          {panels[side].map((line, i) => (
+            <span className="tag-pill escape-menu-readout" key={i} aria-label={narrationOf(line)} data-tooltip={narrationOf(line)}>
+              <NarrationSpans line={line} hidden />
+            </span>
+          ))}
+        </div>
+      )) : <>
+        {chapterReadouts && <ReadoutGroup side="leading" entries={chapterReadouts.leading} label="Player" />}
+        {chapterReadouts?.leading.length ? <ReadoutGroup side="trailing" entries={trailing} label="Enemy" /> : null}
+      </>}
+    </div>
+  )
+}
+
+export function EscapeMenuChromeButton({ control }: { control: EscapeMenuChromeToggle }) {
+  if (!control.onActivate) return null
   return (
     <button
       type="button"
-      className={`${shape} btn-icon${control.isActive ? ' is-active' : ''}`}
+      className={`chapter-toggle-button btn-icon${control.isActive ? ' is-active' : ''}`}
       aria-label={control.label}
       aria-pressed={control.isActive}
       data-tooltip={control.label}
@@ -308,7 +296,7 @@ export function EscapeMenuChromeButton({ control, shape = 'chapter-toggle-button
  */
 function EscapeMenuChromeStrip({ status }: { status: EscapeMenuModeChrome }) {
   const strip = status.strip
-  if (!strip || (strip.leading.length === 0 && strip.trailing.length === 0)) return null
+  if (!strip || (!strip.leading.length && !strip.center?.length && !strip.trailing.length)) return null
 
   const group = (pills: EscapeMenuChromePill[], className: string) => (
     <div className={className}>
@@ -318,15 +306,18 @@ function EscapeMenuChromeStrip({ status }: { status: EscapeMenuModeChrome }) {
         // for a pill's height. Reusing the button geometry keeps the lane at
         // the height every margin around it was set against, and keeps one
         // visual language in the chrome instead of two.
-        const boxClassName = `ui-btn btn-icon chapter-toggle-button escape-menu-chrome-pill${pill.isActive ? ' is-active' : ''}`
-        const tooltip = tooltipOf(pill.label, pill.detail)
+        const boxClassName = strip.label
+          ? 'ui-btn escape-menu-chrome-pill'
+          : `ui-btn btn-icon chapter-toggle-button escape-menu-chrome-pill${pill.isActive ? ' is-active' : ''}`
+        const label = pill.value === undefined ? pill.label : `${pill.label} · ${pill.value}`
+        const tooltip = tooltipOf(label, pill.detail)
         // A real BUTTON only where there is something to press. A span that
         // listens for clicks is a button that keyboards and screen readers
         // cannot reach, and most pills here genuinely are readouts.
         if (!pill.onActivate) {
           return (
-            <span key={pill.key} className={boxClassName} data-tooltip={tooltip} aria-label={pill.label} role="listitem">
-              <span className={pill.icon} aria-hidden="true" />
+            <span key={pill.key} className={boxClassName} data-tooltip={tooltip} aria-label={label} role="listitem">
+              <span className={pill.icon} aria-hidden="true" />{pill.value}
             </span>
           )
         }
@@ -353,8 +344,9 @@ function EscapeMenuChromeStrip({ status }: { status: EscapeMenuModeChrome }) {
   )
 
   return (
-    <div className="escape-menu-chrome-strip" role="list" aria-label={`${status.title} holdings`}>
+    <div className={`escape-menu-chrome-strip${strip.label ? ' is-comparison' : ''}`} role="list" aria-label={strip.label ?? `${status.title} holdings`}>
       {group(strip.leading, 'escape-menu-chrome-strip-group is-leading')}
+      {group(strip.center ?? [], 'escape-menu-chrome-strip-group is-center')}
       {group(strip.trailing, 'escape-menu-chrome-strip-group is-trailing')}
     </div>
   )
@@ -388,32 +380,16 @@ function EscapeMenuChromeMeterBox({ meter, side }: { meter: EscapeMenuChromeMete
   return side === 'leading' ? <>{icon}{value}</> : <>{value}{icon}</>
 }
 
-/**
- * THE WHOLE STATS ROW while a mode owns the slot -- every position on it,
- * laid out by the mode's own record rather than poured into the editor's.
- *
- * The order mirrors the tag bar one row up, which is where a reader has
- * already learned to look for each kind of thing: the leading toggle, then
- * the id box saying which one this is, then the strip, with the row's
- * remaining boxes flanking it and the manual-save position closing it. The
- * toggle and the action are RESERVED rather than omitted -- see
- * EscapeMenuChromeButton, and the note in escapeMenuContract.ts about what
- * dropping a position does to the composition.
- */
 export function EscapeMenuChromeStatsRow({ status }: { status: EscapeMenuModeChrome }) {
   return (
     <>
-      <div className="chapter-toggle-panel">
-        {status.toggle ? <EscapeMenuChromeButton control={status.toggle} /> : null}
-      </div>
+      {status.toggle?.onActivate && <EscapeMenuChromeButton control={status.toggle} />}
       {status.meters?.leading ? <EscapeMenuChromeMeterBox meter={status.meters.leading} side="leading" /> : null}
       <div className="timeline-panel">
         <EscapeMenuChromeStrip status={status} />
       </div>
       {status.meters?.trailing ? <EscapeMenuChromeMeterBox meter={status.meters.trailing} side="trailing" /> : null}
-      <div className="manual-snapshot-panel">
-        {status.action ? <EscapeMenuChromeButton control={status.action} /> : null}
-      </div>
+      {status.action?.onActivate && <EscapeMenuChromeButton control={status.action} />}
     </>
   )
 }

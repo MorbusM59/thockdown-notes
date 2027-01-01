@@ -2,7 +2,7 @@
 //
 // A journey across a large document ramps up to peak speed, jumps while a
 // curtain of spoof text covers the pane, and ramps down onto the target (see
-// packages/interaction/scrollJourney.ts and src/scroll/scrollBridge.ts). The thing that
+// packages/interaction/scrollJourney.ts and packages/notes/reader/scrollBridge.ts). The thing that
 // makes it honest rather than a trick is that the jump happens ONLY while the
 // viewport is covered -- so this samples every frame and checks exactly that,
 // rather than checking that a curtain appeared at some point and hoping.
@@ -278,7 +278,7 @@ async function runPane(page, pane) {
   // document is measured (28px -> 32px, measured). Two things were wrong with
   // that. The size is not allowed to depend on how much of the document has
   // been looked at -- it is committed against the document and the type
-  // geometry and held (src/scroll/scrollThumbMetrics.ts). And the drift was
+  // geometry and held (packages/interaction/scrollThumbMetrics.ts). And the drift was
   // not the line count at all: the rubber band writes the thumb's style
   // directly, so its last frame stayed on screen whenever the ordinary sync's
   // React state came back unchanged and skipped its re-render. The slack in
@@ -289,10 +289,12 @@ async function runPane(page, pane) {
     `${restingHeight}px before, ${peakHeight}px stretched, ${endHeight}px after`)
 
   const peakAt = heights.indexOf(peakHeight)
-  const held = frames.filter((frame, i) =>
-    i > 0 && frame.thumbHeight === peakHeight && frames[i - 1].thumbHeight === peakHeight).length
-  check('the thumb holds still, stretched, while the bridge covers the cut', held >= 1,
-    `${held} frames at full stretch`)
+  // Asked at the cut and across the peak, not as a number of frames: on a busy
+  // machine the frame that makes the cut can last as long as the whole hold.
+  const atPeak = heights.slice(peakAt, heights.lastIndexOf(peakHeight) + 1)
+  check('the thumb holds still, stretched, while the bridge covers the cut',
+    heights[jump.index] === peakHeight && atPeak.every((height) => height === peakHeight),
+    `${heights[jump.index]}px at the cut, ${peakHeight}px stretched, ${atPeak.length} frames at it`)
 
   // The subtle half of the design: each edge follows the POSITION curve of
   // its own ramp, so the leading edge eases IN (covering more ground in the

@@ -47,6 +47,8 @@ export const BORDER_ALPHA_TOKENS: readonly string[] = [
   '--color-archive-border',
   '--color-border-blockquote',
   '--color-border-hr',
+  '--color-border-table',
+  '--color-border-field-focus',
   '--btn-border-default',
   '--btn-border-hover',
   '--btn-border-active',

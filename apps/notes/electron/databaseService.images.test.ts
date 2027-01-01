@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { DatabaseService } from './databaseService'
-import { NoteLifecycleService } from './noteLifecycleService'
+import { NoteLifecycleService } from '@thockdown/notes/store/noteLifecycleService'
 
 const GIF = Uint8Array.from([...'GIF89a'].map((c) => c.charCodeAt(0)).concat([3, 0, 2, 0, 0, 0, 0]))
 const OTHER_GIF = Uint8Array.from([...GIF.slice(0, 10), 1, 1, 1])
@@ -114,6 +114,26 @@ describe('stored images', () => {
     expect(db.resolveImages(['&1'])['&1']?.hash).not.toBe(db.resolveImages(['&LOGO'])['&LOGO']?.hash)
     expect(db.renameImage({ id: '&LOGO', newId: '&1', openNoteIds: [] })).toEqual({ ok: false, reason: 'taken' })
     expect(db.renameImage({ id: '&LOGO', newId: 'nope', openNoteIds: [] })).toEqual({ ok: false, reason: 'invalid' })
+  })
+
+  it('never gives a number twice, and brings a trashed image stored again back', () => {
+    db.importImage({ bytes: GIF, origin: '/a.gif' })
+    db.renameImage({ id: '&1', newId: '&LOGO', openNoteIds: [] })
+    // &1 still finds the renamed image.
+    expect(db.importImage({ bytes: OTHER_GIF, origin: '/b.gif' })).toEqual({ ok: true, id: '&2' })
+    db.setImageTrashed('&2', true)
+    expect(db.importImage({ bytes: OTHER_GIF, origin: '/b.gif' })).toEqual({ ok: true, id: '&2' })
+    expect(db.resolveImages(['&2'])['&2']?.trashed).toBe(0)
+    db.setImageTrashed('&2', true)
+    db.purgeImage('&2')
+    expect(db.importImage({ bytes: OTHER_GIF, origin: '/b.gif' })).toEqual({ ok: true, id: '&3' })
+  })
+
+  it('marks a closed external note it rewrites as unsaved', async () => {
+    db.importImage({ bytes: GIF, origin: null })
+    const note = await lifecycle.createNote({ initialText: '![a](&1)', externalPath: '/tmp/a.md' })
+    db.renameImage({ id: '&1', newId: '&CAT', openNoteIds: [] })
+    expect(db.getNoteRecord(note.id)).toMatchObject({ hasUnsavedChanges: true })
   })
 
   it('counts uses through old names, and will not purge an image a note uses', async () => {

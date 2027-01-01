@@ -24,6 +24,8 @@ Cite a rule by its name ("test the property, not the step"), not only by its num
 
 2.1 **The plan gate.** Any change that may alter what a user sees or hears is discussed with Joe as a plan before it is built. This includes performance work that is meant to "look identical", because whether it really does is exactly what can go wrong. Once Joe approves the plan, build it and land it on main; Joe tests the Android app from the `android-latest` APK, which every push to main republishes. A PR is never held open waiting for a device check.
 
+A question from Joe gets an answer, not a change. Work starts once he has agreed to a plan.
+
 Where a bug fix ends and the plan gate begins: restoring behaviour that is already specified (in a doc, a spec Joe approved, or the obvious intent of the existing code) needs no plan. A fix that changes the specification, or picks between two behaviours nobody has specified, does.
 
 2.2 **Known failure areas and the failure log.** Some parts of the system have a history of regressions: a change there that looks harmless has broken things before, often in a way that only showed on a device. [docs/failure-log.md](failure-log.md) records every regression, grouped by the KIND of failure, with the commit that introduced it, the commit that fixed it and the paths involved.
@@ -193,6 +195,13 @@ Where a bug fix ends and the plan gate begins: restoring behaviour that is alrea
 - A **slot** shows a note in one of two modes, **Editor** and **Reader**; never "view", "render" or "preview".
 - A **Collection** is a named set of notes.
 - Containers: **section** (a sidebar view, the top level) > **subsection** (a foldable block with a header, such as Editor Font) > **divider** (a labelled group inside a subsection).
+- The bars, named by what they do (Joe, 2027-01-01), from top to bottom:
+  - **Tab bar**: the parts of the phone app (Soundkeeper, Notes, Library and so on). On the desktop it is the bar above a slot, with that slot's tabs; the sidebar's top buttons are its view buttons, not a tab bar.
+  - **Section bar**: the row below it, with the sections of the chosen part. The desktop's sidebar has the same one.
+  - **Dock**: everything below the page. It starts with the context bar where there is one, then come the buttons or the keyboard.
+  - **Context bar**: its content depends on what the user is doing: info text, the pool description, presets, number keys, the keyboard's buttons.
+  - **Key bar**: the programmable keys that belong to the keyboard and appear with it.
+  Never "secondary" or "tertiary bar", "info bar", "the row under the tabs" or "the bar below". These names go for docs and new code too; an older name in code changes when that code is touched.
 - "Schedule playback", never "schedule rows".
 - The phone app becomes **Thockdown Soundkeeper**, always in full, once its rename lands (it is still Thockdown Soundscapes until then).
 

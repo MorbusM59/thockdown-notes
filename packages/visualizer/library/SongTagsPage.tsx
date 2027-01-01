@@ -18,7 +18,8 @@
  */
 import { showDashboardPage } from '../soundkeeper/dashboardPage'
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
-import { readNowPlaying, subscribeNowPlaying } from '../sound/nowPlaying'
+import { readNowPlaying } from '../sound/nowPlaying'
+import { useNowPlaying } from '../sound/useNowPlaying'
 import { readPoolQueue, subscribePoolQueue } from '../shared/poolQueue'
 import { remainingPoolTagsByKind, sameTag, TAG_KIND_LABELS, tagName, withoutTag, withTag, MAX_TAG_LENGTH } from '../shared/songTags'
 import { songTitleText } from '../shared/audioPlayer'
@@ -28,16 +29,8 @@ const BUTTON = 'btn-icon options-chip options-loadout-btn song-tags-btn'
 /** The field a new tag is typed in, in the plus's place: Enter adds it, Escape or leaving it drops it. */
 function NewTagField({ onAdd, onClose }: { onAdd: (name: string) => void; onClose: () => void }) {
   const input = useRef<HTMLInputElement | null>(null)
-  useEffect(() => {
-    input.current?.focus()
-    // A press never moves the keyboard (focusOwnership.ts), so a press elsewhere leaves the field here.
-    const onPress = (event: PointerEvent) => {
-      const field = input.current
-      if (field && event.target instanceof Node && !field.contains(event.target)) field.blur()
-    }
-    window.addEventListener('pointerdown', onPress, true)
-    return () => window.removeEventListener('pointerdown', onPress, true)
-  }, [])
+  // A press elsewhere leaves it (entryFieldOutsidePress.ts).
+  useEffect(() => { input.current?.focus() }, [])
   return (
     <input
       ref={input}
@@ -61,14 +54,13 @@ function NewTagField({ onAdd, onClose }: { onAdd: (name: string) => void; onClos
 }
 
 export function SongTagEditor({ songId, className = '' }: { songId: number; className?: string }) {
-  const nowPlaying = useSyncExternalStore(subscribeNowPlaying, readNowPlaying)
-  const songTags = nowPlaying.songTags
+  const songTags = useNowPlaying((now) => now.songTags)
+  const song = useNowPlaying((now) => (now.song?.id === songId ? now.song : null))
   const [typing, setTyping] = useState(false)
   if (!songTags) return null
   const own = songTags.bySong.get(songId) ?? []
   const others = songTags.library.filter((tag) => !own.some((mine) => sameTag(mine, tag)))
   const set = (tags: readonly string[]) => songTags.setTags(songId, tags)
-  const song = nowPlaying.song?.id === songId ? nowPlaying.song : null
   return (
     <div className={`song-tags ${className}`} role="group" aria-label={song ? `Tags of ${songTitleText(song)}` : 'Tags of the song'}>
       <div className="song-tags-grid">
@@ -110,10 +102,9 @@ export function SongTagEditor({ songId, className = '' }: { songId: number; clas
 }
 
 export function PoolTagPicker({ className = '' }: { className?: string }) {
-  const nowPlaying = useSyncExternalStore(subscribeNowPlaying, readNowPlaying)
   const queue = useSyncExternalStore(subscribePoolQueue, readPoolQueue)
-  const picked = nowPlaying.pool?.tags
-  const bySong = nowPlaying.songTags?.bySong
+  const picked = useNowPlaying((now) => now.pool?.tags)
+  const bySong = useNowPlaying((now) => now.songTags?.bySong)
   // Every kind a song in the pool carries: the reader's own Thockdown Tags (as edited now, where the
   // app keeps them apart from the entry) and the file's own, read-only, each under its kind's name.
   const remaining = useMemo(
@@ -134,7 +125,7 @@ export function PoolTagPicker({ className = '' }: { className?: string }) {
               className={`${BUTTON} song-tags-choice`}
               aria-label={`Play only songs with the ${TAG_KIND_LABELS[kind]} ${tag}`}
               onClick={() => {
-                nowPlaying.addPoolTag({ kind, name: tag })
+                readNowPlaying().addPoolTag({ kind, name: tag })
                 // Picked: back to the pool list, which now shows the narrowed pool.
                 showDashboardPage('songs')
               }}

@@ -93,6 +93,13 @@ one level for the whole phone and cannot be crossfaded, so:
   volume alone.
 - **Schedule playback ends:** the phone goes back to where the listener had
   it, unless they changed it themselves meanwhile.
+- **The listener's own music or soundscape plays:** the schedule does not
+  set the phone. When theirs ends and the run enters from silence, the phone
+  is set then. A run that already sounded beside theirs has no such silence
+  and keeps the phone where it is until its next entry. Nor has a run a timer
+  crossfades theirs into: the phone stays where it is and the app's own
+  volume makes up the difference. A volume the run had set before the
+  listener began stays until the run ends, and is put back then.
 
 This holds through any chain of entries: each entry's loudness is reached
 as phone level times app level, with the phone at the highest level any
@@ -104,7 +111,8 @@ alarm BEFORE the sessions make their change, so every scheduled lane's gain
 holds, never above 1) is already the one that goes with the new phone level;
 the phone itself steps once the audio mixed with those gains reaches the ear
 (`AudioOutput.mixLeadSec`), so the step and the gain change are heard
-together. `ScheduleChainVolumeTest` walks a chain of three entries.
+together. Whether a run is heard at all, and alone, is asked of the two
+sessions each time (`DeviceVolume.runHeard`). `ScheduleChainVolumeTest` walks a chain of three entries.
 
 ## How a long crossfade is built
 
@@ -123,6 +131,8 @@ together. `ScheduleChainVolumeTest` walks a chain of three entries.
 
 ## Starting from silence
 Nothing queued before a silence is ever heard after it. Every way a lane becomes heard again (a resume, a pick or a scheduled run from a pause, an audition, a lifted halt) is ONE call, `OutputLane.enter`: the lane drops its queue past the playhead, holds its fade at zero, and its renderer renders again from there, either the caller's change (a cut, a restart) or, for a plain resume, the same stream with the settings as they are now (`RenderAheadEngine.enter`: the voice rewound to its checkpoint at the first grid point past the playhead, nothing crossfaded from the history). The fade rises from the first frame written. When every lane has held, the output flushes the device buffer before it plays again (never while the fade-out still plays), and every start opens THE SEAM, which empties the limiter's lookahead. A new lane has nothing queued and needs none of this. `EntryContractTest` keeps sessions from assembling an entry of their own; `CleanEntryTest` (emulator) checks a resume and a lifted halt never mix the old queue.
+
+A soundscape at volume 0 (its channel switched out, its slider at the bottom) is not paused but HOLDS: nothing is rendered while nobody hears it. Turned up, its lane stays held until its renderer has rendered from the frame it stopped at (the same request as a plain resume), and the volume glides up from there (`OutputLane`, UNHEARD). A run a timer hands over to is then not crossed into but starts at the timer's end. `UnheardLaneTest` (emulator) checks it.
 
 ## Songs chained with no gap
 
@@ -158,6 +168,7 @@ only the incoming element, from its first frame; anything the listener does
 meanwhile cuts the outgoing one by the instant fade), the soundscape by the
 engine's own transition (`SoundscapeEngine.apply`'s `switchSec`), the entry's
 soundstage gliding over the same span. One entry following another is heard
-from LONG before its start, so the crossfade is complete AT it. A timer
+from LONG before its start, so the crossfade is complete AT it; a channel the following entry leaves out
+falls to silence over that same LONG fade. A timer
 handing over to a run hands over a LONG fade before its end, so that
 crossfade too is complete at the timer's end.

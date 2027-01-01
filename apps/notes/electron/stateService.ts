@@ -1,31 +1,33 @@
 // verify: reads-temp (scripts/verify.mjs, "what a module reads from disk")
+import { isReaderStyleKey, type ReaderStyleKey } from '@thockdown/notes/reader/readerStyles';
 import { sanitizePoolTags } from '@thockdown/visualizer/shared/songTags';
 import { sanitizeLibraryChoice } from '@thockdown/visualizer/shared/poolSources';
 import { writeFileDurably } from './durableWrite';
+import { readJsonObject } from './jsonFile';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import type {
   AppState,
   PersistedMenuState,
   PersistedSidebarViewState,
-  PersistedViewportState,
   SidebarMode,
   WindowState,
 } from '../src/shared/appState';
-import { sanitizeGameSave } from '../src/adventure/save';
-import { VIEW_LETTER_SPACING_MAX_EM, VIEW_LETTER_SPACING_MIN_EM, roundViewLetterSpacingEm } from '../src/editor/EditorTypography';
+import { sanitizeGameSave } from '@thockdown/adventure/save';
+import { READER_LETTER_SPACING_EM, TEXT_LINE_HEIGHT, TEXT_SIZE_PX } from '@thockdown/notes/reader/readerFont';
 import { sanitizeTimer } from '@thockdown/visualizer/schedule/timer';
+import { slotsOf } from '@thockdown/visualizer/soundkeeper/playPresetSlots';
 import { isPlaylistSlot, sanitizePoolFilter } from '@thockdown/visualizer/shared/audioPlayer';
 import { sanitizePlayMode, sanitizePlayOrder } from '@thockdown/visualizer/shared/musicPool';
 import { sanitizeEqCurve } from '@thockdown/visualizer/shared/musicEqCurve';
 import { sanitizeSoundstagePreferences } from '@thockdown/visualizer/shared/soundstages';
-import { sanitizeKeystrokeSoundPreferences } from '../src/shared/keystrokeSounds';
+import { sanitizeKeystrokeSoundPreferences } from '@thockdown/keystrokes/keystrokeSounds';
 import { resetMenuWithPreservedPresets } from '../src/shared/appStateReset';
-import { DEFAULT_TYPING_TRAIL_SETTINGS, sanitizeTypingTrailSettings } from '../src/shared/typingTrailSettings';
+import { DEFAULT_TYPING_TRAIL_SETTINGS, sanitizeTypingTrailSettings } from '@thockdown/notes/editor/typingTrailSettings';
 import { sanitizeVisualizerFont } from '@thockdown/visualizer/shared/visualizerFont';
 import { sanitizeVisualizer, withGridBeatOff } from '@thockdown/look/visualizer';
 import { sanitizeVisualizerPresetPreferences } from '@thockdown/visualizer/shared/visualizerPresets';
-import { sanitizeSpeedReadingSettings } from '../src/speedReading/speedReadingSettings';
+import { sanitizeSpeedReadingSettings } from '@thockdown/notes/speedReading/speedReadingSettings';
 import { DEFAULT_BEAT_SETTINGS, sanitizeBeatSettings } from '@thockdown/visualizer/shared/beatSettings';
 import { DEFAULT_TOOLTIP_SETTINGS, sanitizeTooltipSettings } from '../src/shared/tooltipSettings';
 import { FLASH_MATCHING_DEFAULT, sanitizeFlashMatching, sanitizeFlashShapePreferences } from '@thockdown/visualizer/shared/flashing';
@@ -46,7 +48,6 @@ const WINDOW_STATE_FILE = 'window-state.json';
 
 const DEFAULT_APP_STATE: AppState = {
   selectedNoteId: null,
-  viewport: undefined,
   menu: {
     sidebarMode: 'date',
     selectedMonths: [],
@@ -99,28 +100,6 @@ const DEFAULT_WINDOW_STATE: WindowState = {
   isMaximized: false,
 };
 
-function sanitizeViewport(input: Partial<PersistedViewportState> | undefined): PersistedViewportState | undefined {
-  if (!input) return undefined;
-
-  // Older saved states used a pixel-based shape (topBoundaryPx/
-  // bottomBoundaryPx/scrollTopPx). That shape is intentionally not migrated
-  // — treat it as absent so callers fall back to the 0/0/0 default, same as
-  // a fresh install. Only persist/restore the new line-count shape.
-  const { topBoundaryLines, bottomBoundaryLines, scrollTopLines } = input as Partial<PersistedViewportState>;
-  if (
-    typeof topBoundaryLines !== 'number'
-    && typeof bottomBoundaryLines !== 'number'
-    && typeof scrollTopLines !== 'number'
-  ) {
-    return undefined;
-  }
-
-  return {
-    topBoundaryLines: typeof topBoundaryLines === 'number' ? Math.max(0, Math.round(topBoundaryLines)) : 0,
-    bottomBoundaryLines: typeof bottomBoundaryLines === 'number' ? Math.max(0, Math.round(bottomBoundaryLines)) : 0,
-    scrollTopLines: typeof scrollTopLines === 'number' ? Math.max(0, Math.round(scrollTopLines)) : 0,
-  };
-}
 
 function sanitizeSidebarMode(input: unknown): SidebarMode {
   if (input === 'date' || input === 'category' || input === 'archive' || input === 'trash' || input === 'external' || input === 'dashboard' || input === 'schedules' || input === 'soundstages' || input === 'visualizer' || input === 'layouts' || input === 'keystrokeSounds' || input === 'songs' || input === 'soundscapes' || input === 'find') {
@@ -182,33 +161,10 @@ function sanitizeUiMode(input: unknown): 'light' | 'dark' {
   return DEFAULT_APP_STATE.menu!.uiMode ?? 'light';
 }
 
-const VALID_VIEW_STYLES = [
-  'modern',
-  'narrow',
-  'cute',
-  'boogaloo',
-  'print',
-  'calibrilight',
-  'opensans',
-  'notoserif',
-  'neuton',
-  'faunaone',
-  'fredericka',
-  'bubblerone',
-] as const;
-
-function sanitizeViewStyle(raw: unknown): (typeof VALID_VIEW_STYLES)[number] {
+function sanitizeViewStyle(raw: unknown): ReaderStyleKey {
   const input = renamedFontKey(raw);
-  if ((VALID_VIEW_STYLES as readonly unknown[]).includes(input)) {
-    return input as (typeof VALID_VIEW_STYLES)[number];
-  }
-  return DEFAULT_APP_STATE.menu!.viewStyle ?? 'modern';
+  return isReaderStyleKey(input) ? input : DEFAULT_APP_STATE.menu!.viewStyle ?? 'modern';
 }
-
-const EDITOR_FONT_SIZE_MIN_PX = 6;
-const EDITOR_FONT_SIZE_MAX_PX = 24;
-const EDITOR_LINE_HEIGHT_MULTIPLIER_MIN = 0.8;
-const EDITOR_LINE_HEIGHT_MULTIPLIER_MAX = 3;
 
 // The safeguard against a damaged or hand-edited settings file: only a finite
 // number is accepted, rounded to the slider's half-pixel step and kept inside
@@ -216,7 +172,7 @@ const EDITOR_LINE_HEIGHT_MULTIPLIER_MAX = 3;
 // discrete size keys ('s', 'm', ...) are no longer migrated.
 function sanitizeFontSizePx(input: unknown): number {
   if (typeof input === 'number' && Number.isFinite(input)) {
-    return Math.max(EDITOR_FONT_SIZE_MIN_PX, Math.min(EDITOR_FONT_SIZE_MAX_PX, Math.round(input * 2) / 2));
+    return TEXT_SIZE_PX.fit(input);
   }
   return DEFAULT_APP_STATE.menu!.editorFontSize ?? 16;
 }
@@ -238,14 +194,14 @@ function sanitizeOptionalUiFontScale(input: unknown): number | undefined {
 // spacing keys ('tight', 'cozy', ...) are no longer migrated.
 function sanitizeLineHeightMultiplier(input: unknown): number {
   if (typeof input === 'number' && Number.isFinite(input)) {
-    return Math.max(EDITOR_LINE_HEIGHT_MULTIPLIER_MIN, Math.min(EDITOR_LINE_HEIGHT_MULTIPLIER_MAX, Math.round(input * 20) / 20));
+    return TEXT_LINE_HEIGHT.fit(input);
   }
   return DEFAULT_APP_STATE.menu!.editorSpacing ?? 1.6;
 }
 
 function sanitizeViewLetterSpacingEm(input: unknown): number {
   if (typeof input === 'number' && Number.isFinite(input)) {
-    return Math.max(VIEW_LETTER_SPACING_MIN_EM, Math.min(VIEW_LETTER_SPACING_MAX_EM, roundViewLetterSpacingEm(input)));
+    return READER_LETTER_SPACING_EM.fit(input);
   }
   return DEFAULT_APP_STATE.menu!.viewLetterSpacingEm ?? 0;
 }
@@ -601,6 +557,7 @@ function sanitizeMenu(input: Partial<PersistedMenuState> | undefined): Persisted
     musicPoolFilter: input?.musicPoolFilter === undefined ? undefined : sanitizePoolFilter(input.musicPoolFilter),
     musicPoolTags: input?.musicPoolTags === undefined ? undefined : sanitizePoolTags(input.musicPoolTags),
     musicLibraryChoice: input?.musicLibraryChoice === undefined ? undefined : sanitizeLibraryChoice(input.musicLibraryChoice),
+    soundkeeperPlayPresets: input?.soundkeeperPlayPresets === undefined ? undefined : slotsOf(input.soundkeeperPlayPresets),
     audioOutputDeviceId: typeof input?.audioOutputDeviceId === 'string' ? input.audioOutputDeviceId.slice(0, 512) : undefined,
     musicPlayMode: input?.musicPlayMode === undefined ? undefined : sanitizePlayMode(input.musicPlayMode),
     musicPlayOrder: input?.musicPlayOrder === undefined ? undefined : sanitizePlayOrder(input.musicPlayOrder),
@@ -640,7 +597,7 @@ function sanitizeMenu(input: Partial<PersistedMenuState> | undefined): Persisted
     // Content-blind on purpose: this side of the bridge can only check that
     // a saved game is structurally a game. Whether the items and regions it
     // names still EXIST is decided in the renderer, where content lives --
-    // see src/adventure/save.ts's module comment.
+    // see packages/adventure/save.ts's module comment.
     adventure: sanitizeGameSave(input?.adventure),
     slotOverlay: sanitizeSlotOverlay(input?.slotOverlay),
     // Was missing entirely until this line -- sanitizeMenu (routed through
@@ -662,15 +619,6 @@ function sanitizeMenu(input: Partial<PersistedMenuState> | undefined): Persisted
   };
 }
 
-async function fileExists(filePath: string): Promise<boolean> {
-  try {
-    await fs.access(filePath);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
 /** The typing flow's fade and shape, the only parts of its record the typing trail inherits. */
 function legacyTrailFade(flow: unknown): unknown {
   if (!flow || typeof flow !== 'object') return undefined
@@ -689,6 +637,14 @@ export class StateService {
   // setting reverts. Serialised, the last write asked for is the last one
   // written, and each starts from an empty file.
   private readonly writeQueues = new Map<string, Promise<void>>();
+  /**
+   * What each file holds, or will once the write on its way lands, and that
+   * write. Most saves of the app state change nothing in it (a save follows
+   * every change on screen, and many changes undo each other), and a write is
+   * a flush to disk: a save of the same text is answered with the write that
+   * put it there. Nothing but this service writes these files.
+   */
+  private readonly latest = new Map<string, { text: string; written: Promise<void> }>();
 
   constructor(dataRoot: string) {
     this.appStatePath = path.join(dataRoot, APP_STATE_FILE);
@@ -697,6 +653,8 @@ export class StateService {
 
   private writeJson(filePath: string, payload: unknown): Promise<void> {
     const text = JSON.stringify(payload, null, 2);
+    const latest = this.latest.get(filePath);
+    if (latest?.text === text) return latest.written;
     const previous = this.writeQueues.get(filePath) ?? Promise.resolve();
     // Enqueued synchronously, before any await, so the queue's order is the
     // order of the calls; the directory is made inside the queued step.
@@ -704,9 +662,20 @@ export class StateService {
       await fs.mkdir(path.dirname(filePath), { recursive: true });
       await writeFileDurably(filePath, text);
     });
-    // A failed write is reported to its own caller and must not fail the next.
-    this.writeQueues.set(filePath, write.catch(() => undefined));
+    const entry = { text, written: write };
+    this.latest.set(filePath, entry);
+    // A failed write is reported to its own caller and must not fail the
+    // next, and what it was to write is not on disk: the same text is written
+    // again when it is asked for again.
+    this.writeQueues.set(filePath, write.catch(() => {
+      if (this.latest.get(filePath) === entry) this.latest.delete(filePath);
+    }));
     return write;
+  }
+
+  /** What a file was found to hold, unless something newer is being written to it. */
+  private noteRead(filePath: string, contents: unknown): void {
+    if (!this.latest.has(filePath)) this.latest.set(filePath, { text: JSON.stringify(contents, null, 2), written: Promise.resolve() });
   }
 
   private async ensureDataRoot(): Promise<void> {
@@ -715,30 +684,23 @@ export class StateService {
 
   async loadAppState(): Promise<AppState> {
     await this.ensureDataRoot();
-    if (!(await fileExists(this.appStatePath))) {
-      return DEFAULT_APP_STATE;
-    }
-
-    try {
-      const raw = await fs.readFile(this.appStatePath, 'utf8');
-      const parsed = JSON.parse(raw) as Partial<AppState>;
-      return {
-        selectedNoteId: typeof parsed.selectedNoteId === 'string' ? parsed.selectedNoteId : null,
-        viewport: sanitizeViewport(parsed.viewport),
-        menu: sanitizeMenu(parsed.menu),
-      };
-    } catch {
-      return DEFAULT_APP_STATE;
-    }
+    const saved = await readJsonObject(this.appStatePath) as Partial<AppState> | null;
+    if (!saved) return DEFAULT_APP_STATE;
+    this.noteRead(this.appStatePath, saved);
+    return {
+      selectedNoteId: typeof saved.selectedNoteId === 'string' ? saved.selectedNoteId : null,
+      menu: sanitizeMenu(saved.menu),
+    };
   }
 
-  async saveAppState(state: AppState): Promise<void> {
+  /** Resolves with the state as it now stands on disk: what the next launch will read. */
+  async saveAppState(state: AppState): Promise<AppState> {
     const payload: AppState = {
       selectedNoteId: typeof state.selectedNoteId === 'string' ? state.selectedNoteId : null,
-      viewport: sanitizeViewport(state.viewport),
       menu: sanitizeMenu(state.menu),
     };
     await this.writeJson(this.appStatePath, payload);
+    return payload;
   }
 
   async clearAppState(currentMenu?: PersistedMenuState): Promise<void> {
@@ -746,7 +708,6 @@ export class StateService {
     const defaultMenu = sanitizeMenu(DEFAULT_APP_STATE.menu);
     const payload: AppState = {
       selectedNoteId: null,
-      viewport: undefined,
       menu: resetMenuWithPreservedPresets(defaultMenu, previousMenu),
     };
     await this.writeJson(this.appStatePath, payload);
@@ -754,23 +715,16 @@ export class StateService {
 
   async loadWindowState(): Promise<WindowState> {
     await this.ensureDataRoot();
-    if (!(await fileExists(this.windowStatePath))) {
-      return DEFAULT_WINDOW_STATE;
-    }
-
-    try {
-      const raw = await fs.readFile(this.windowStatePath, 'utf8');
-      const parsed = JSON.parse(raw) as Partial<WindowState>;
-      return {
-        x: typeof parsed.x === 'number' ? parsed.x : undefined,
-        y: typeof parsed.y === 'number' ? parsed.y : undefined,
-        width: typeof parsed.width === 'number' ? parsed.width : DEFAULT_WINDOW_STATE.width,
-        height: typeof parsed.height === 'number' ? parsed.height : DEFAULT_WINDOW_STATE.height,
-        isMaximized: Boolean(parsed.isMaximized),
-      };
-    } catch {
-      return DEFAULT_WINDOW_STATE;
-    }
+    const saved = await readJsonObject(this.windowStatePath) as Partial<WindowState> | null;
+    if (!saved) return DEFAULT_WINDOW_STATE;
+    this.noteRead(this.windowStatePath, saved);
+    return {
+      x: typeof saved.x === 'number' ? saved.x : undefined,
+      y: typeof saved.y === 'number' ? saved.y : undefined,
+      width: typeof saved.width === 'number' ? saved.width : DEFAULT_WINDOW_STATE.width,
+      height: typeof saved.height === 'number' ? saved.height : DEFAULT_WINDOW_STATE.height,
+      isMaximized: Boolean(saved.isMaximized),
+    };
   }
 
   async saveWindowState(state: WindowState): Promise<void> {

@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { readDashboardPage, readDockFolds, setDockFolds, showDashboardPage, toggleDashboardPage, toggleDockBottom } from './dashboardPage'
+import { readDashboardPage, readDockFolds, setDockFolds, showDashboardPage, toggleDashboardPage, toggleDockStages } from './dashboardPage'
 
 describe('dashboardPage', () => {
   it('opens on the pool list and returns there when a dashboard page is toggled closed', () => {
     expect(readDashboardPage()).toBe('songs')
-    showDashboardPage('options')
-    expect(readDashboardPage()).toBe('options')
-    toggleDashboardPage('options')
+    showDashboardPage('timer')
+    expect(readDashboardPage()).toBe('timer')
+    toggleDashboardPage('timer')
     expect(readDashboardPage()).toBe('songs')
   })
 
@@ -18,12 +18,11 @@ describe('dashboardPage', () => {
     expect(readDashboardPage()).toBe('songs')
   })
 
-  it('gives the bottom row to one preset row at a time, and back to the play button', () => {
+  it('gives the bottom row to the soundstages, and back to the play button', () => {
     expect(readDockFolds().bottom).toBe('playback')
-    toggleDockBottom('layouts')
-    toggleDockBottom('soundstages')
+    toggleDockStages()
     expect(readDockFolds().bottom).toBe('soundstages')
-    toggleDockBottom('soundstages')
+    toggleDockStages()
     expect(readDockFolds().bottom).toBe('playback')
   })
 

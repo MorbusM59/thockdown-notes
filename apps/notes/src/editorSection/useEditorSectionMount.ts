@@ -1,7 +1,6 @@
 import { useCallback, useMemo, useRef, useEffect, useLayoutEffect } from 'react'
+import type { PreviewedSnapshot } from './usePreviewedSnapshot'
 import type { Dispatch, MutableRefObject, SetStateAction } from 'react'
-import type { PersistedViewportState } from '../shared/appState'
-import type { NoteSummary } from '../shared/noteLifecycle'
 import type {
   EditorAdapter,
   EditorBindings,
@@ -9,9 +8,9 @@ import type {
   EditorSelectionState,
   EditorTextChangeEvent,
   EditorTextEdit,
-  EditorTransformResult,
   EditorViewportChangeEvent,
-} from '../editor/EditorContract'
+  EditorViewportLines,
+} from '@thockdown/notes/editor/EditorContract'
 import {
   type EditRestoreSnapshot,
   type EditViewportTelemetry,
@@ -19,60 +18,43 @@ import {
   scrollTopPxToLines,
   scrollTopLinesToPx,
   buildEditRestoreSnapshotFromUiState,
-  RESTORE_OFFSET_LINES,
   readSourceAnchorLine,
   landScrollTopLines,
   ZERO_EDITOR_SELECTION,
-  ZERO_PERSISTED_VIEWPORT,
+  ZERO_VIEWPORT_LINES,
 } from '../editor/EditRestoreMath'
-import { normalizeInternalText } from '../editor/TextPolicy'
-import { buildTransformResult } from '../editor/TransformResult'
-import { readPreviewEdgePaddingPx, readPreviewLineHeightPx } from './previewBlockGeometry'
+import { normalizeInternalText } from '@thockdown/notes/text/TextPolicy'
+import { computeMinimalTextReplacement } from '@thockdown/notes/editor/MinimalTextDiff'
+import { readPreviewEdgePaddingPx, readPreviewLineHeightPx } from '@thockdown/notes/reader/previewBlockGeometry'
 import {
   type PreviewMarkdownBlock,
   type PreviewBlockSplitCache,
-} from '../editor/PreviewBlockSplit'
-import { resolvePreviewBlockIndexForSourceLine, resolveSourceLineForAnchorBlockIndex } from '../editor/PreviewBlockIndex'
-import { selectPreviewAnchorCandidate } from '../editor/PreviewAnchorSelection'
+} from '@thockdown/notes/text/PreviewBlockSplit'
+import { resolvePreviewBlockIndexForSourceLine, resolveSourceLineForAnchorBlockIndex } from '@thockdown/notes/text/PreviewBlockIndex'
+import { readElementAtPlace, RESTORE_OFFSET_LINES } from '@thockdown/notes/reader/readerPlace'
 import {
-  indentSelectionByStep,
-  isOffsetInFencedCodeBlock,
-  resolveMarkdownSelectionContext,
   resolveMarkdownSelectionContextIncremental,
   type InlineStateLineCache,
-} from '../editor/MarkdownContext'
-import { resolveMarkdownEnterTransform } from '../editor/EnterTransformPolicy'
-import { resolveMarkdownChecklistTypeoverTransform } from '../editor/ChecklistTypingTransformPolicy'
-import { resolveMarkdownChecklistCaretClickToggleTransform } from '../editor/ChecklistCaretClickTogglePolicy'
-import {
-  resolveTableCellDrop,
-  resolveTableCharacterTransform,
-  resolveTableDeleteTransform,
-  resolveTableDeleteColumnTransform,
-  resolveTableDividerPress,
-  resolveTableEnterTransform,
-  resolveTableMoveTransform,
-  resolveTableTabTransform,
-} from '../editor/MarkdownTableTransforms'
-import { resolveImageArrowTransform, resolveImageClearLayoutTransform } from '../editor/MarkdownImageTransforms'
-import { importImageFilesAsMarkdown } from '../shared/storedImages'
+} from '@thockdown/notes/editor/MarkdownContext'
+import { createEditingRules } from '@thockdown/notes/editor/editingRules'
+import { importImageFilesAsMarkdown } from '../shared/importImageFiles'
 import {
   shouldSuppressPlainTypingSoundForInsertion,
   suppressNextPlainTypingSoundOnce,
   typingSoundManager,
-} from '../sound/TypingSoundManager'
-import { ENTER_KEY_VOICE } from '../sound/keyVoices'
-import { ScrollTransitionController } from '../editor/ScrollTransitionController'
-import type { PreviewScrollToSourceLineFn } from './usePreviewMarkdownRendering'
-import { createPreviewSettleGate, type PreviewSettleGate } from './previewSettleGate'
-import { traceSettle } from './previewSettleTrace'
-import { buildPersistedBlockMap } from '../editor/persistedBlockMap'
-import type { NoteUiStatePayload } from '../shared/noteLifecycle'
-import { requestFullBlockSplit } from '../editor/documentFactsClient'
+} from '@thockdown/keystrokes/TypingSoundManager'
+import { DELETION_VOICE, ENTER_KEY_VOICE } from '@thockdown/keystrokes/keyVoices'
+import { ScrollTransitionController } from '@thockdown/notes/editor/ScrollTransitionController'
+import type { PreviewScrollToSourceLineFn } from '@thockdown/notes/reader/useReaderPane'
+import { createPreviewSettleGate, type PreviewSettleGate } from '@thockdown/notes/reader/previewSettleGate'
+import { traceSettle } from '@thockdown/notes/reader/previewSettleTrace'
+import { buildPersistedBlockMap } from '@thockdown/notes/text/persistedBlockMap'
+import type { NoteUiStatePayload } from '@thockdown/notes/store/noteLifecycle'
+import { requestFullBlockSplit } from '@thockdown/notes/text/documentFactsClient'
 import type { NoteDocumentChange } from './noteDocumentStore'
 import { selectWholePane } from './wholePaneSelection'
 import { borrowAutoScrollBehavior } from '@thockdown/interaction/scrollBehaviorLock'
-import { inputLagLog, traceInputLag } from '../shared/inputLagTrace'
+import { inputLagLog, traceInputLag } from '@thockdown/notes/text/inputLagTrace'
 
 /**
  * Throwaway checkpoint logger for the commit-to-paint input-lag
@@ -125,8 +107,7 @@ export interface UseEditorSectionMountOptions {
   readEditorText: () => string
   editorTextVersion: number
   commitEditorText: (text?: string) => void
-  editorSelection: EditorSelectionState
-  setEditorSelection: Dispatch<SetStateAction<EditorSelectionState>>
+  setEditorSelection: (selection: EditorSelectionState) => void
   isPreviewMode: boolean
   setIsPreviewMode: Dispatch<SetStateAction<boolean>>
   previewedSnapshotId: number | null
@@ -135,8 +116,6 @@ export interface UseEditorSectionMountOptions {
   latestEditorTextRef: MutableRefObject<string>
   latestEditorSelectionRef: MutableRefObject<EditorSelectionState>
 
-  /** The full shared notes list -- read (not just written) by onTextChange's external-note bookkeeping. */
-  notes: NoteSummary[]
   setIsCaretSuspended: Dispatch<SetStateAction<boolean>>
 
   /** Queues a write of the note's document (useNoteSaveQueue): the text written is the document's when the write starts, so none is passed. */
@@ -148,42 +127,27 @@ export interface UseEditorSectionMountOptions {
    * view of a note on the same text.
    */
   /** `noteId` is the note the editor is showing (see NoteDocumentStore's `publish`). */
-  publishText: (noteId: string, text: string, from?: { previousText: string; edit: EditorTextEdit | null }) => void
-  queueAppStateSave: (selectedNoteId: string | null) => void
+  publishText: (noteId: string, text: string, from?: { previousText: string; edits: readonly EditorTextEdit[] | null }) => void
   updateActiveNoteTitlePreview: (nextText: string) => void
 
-  /** Markdown formatting commands -- shared with toolbar buttons, so they stay owned in App.tsx and get called from here, not moved in. */
-  /**
-   * Markdown formatting commands -- shared with toolbar buttons, so they
-   * stay owned/defined in App.tsx, not moved in here. Passed as refs rather
-   * than direct values: in App.tsx these are themselves defined later than
-   * this hook is called (they in turn depend on several other formatting
-   * helpers), so App.tsx keeps a ref pointed at the latest version instead
-   * of restructuring declaration order across a much wider swath of the
-   * file just to satisfy this one call site.
-   */
   /** See EditorSection.tsx, which owns these -- one inline-state cache per section, plus the edit that produced the current text so the cache can advance in O(edit). This hook is the writer; the toolbar and the Enter transform are the readers. */
   markdownInlineCacheRef: MutableRefObject<InlineStateLineCache | null>
   markdownEditRef: MutableRefObject<{ previousText: string; edit: EditorTextEdit } | null>
-  buildTextDecorationTransformRef: MutableRefObject<(text: string, selection: EditorSelectionState, format: 'bold' | 'italic' | 'strikethrough') => EditorTransformResult | null>
-  buildToggleCurrentLineHeadingTransformRef: MutableRefObject<(text: string, selection: EditorSelectionState) => EditorTransformResult | null>
-  buildToggleBulletedListTransformRef: MutableRefObject<(text: string, selection: EditorSelectionState) => EditorTransformResult | null>
-  buildToggleNumberedListTransformRef: MutableRefObject<(text: string, selection: EditorSelectionState) => EditorTransformResult | null>
+  /** See useMarkdownFormattingToolbar, which keeps it. */
+  lastHeadlineLevelRef: MutableRefObject<number>
   /** Scopes the editor/scrollbar DOM lookups below to this section's own stage -- other sections render the same class names, so an unscoped document.querySelector would grab whichever section's stage happens to be first in the DOM. */
   sectionContainerRef: MutableRefObject<HTMLDivElement | null>
   /**
-   * The content of whichever Timeline snapshot `previewedSnapshotId` refers
-   * to, or null when showing the live note. Populated as a plain ref mutation during
-   * EditorSection's render rather than an effect, because useNoteSnapshotTimeline (the
-   * source of this content) is mounted later in the same component than this
-   * hook -- writing it during render guarantees this hook's own effects see
-   * the up-to-date value on the same commit that changed
-   * `previewedSnapshotId`, not one render behind. Used only to resolve a
-   * historical snapshot's own persisted anchorBlockIndex into a source line
-   * at restore time, and to capture that snapshot's own position when
-   * leaving it (see docs/editor-contract.md's Viewport Model section).
+   * The Timeline snapshot shown in place of the live text, or null. Written
+   * during EditorSection's render rather than in an effect, because
+   * useNoteSnapshotTimeline (its source) is mounted later in the same
+   * component than this hook: this hook's effects then see the value of the
+   * commit they run in. Everything that remembers or saves where the reader
+   * is asks it at that moment, since the editor then shows the snapshot's
+   * text and not the note's: a callback kept from an earlier render would
+   * answer for the snapshot shown then.
    */
-  previewedSnapshotContentRef: MutableRefObject<string | null>
+  previewedSnapshotRef: MutableRefObject<PreviewedSnapshot | null>
   /**
    * Cache refs owned by EditorSection so useNoteSaveQueue (declared earlier
    * due to the hook-order rule) and useEditorSectionMount can share the same
@@ -223,8 +187,8 @@ export interface UseEditorSectionMountResult {
   editModeSnapshotByNoteIdRef: MutableRefObject<Map<string, EditRestoreSnapshot>>
   pendingEditRestoreSnapshotRef: MutableRefObject<EditRestoreSnapshot | null>
   pendingRenderViewSourceAnchorRef: MutableRefObject<{ sourceAnchorLine: number } | null>
-  latestViewportRef: MutableRefObject<PersistedViewportState | null>
-  latestEditViewportRef: MutableRefObject<PersistedViewportState | null>
+  latestViewportRef: MutableRefObject<EditorViewportLines | null>
+  latestEditViewportRef: MutableRefObject<EditorViewportLines | null>
   latestEditViewportTelemetryRef: MutableRefObject<EditViewportTelemetry | null>
 
   readCurrentEditUiPayload: () => { progressEdit: number; cursorPos: number; scrollTop: number; sourceAnchorLine: number } | null
@@ -240,6 +204,12 @@ export interface UseEditorSectionMountResult {
    * currently be determined (e.g. neither pane is mounted yet).
    */
   captureCurrentAnchorBlockIndex: () => Promise<number | null>
+  /**
+   * Saves the position of the snapshot on screen as the snapshot's own; false,
+   * and nothing saved, when the live note is on screen. Asked before every
+   * save of a note's position, which a snapshot's must never become.
+   */
+  savePreviewedSnapshotPosition: () => Promise<boolean>
   resolvePreviewSourceAnchorFromContainer: (container: HTMLElement) => { sourceAnchorLine: number; sourceAnchorText: string | null } | null
   restoreEditorSelection: () => void
   focusEditorInEditMode: (options?: { restoreSelection?: boolean }) => void
@@ -298,7 +268,6 @@ export function useEditorSectionMount(options: UseEditorSectionMountOptions): Us
     readEditorText,
     editorTextVersion,
     commitEditorText,
-    editorSelection,
     setEditorSelection,
     isPreviewMode,
     setIsPreviewMode,
@@ -307,20 +276,15 @@ export function useEditorSectionMount(options: UseEditorSectionMountOptions): Us
     lineHeightPx,
     latestEditorTextRef,
     latestEditorSelectionRef,
-    notes,
     setIsCaretSuspended,
     queueSave,
     publishText,
-    queueAppStateSave,
     updateActiveNoteTitlePreview,
-    buildTextDecorationTransformRef,
     markdownInlineCacheRef,
     markdownEditRef,
-    buildToggleCurrentLineHeadingTransformRef,
-    buildToggleBulletedListTransformRef,
-    buildToggleNumberedListTransformRef,
+    lastHeadlineLevelRef,
     sectionContainerRef,
-    previewedSnapshotContentRef,
+    previewedSnapshotRef,
     previewBlockSplitCacheRef,
     previewBlocksCacheRef,
   } = options
@@ -394,15 +358,14 @@ export function useEditorSectionMount(options: UseEditorSectionMountOptions): Us
   // Diagnostic-only call counter, see applyEditRestoreSnapshot's own entry log.
   const applyEditRestoreSnapshotCallCounterRef = useRef(0)
   const restoreInProgressRef = useRef(false)
-  const restoreActiveCallerRef = useRef<string | null>(null)
   /** Identity of the restore currently in flight, so an identical repeat can be ignored rather than cancelling it -- see applyEditRestoreSnapshot. */
   const inFlightRestoreSignatureRef = useRef<string | null>(null)
   /** Cancels whatever restore is currently in flight -- see applyEditRestoreSnapshot's supersede rule. */
   const cancelActiveRestoreRef = useRef<(() => void) | null>(null)
   const expectedViewportRestoreTransitionIdRef = useRef<number | null>(null)
   const nextViewportRestoreTransitionIdRef = useRef(1)
-  const latestViewportRef = useRef<PersistedViewportState | null>(null)
-  const latestEditViewportRef = useRef<PersistedViewportState | null>(null)
+  const latestViewportRef = useRef<EditorViewportLines | null>(null)
+  const latestEditViewportRef = useRef<EditorViewportLines | null>(null)
   const latestEditViewportTelemetryRef = useRef<EditViewportTelemetry | null>(null)
   const editUiStateSaveTimerRef = useRef<number | null>(null)
   const lastPersistedEditUiStateRef = useRef<{ noteId: string; progressEdit: number; cursorPos: number; scrollTop: number; sourceAnchorLine: number } | null>(null)
@@ -414,14 +377,6 @@ export function useEditorSectionMount(options: UseEditorSectionMountOptions): Us
   const previewBlockPrewarmTimerRef = useRef<number | null>(null)
   /** Withdraws the previous prewarm's request, so a superseded text is not parsed if it is still queued. */
   const previewBlockPrewarmAbortRef = useRef<AbortController | null>(null)
-  // Mirrors `notes` for onTextChange's external-note bookkeeping (inside the
-  // `bindings` useMemo below), so a stale notes array can't be read between
-  // memo recreations without forcing bindings -- and the editor's lifecycle
-  // effects that key off its identity -- to rebuild on every notes update.
-  const notesRef = useRef<NoteSummary[]>(notes)
-  useEffect(() => {
-    notesRef.current = notes
-  }, [notes])
 
   const allocatePreviewScrollTransitionId = useCallback((): number => {
     const next = nextPreviewScrollTransitionIdRef.current
@@ -464,7 +419,7 @@ export function useEditorSectionMount(options: UseEditorSectionMountOptions): Us
     const liveSnapshot = adapterRef.current?.getSnapshot()
     const snapshotViewport = liveSnapshot?.viewport
     const snapshotViewportLines = liveSnapshot?.viewportLines
-    let snapshotViewportState: PersistedViewportState | null = null
+    let snapshotViewportState: EditorViewportLines | null = null
 
     if (snapshotViewportLines) {
       snapshotViewportState = {
@@ -589,16 +544,22 @@ export function useEditorSectionMount(options: UseEditorSectionMountOptions): Us
     return await getPreviewBlocksForText(text)
   }, [getPreviewBlocksForText])
 
+  // Where the reader is in each note's live text. While a snapshot of the note
+  // is shown the editor's position is the snapshot's, and the one remembered on
+  // leaving the live text stands (returning to the present goes back there).
   const updateEditModeSnapshotCache = useCallback((snapshot: EditRestoreSnapshot) => {
+    if (previewedSnapshotRef.current?.noteId === snapshot.noteId) return
     editModeSnapshotByNoteIdRef.current.set(snapshot.noteId, snapshot)
-  }, [])
+  }, [previewedSnapshotRef])
 
   const captureEditModeSnapshotFromEditor = useCallback((noteId: string): EditRestoreSnapshot | null => {
+    // The editor shows a snapshot: the live position is the one captured on entering it.
+    if (previewedSnapshotRef.current) return editModeSnapshotByNoteIdRef.current.get(noteId) ?? null
     const liveSnapshot = adapterRef.current?.getSnapshot()
     const selection = liveSnapshot?.selection ?? latestEditorSelectionRef.current
     const snapshotViewport = liveSnapshot?.viewport
     const snapshotViewportLines = liveSnapshot?.viewportLines
-    const viewport: PersistedViewportState | null = snapshotViewportLines
+    const viewport: EditorViewportLines | null = snapshotViewportLines
       ? {
           topBoundaryLines: Math.max(0, Math.round(snapshotViewportLines.topBoundaryLines)),
           bottomBoundaryLines: Math.max(0, Math.round(snapshotViewportLines.bottomBoundaryLines)),
@@ -639,40 +600,10 @@ export function useEditorSectionMount(options: UseEditorSectionMountOptions): Us
     pendingEditRestoreSnapshotRef.current = snapshot
     updateEditModeSnapshotCache(snapshot)
     return snapshot
-  }, [updateEditModeSnapshotCache, latestEditorSelectionRef])
+  }, [previewedSnapshotRef, updateEditModeSnapshotCache, latestEditorSelectionRef])
 
   const resolvePreviewSourceAnchorFromContainer = useCallback((container: HTMLElement): { sourceAnchorLine: number; sourceAnchorText: string | null } | null => {
-    const containerRect = container.getBoundingClientRect()
-    const anchors = Array.from(container.querySelectorAll<HTMLElement>('[data-source-line]'))
-      .map((element) => {
-        const rect = element.getBoundingClientRect()
-        const line = Number(element.dataset.sourceLine)
-        return {
-          element,
-          line: Number.isFinite(line) ? Math.max(0, Math.round(line)) : -1,
-          top: rect.top - containerRect.top,
-          bottom: rect.bottom - containerRect.top,
-        }
-      })
-      .filter((entry) => entry.line >= 0)
-
-    if (anchors.length === 0) {
-      return null
-    }
-
-    // Measured at the same line a restore lands on, not at the container's
-    // own top edge -- see selectPreviewAnchorCandidate and
-    // EditRestoreMath's RESTORE_OFFSET_LINES.
-    //
-    // In the RENDER view's own line height, which is what applyPreviewSourceAnchor
-    // lands with. This used to be the EDIT view's -- an independent font-size and
-    // spacing setting, so the two halves of the round trip were measuring the same
-    // distance with two different rulers and agreed only by coincidence.
-    const referencePx = RESTORE_OFFSET_LINES * readPreviewLineHeightPx(container)
-    const selected = selectPreviewAnchorCandidate(
-      anchors.map((entry) => ({ entry, top: entry.top, bottom: entry.bottom })),
-      referencePx,
-    )
+    const selected = readElementAtPlace(container)
     if (!selected) return null
 
     // The capture half of the note-switch round trip. `top` is what matters:
@@ -682,19 +613,19 @@ export function useEditorSectionMount(options: UseEditorSectionMountOptions): Us
     // won, because "the element covering the line" and "the first element
     // below it" drift in opposite directions.
     traceSettle(() => {
-      const reference = referencePx
-      const pick = selected.entry.top <= reference && selected.entry.bottom > reference
+      const reference = selected.referencePx
+      const pick = selected.top <= reference && selected.bottom > reference
         ? 'straddling'
-        : selected.entry.top > reference ? 'firstBelow' : 'lastAbove'
-      return `capture line=${selected.entry.line} pick=${pick}`
-        + ` top=${selected.entry.top.toFixed(1)} bottom=${selected.entry.bottom.toFixed(1)}`
-        + ` reference=${reference.toFixed(1)} overshootAbove=${(reference - selected.entry.top).toFixed(1)}px`
-        + ` candidates=${anchors.length} scrollTop=${container.scrollTop.toFixed(1)}`
+        : selected.top > reference ? 'firstBelow' : 'lastAbove'
+      return `capture line=${selected.line} pick=${pick}`
+        + ` top=${selected.top.toFixed(1)} bottom=${selected.bottom.toFixed(1)}`
+        + ` reference=${reference.toFixed(1)} overshootAbove=${(reference - selected.top).toFixed(1)}px`
+        + ` candidates=${selected.candidates} scrollTop=${container.scrollTop.toFixed(1)}`
     })
 
     return {
-      sourceAnchorLine: selected.entry.line,
-      sourceAnchorText: selected.entry.element.textContent?.trim() ?? null,
+      sourceAnchorLine: selected.line,
+      sourceAnchorText: selected.element.textContent?.trim() ?? null,
     }
   }, [])
 
@@ -730,11 +661,20 @@ export function useEditorSectionMount(options: UseEditorSectionMountOptions): Us
     if (sourceAnchorLine === null) return null
 
     const text = normalizeInternalText(
-      previewedSnapshotContentRef.current ?? readEditorText(),
+      previewedSnapshotRef.current?.content ?? readEditorText(),
     )
     return await computeAnchorBlockIndexFromLine(text, sourceAnchorLine)
-  }, [readEditorText, computeAnchorBlockIndexFromLine, previewedSnapshotContentRef, resolveCurrentSourceAnchorLine])
+  }, [readEditorText, computeAnchorBlockIndexFromLine, previewedSnapshotRef, resolveCurrentSourceAnchorLine])
 
+  const savePreviewedSnapshotPosition = useCallback(async (): Promise<boolean> => {
+    const snapshot = previewedSnapshotRef.current
+    if (!snapshot) return false
+    const anchorBlockIndex = await captureCurrentAnchorBlockIndex()
+    if (anchorBlockIndex !== null) {
+      await window.thockdownNotes?.saveSnapshotAnchor({ snapshotId: snapshot.id, anchorBlockIndex })
+    }
+    return true
+  }, [captureCurrentAnchorBlockIndex, previewedSnapshotRef])
 
   const restoreEditorSelection = useCallback(() => {
     const selection = latestEditorSelectionRef.current
@@ -877,6 +817,10 @@ export function useEditorSectionMount(options: UseEditorSectionMountOptions): Us
     if (!notesApi) return
 
     const persistNow = async () => {
+      if (previewedSnapshotRef.current) {
+        await savePreviewedSnapshotPosition()
+        return
+      }
       const payload = readCurrentEditUiPayload()
       if (!payload) return
       const { progressEdit, cursorPos, scrollTop, sourceAnchorLine } = payload
@@ -960,7 +904,7 @@ export function useEditorSectionMount(options: UseEditorSectionMountOptions): Us
       editUiStateSaveTimerRef.current = null
       void persistNow()
     }, 280)
-  }, [readEditorText, computeAnchorBlockIndexFromLine, lineHeightPx, previewBlockSplitCacheRef, readCurrentEditUiPayload, updateEditModeSnapshotCache])
+  }, [readEditorText, computeAnchorBlockIndexFromLine, lineHeightPx, previewBlockSplitCacheRef, previewedSnapshotRef, readCurrentEditUiPayload, savePreviewedSnapshotPosition, updateEditModeSnapshotCache])
 
   const cancelPendingEditUiStatePersist = useCallback(() => {
     if (editUiStateSaveTimerRef.current !== null) {
@@ -981,7 +925,7 @@ export function useEditorSectionMount(options: UseEditorSectionMountOptions): Us
     }
 
     const notesApi = window.thockdownNotes
-    if (!notesApi) return
+    if (!notesApi || await savePreviewedSnapshotPosition()) return
 
     const anchorBlockIndex = await captureCurrentAnchorBlockIndex()
     if (anchorBlockIndex === null) return
@@ -1015,6 +959,7 @@ export function useEditorSectionMount(options: UseEditorSectionMountOptions): Us
     activeNoteId,
     readEditorText,
     captureCurrentAnchorBlockIndex,
+    savePreviewedSnapshotPosition,
     captureEditModeSnapshotFromEditor,
     isPreviewMode,
     previewBlockSplitCacheRef,
@@ -1081,16 +1026,11 @@ export function useEditorSectionMount(options: UseEditorSectionMountOptions): Us
     }
 
     if (restoreInProgressRef.current) {
-      debugLogScrollSync(`applyEditRestoreSnapshot superseding in-flight restore from ${restoreActiveCallerRef.current ?? 'unknown'}`)
+      debugLogScrollSync(`applyEditRestoreSnapshot superseding in-flight restore (${inFlight ?? 'unknown'})`)
       cancelActiveRestoreRef.current?.()
     }
     inFlightRestoreSignatureRef.current = incomingSignature
     restoreInProgressRef.current = true
-    // Diagnostic: which call site invoked this -- the second line of a
-    // captured stack trace is the caller's own frame. Lets a future
-    // collision (see the skip log above) name its culprit instead of being
-    // pure guesswork.
-    restoreActiveCallerRef.current = new Error().stack?.split('\n')[2]?.trim() ?? 'unknown'
 
     // Diagnostic: which call site invoked this, and how many times total
     // this render cycle -- pinpoints whether two independent effects are
@@ -1127,7 +1067,6 @@ export function useEditorSectionMount(options: UseEditorSectionMountOptions): Us
       // holds (its own cancelled callbacks can still fire a frame later).
       if (cancelActiveRestoreRef.current !== cancelSelf) return
       restoreInProgressRef.current = false
-      restoreActiveCallerRef.current = null
       cancelActiveRestoreRef.current = null
       inFlightRestoreSignatureRef.current = null
     }
@@ -1200,7 +1139,7 @@ export function useEditorSectionMount(options: UseEditorSectionMountOptions): Us
      */
     const resolveCorrectedScrollTopLines = (
       sourceAnchorLine: number,
-      viewport: PersistedViewportState,
+      viewport: EditorViewportLines,
     ): number | null => {
       const adapter = adapterRef.current
       if (!adapter) return null
@@ -1226,7 +1165,7 @@ export function useEditorSectionMount(options: UseEditorSectionMountOptions): Us
 
     const applyCorrectedViewport = (
       sourceAnchorLine: number,
-      viewport: PersistedViewportState,
+      viewport: EditorViewportLines,
       transitionId: number,
       quiet = false,
     ) => {
@@ -1236,7 +1175,7 @@ export function useEditorSectionMount(options: UseEditorSectionMountOptions): Us
       const correctedScrollTopLines = resolveCorrectedScrollTopLines(sourceAnchorLine, viewport)
       if (correctedScrollTopLines === null) return null
 
-      const correctedViewport: PersistedViewportState = { ...viewport, scrollTopLines: correctedScrollTopLines }
+      const correctedViewport: EditorViewportLines = { ...viewport, scrollTopLines: correctedScrollTopLines }
 
       // Same reasoning as applyWhenReady's own applySnapshot call above.
       ignoreNextUserViewportChangeRef.current = true
@@ -1284,7 +1223,7 @@ export function useEditorSectionMount(options: UseEditorSectionMountOptions): Us
 
     const settleCorrectionLoop = (
       sourceAnchorLine: number,
-      viewport: PersistedViewportState,
+      viewport: EditorViewportLines,
       transitionId: number,
       lastAppliedScrollTopLines: number,
       stableFrameCount: number,
@@ -1378,7 +1317,7 @@ export function useEditorSectionMount(options: UseEditorSectionMountOptions): Us
       })
     }
 
-    const correctWrappingOnceReady = (sourceAnchorLine: number, viewport: PersistedViewportState, transitionId: number) => {
+    const correctWrappingOnceReady = (sourceAnchorLine: number, viewport: EditorViewportLines, transitionId: number) => {
       const userScrollTokenAtStart = userScrollInterruptTokenRef.current
       const appliedLines = applyCorrectedViewport(sourceAnchorLine, viewport, transitionId)
       if (appliedLines === null) return
@@ -1414,14 +1353,14 @@ export function useEditorSectionMount(options: UseEditorSectionMountOptions): Us
   const userScrollInterruptTokenRef = useRef(0)
 
   const shouldPlayTypingSound = useCallback((event: EditorTextChangeEvent) => {
-    if (event.source !== 'user-input') return false
+    if (event.source !== 'user-input' || event.isRewrite) return false
     if (shouldSuppressPlainTypingSoundForInsertion(event)) return false
     const delta = event.text.length - event.previousText.length
     return delta > 0 && delta <= 8
   }, [])
 
   const shouldPlayReverseTypingSound = useCallback((event: EditorTextChangeEvent) => {
-    if (event.source !== 'user-input') return false
+    if (event.source !== 'user-input' || event.isRewrite) return false
     const delta = event.text.length - event.previousText.length
     if (delta >= 0) return false
     // latestEditorSelectionRef still holds the pre-edit selection here --
@@ -1469,29 +1408,17 @@ export function useEditorSectionMount(options: UseEditorSectionMountOptions): Us
   }, [])
 
   /**
-   * The app-state half of applying a transform, shared by all five of them.
-   *
-   * Every transform binding below did these same seven writes inline; they
-   * are one operation ("this transform's result is now the document"), not
-   * five independently maintained copies of it, and keeping them apart is
-   * how one of them ends up missing a write.
-   *
-   * Returns the result so a binding can `return commitTransformResult(next)`
-   * -- the editor receives the same object, and applies `next.edit` directly
-   * rather than rediscovering the changed range by diffing two whole
-   * documents (see EditorTransformResult's doc comment).
-   */
-  /**
    * Advances the section's shared markdown inline-state cache to `text`.
    *
    * Called on every text change with the edit that produced it, so the cache
    * costs O(edit) to keep current instead of the O(document) line-diff it
    * would otherwise do on each read. The selection passed here is irrelevant
    * to the cache itself (only the returned context uses it), so the caret
-   * offset is not worth threading -- 0 is as good as any.
+   * offset is not worth threading -- 0 is as good as any. A change of several
+   * ranges falls back to the line-diff.
    */
-  const advanceMarkdownInlineCache = useCallback((text: string, previousText: string, edit: EditorTextEdit | null) => {
-    markdownEditRef.current = edit ? { previousText, edit } : null
+  const advanceMarkdownInlineCache = useCallback((text: string, previousText: string, edits: readonly EditorTextEdit[] | null) => {
+    markdownEditRef.current = edits?.length === 1 ? { previousText, edit: edits[0] } : null
     markdownInlineCacheRef.current = resolveMarkdownSelectionContextIncremental(
       text,
       { anchor: 0, focus: 0, start: 0, end: 0, isCollapsed: true },
@@ -1513,36 +1440,10 @@ export function useEditorSectionMount(options: UseEditorSectionMountOptions): Us
     if (adapterRef.current?.applyExternalChange(noteId, change)) return
     const previousText = latestEditorTextRef.current
     latestEditorTextRef.current = change.text
-    advanceMarkdownInlineCache(change.text, previousText, previousText === change.previousText ? change.edit : null)
+    advanceMarkdownInlineCache(change.text, previousText, previousText === change.previousText ? change.edits : null)
     sectionRequiresScrollUpdateRef.current = true
     commitEditorText()
   }, [advanceMarkdownInlineCache, commitEditorText, latestEditorTextRef])
-
-  const commitTransformResult = useCallback((next: EditorTransformResult): EditorTransformResult => {
-    // The inline-state cache is deliberately NOT advanced here. A transform's
-    // result is dispatched to the editor by applyTransformResult after this
-    // returns, which produces a docChanged transaction and therefore an
-    // onTextChange carrying the same edit -- so onTextChange is the cache's
-    // single writer, and advancing it here as well would only mean two
-    // places to keep in step.
-    commitEditorText(next.text)
-    updateActiveNoteTitlePreview(next.text)
-    queueSave(next.selection.end)
-
-    latestEditorSelectionRef.current = next.selection
-    setEditorSelection(next.selection)
-    return next
-  }, [commitEditorText, latestEditorSelectionRef, queueSave, setEditorSelection, updateActiveNoteTitlePreview])
-
-  /**
-   * The table transforms' code-block check, bound to one text. Reads the
-   * section's inline-state cache, which makes it a scan of the caret's own
-   * line when the cache is current and falls back to the whole-document
-   * ground truth when it is not -- the same rule Enter's fence check follows.
-   */
-  const isInFence = useCallback((text: string) => (offset: number) => (
-    isOffsetInFencedCodeBlock(text, offset, markdownInlineCacheRef.current)
-  ), [markdownInlineCacheRef])
 
   // The note's cached position follows its live caret, whatever moved it.
   // The cache is what an editor rebuilt for the open note is restored from
@@ -1614,7 +1515,7 @@ export function useEditorSectionMount(options: UseEditorSectionMountOptions): Us
       if (shouldPlayTypingSound(event)) {
         void typingSoundManager.playRandomClick({ keyId, physicalKeyCode: event.physicalKeyCode, pan: resolveTypingSoundSpatialPan() })
       } else if (shouldPlayReverseTypingSound(event)) {
-        void typingSoundManager.playRandomClick({ keyId, physicalKeyCode: event.physicalKeyCode, reverse: true, detune: 600, pan: resolveTypingSoundSpatialPan() })
+        void typingSoundManager.playRandomClick({ keyId, physicalKeyCode: event.physicalKeyCode, ...DELETION_VOICE, pan: resolveTypingSoundSpatialPan() })
       }
       debugLogCheckpoint('after typing sound dispatch')
 
@@ -1623,7 +1524,7 @@ export function useEditorSectionMount(options: UseEditorSectionMountOptions): Us
       // producers already canonicalize it) -- re-normalizing here is a
       // redundant O(document length) pass on already-canonical text.
       const canonicalText = event.text
-      advanceMarkdownInlineCache(canonicalText, event.previousText, event.edit)
+      advanceMarkdownInlineCache(canonicalText, event.previousText, event.edits)
 
       if (previewedSnapshotId !== null) {
         // While previewing history, the editor is showing something other than
@@ -1659,7 +1560,7 @@ export function useEditorSectionMount(options: UseEditorSectionMountOptions): Us
         // The note on screen, which the editor's change was made to: the
         // ref follows the committed render, not the slot's binding.
         const shownNoteId = activeNoteIdRef.current
-        if (shownNoteId) publishText(shownNoteId, canonicalText, { previousText: event.previousText, edit: event.edit })
+        if (shownNoteId) publishText(shownNoteId, canonicalText, { previousText: event.previousText, edits: event.edits })
       }
 
       // Text and selection are committed together, in one batch: every
@@ -1716,216 +1617,18 @@ export function useEditorSectionMount(options: UseEditorSectionMountOptions): Us
         return
       }
 
-      latestEditorSelectionRef.current = event.selection
       setEditorSelection(event.selection)
       recordLiveSelectionInSnapshotCache(event.selection)
     },
-    onTabIndentTransform: ({ shiftKey, text, selection }) => {
-      if (previewedSnapshotId !== null) {
-        return null
-      }
-      if (!activeNoteId) return null
-
-      // Canonical by construction -- CM6Editor.tsx's canonicalTextFilter is
-      // the document's ingress invariant. Re-normalizing here would cost the
-      // whole document on every keypress, and (see that filter's doc comment)
-      // would be unsound in exactly the case where it did anything, since
-      // `selection` indexes the un-normalized document.
-      const sourceText = text
-      const tableNext = resolveTableTabTransform({ shiftKey, text: sourceText, selection }, isInFence(sourceText))
-      if (tableNext) return commitTransformResult(tableNext)
-
-      const lineContext = resolveMarkdownSelectionContext(sourceText, selection).line
-
-      if (lineContext.headingLevel > 0) {
-        const nextHeadingLevel = shiftKey
-          ? Math.max(1, lineContext.headingLevel - 1)
-          : Math.min(6, lineContext.headingLevel + 1)
-
-        if (nextHeadingLevel !== lineContext.headingLevel) {
-          const nextLineText = lineContext.lineText.replace(
-            /^(\s*(?:>\s*)*)#{1,6}(?=\s|$)/,
-            `$1${'#'.repeat(nextHeadingLevel)}`,
-          )
-
-          if (nextLineText !== lineContext.lineText) {
-            const markerMatch = lineContext.lineText.match(/^(\s*(?:>\s*)*)#{1,6}/)
-            const markerStart = lineContext.lineStart + (markerMatch ? markerMatch[1].length : 0)
-            const oldMarkerEnd = markerStart + lineContext.headingLevel
-            const headingDelta = nextHeadingLevel - lineContext.headingLevel
-
-            const remapSelectionOffset = (offset: number) => {
-              if (offset <= markerStart) return offset
-              if (offset <= oldMarkerEnd) {
-                const relative = offset - markerStart
-                return markerStart + Math.min(relative, nextHeadingLevel)
-              }
-              return offset + headingDelta
-            }
-
-            // The edit is the heading line and nothing else, so its length
-            // delta is the whole difference the remap has to account for.
-            const nextLength = sourceText.length + (nextLineText.length - lineContext.lineText.length)
-            const nextAnchor = Math.max(0, Math.min(nextLength, remapSelectionOffset(selection.anchor)))
-            const nextFocus = Math.max(0, Math.min(nextLength, remapSelectionOffset(selection.focus)))
-
-            return commitTransformResult(buildTransformResult(
-              sourceText,
-              { from: lineContext.lineStart, to: lineContext.lineEndExclusive, insert: nextLineText },
-              {
-                anchor: nextAnchor,
-                focus: nextFocus,
-                start: Math.min(nextAnchor, nextFocus),
-                end: Math.max(nextAnchor, nextFocus),
-                isCollapsed: nextAnchor === nextFocus,
-              },
-            ))
-          }
-        }
-      }
-
-      const direction = shiftKey ? 'outdent' : 'indent'
-      const next = indentSelectionByStep(sourceText, selection, direction, 3)
-
-      const didTextChange = next.text !== sourceText
-      const didSelectionChange =
-        next.selection.anchor !== selection.anchor ||
-        next.selection.focus !== selection.focus
-
-      if (!didTextChange && !didSelectionChange) {
-        return null
-      }
-
-      return commitTransformResult(next)
-    },
-    onMarkdownShortcutTransform: ({ shortcut, text, selection }) => {
-      if (previewedSnapshotId !== null) {
-        return null
-      }
-      if (!activeNoteId) return null
-
-      // Canonical by construction -- CM6Editor.tsx's canonicalTextFilter is
-      // the document's ingress invariant. Re-normalizing here would cost the
-      // whole document on every keypress, and (see that filter's doc comment)
-      // would be unsound in exactly the case where it did anything, since
-      // `selection` indexes the un-normalized document.
-      const sourceText = text
-      let next: EditorTransformResult | null = null
-
-      if (shortcut === 'bold' || shortcut === 'italic' || shortcut === 'strikethrough') {
-        next = buildTextDecorationTransformRef.current(sourceText, selection, shortcut)
-      } else if (shortcut === 'heading-toggle') {
-        next = buildToggleCurrentLineHeadingTransformRef.current(sourceText, selection)
-      } else if (shortcut === 'unordered-list') {
-        next = buildToggleBulletedListTransformRef.current(sourceText, selection)
-      } else if (shortcut === 'ordered-list') {
-        next = buildToggleNumberedListTransformRef.current(sourceText, selection)
-      }
-
-      if (!next) return null
-
-      return commitTransformResult(next)
-    },
-    onCharacterInsertTransform: ({ char, text, selection }) => {
-      if (previewedSnapshotId !== null) {
-        return null
-      }
-      if (!activeNoteId) return null
-
-      // Canonical by construction -- CM6Editor.tsx's canonicalTextFilter is
-      // the document's ingress invariant. Re-normalizing here would cost the
-      // whole document on every keypress, and (see that filter's doc comment)
-      // would be unsound in exactly the case where it did anything, since
-      // `selection` indexes the un-normalized document.
-      const sourceText = text
-      const next = resolveTableCharacterTransform({ char, text: sourceText, selection }, isInFence(sourceText))
-        ?? resolveMarkdownChecklistTypeoverTransform({
-          char,
-          text: sourceText,
-          selection,
-        })
-      if (!next) {
-        return null
-      }
-
-      return commitTransformResult(next)
-    },
-    onCaretClickTransform: ({ text, selection, clickOffset }) => {
-      if (previewedSnapshotId !== null) {
-        return null
-      }
-      if (!activeNoteId) return null
-
-      // Canonical by construction -- CM6Editor.tsx's canonicalTextFilter is
-      // the document's ingress invariant. Re-normalizing here would cost the
-      // whole document on every keypress, and (see that filter's doc comment)
-      // would be unsound in exactly the case where it did anything, since
-      // `selection` indexes the un-normalized document.
-      const sourceText = text
-      const divider = resolveTableDividerPress({ text: sourceText, clickOffset }, isInFence(sourceText))
-      if (divider) {
-        return {
-          click: () => commitTransformResult(divider.click),
-          hold: () => commitTransformResult(divider.hold),
-        }
-      }
-      const next = resolveMarkdownChecklistCaretClickToggleTransform({
-        text: sourceText,
-        selection,
-        clickOffset,
-      })
-      return next ? { click: () => commitTransformResult(next) } : null
-    },
-    onEnterTransform: (event) => {
-      if (previewedSnapshotId !== null) {
-        return null
-      }
-      if (!activeNoteId) return null
-      suppressNextPlainTypingSoundOnce()
-      void typingSoundManager.playRandomClick(ENTER_KEY_VOICE)
-      // The section's shared inline-state cache turns Enter's fenced-code
-      // check from a scan of everything before the caret into a scan of the
-      // caret's own line. Verified against the text inside applyMarkdownEnter,
-      // so a cache that has fallen behind costs correctness nothing.
-      const isPlainEnter = !event.shiftKey && !event.altKey && !event.ctrlKey && !event.metaKey
-      const next = (isPlainEnter ? resolveTableEnterTransform(event, isInFence(event.text)) : null)
-        ?? resolveMarkdownEnterTransform(event, markdownInlineCacheRef.current)
-      if (!next) {
-        return null
-      }
-
-      return commitTransformResult(next)
-    },
-    onModifiedBackspaceTransform: ({ modifier, text, selection }) => {
-      if (previewedSnapshotId !== null) {
-        return null
-      }
-      if (!activeNoteId) return null
-      const next = modifier === 'ctrl-shift'
-        ? resolveTableDeleteColumnTransform({ text, selection }, isInFence(text))
-        : resolveTableDeleteTransform({ modifier, text, selection }, isInFence(text))
-          ?? (modifier === 'shift' ? resolveImageClearLayoutTransform({ text, selection }, isInFence(text)) : null)
-      return next ? commitTransformResult(next) : null
-    },
-    onTableCellDropTransform: ({ text, selection, targetOffset }) => {
-      if (previewedSnapshotId !== null) {
-        return null
-      }
-      if (!activeNoteId) return null
-      const drop = resolveTableCellDrop({ text, selection, targetOffset }, isInFence(text))
-      return drop ? commitTransformResult(drop.result) : null
-    },
-    onModifiedArrowTransform: ({ direction, text, selection }) => {
-      if (previewedSnapshotId !== null) {
-        return null
-      }
-      if (!activeNoteId) return null
-      // A table's keys win over an image's: an image inside a table cell is
-      // shaped in the preview, and its row and column still move here.
-      const next = resolveTableMoveTransform({ direction, text, selection }, isInFence(text))
-        ?? resolveImageArrowTransform({ direction, text, selection }, isInFence(text))
-      return next ? commitTransformResult(next) : null
-    },
+    ...createEditingRules({
+      isEditable: () => previewedSnapshotId === null && Boolean(activeNoteId),
+      inlineCache: () => markdownInlineCacheRef.current,
+      lastHeadingLevel: () => lastHeadlineLevelRef.current,
+      onEnter: () => {
+        suppressNextPlainTypingSoundOnce()
+        void typingSoundManager.playRandomClick(ENTER_KEY_VOICE)
+      },
+    }),
     importImageFiles: async (files) => {
       if (previewedSnapshotId !== null) return null
       if (!activeNoteId) return null
@@ -1977,7 +1680,7 @@ export function useEditorSectionMount(options: UseEditorSectionMountOptions): Us
       // Reading from the event is safe: it carries the values from the render
       // that triggered this effect, so they're always current.
       const lh = Math.max(1, event.viewport.lineHeightPx)
-      const nextViewport: PersistedViewportState = {
+      const nextViewport: EditorViewportLines = {
         topBoundaryLines: Math.max(0, Math.round(event.viewport.topBoundaryPx / lh)),
         bottomBoundaryLines: Math.max(0, Math.round(event.viewport.bottomBoundaryPx / lh)),
         scrollTopLines: Math.max(0, Math.round(event.viewport.scrollTopPx / lh)),
@@ -2015,29 +1718,21 @@ export function useEditorSectionMount(options: UseEditorSectionMountOptions): Us
           `sectionRequiresScrollUpdateRef set (onViewportChange - edit scroll): note=${activeNoteId} scrollTopPx=${nextTelemetry.scrollTopPx} topLines=${nextViewport.topBoundaryLines} scrollTopLines=${nextViewport.scrollTopLines}`,
         )
       }
-
-      queueAppStateSave(activeNoteId)
     },
   }), [
     recordLiveSelectionInSnapshotCache,
     activeNoteId,
     advanceMarkdownInlineCache,
-    commitTransformResult,
-    isInFence,
     markdownInlineCacheRef,
     isPreviewMode,
     persistenceReady,
     previewedSnapshotId,
     queueSave,
     publishText,
-    queueAppStateSave,
     applyEditRestoreSnapshot,
     updateActiveNoteTitlePreview,
     updateEditModeSnapshotCache,
-    buildTextDecorationTransformRef,
-    buildToggleBulletedListTransformRef,
-    buildToggleCurrentLineHeadingTransformRef,
-    buildToggleNumberedListTransformRef,
+    lastHeadlineLevelRef,
     commitEditorText,
     setEditorSelection,
     deriveTypingSoundKeyId,
@@ -2047,10 +1742,6 @@ export function useEditorSectionMount(options: UseEditorSectionMountOptions): Us
     shouldPlayReverseTypingSound,
     shouldPlayTypingSound,
   ])
-
-  useEffect(() => {
-    latestEditorSelectionRef.current = editorSelection
-  }, [editorSelection, latestEditorSelectionRef])
 
   useEffect(() => {
     if (!hasPreviewModeBaselineRef.current) {
@@ -2077,7 +1768,7 @@ export function useEditorSectionMount(options: UseEditorSectionMountOptions): Us
       const selection = liveSnapshot?.selection ?? latestEditorSelectionRef.current
       const snapshotViewport = liveSnapshot?.viewport
       const snapshotViewportLines = liveSnapshot?.viewportLines
-      const viewport: PersistedViewportState | null = snapshotViewportLines
+      const viewport: EditorViewportLines | null = snapshotViewportLines
         ? {
             topBoundaryLines: Math.max(0, Math.round(snapshotViewportLines.topBoundaryLines)),
             bottomBoundaryLines: Math.max(0, Math.round(snapshotViewportLines.bottomBoundaryLines)),
@@ -2098,7 +1789,7 @@ export function useEditorSectionMount(options: UseEditorSectionMountOptions): Us
         }
       }
 
-      if (viewport) {
+      if (viewport && !previewedSnapshotRef.current) {
         const collapsedSelection: EditorSelectionState = {
           anchor: selection.end,
           focus: selection.end,
@@ -2203,6 +1894,7 @@ export function useEditorSectionMount(options: UseEditorSectionMountOptions): Us
     updateEditModeSnapshotCache,
     latestEditorSelectionRef,
     previewedSnapshotId,
+    previewedSnapshotRef,
     setIsCaretSuspended,
   ])
 
@@ -2859,7 +2551,7 @@ export function useEditorSectionMount(options: UseEditorSectionMountOptions): Us
         if (previewedSnapshotId !== null) {
           const anchorBlockIndex = await window.thockdownNotes?.getSnapshotAnchor({ snapshotId: previewedSnapshotId }) ?? 0
           if (cancelled) return
-          const snapshotText = normalizeInternalText(previewedSnapshotContentRef.current ?? '')
+          const snapshotText = normalizeInternalText(previewedSnapshotRef.current?.content ?? '')
           sourceAnchorLine = anchorBlockIndex <= 0
             ? 0
             : resolveSourceLineForAnchorBlockIndex(await getPreviewBlocksForText(snapshotText), anchorBlockIndex)
@@ -2908,7 +2600,7 @@ export function useEditorSectionMount(options: UseEditorSectionMountOptions): Us
     // first restore for a target, a re-run only releases the settle gate.
     // Whether anything relies on that is parked in
     // docs/pending-review-and-removal.md.
-  }, [activeNoteId, isPreviewMode, editorTextVersion, lineHeightPx, readEditorText, previewedSnapshotId, previewedSnapshotContentRef, getPreviewBlocksForText, beginPreviewRestoreTransition, resolvePreviewSourceAnchorFromContainer])
+  }, [activeNoteId, isPreviewMode, editorTextVersion, lineHeightPx, readEditorText, previewedSnapshotId, previewedSnapshotRef, getPreviewBlocksForText, beginPreviewRestoreTransition, resolvePreviewSourceAnchorFromContainer])
 
   useEffect(() => {
     if (!isPreviewMode) return
@@ -2981,25 +2673,20 @@ export function useEditorSectionMount(options: UseEditorSectionMountOptions): Us
   // For the same reason the pending snapshot lookup is cancelled by the next
   // transition or the unmount, not by an unrelated re-run.
   const lastPreviewedSnapshotIdRef = useRef(previewedSnapshotId)
+  const lastPreviewedNoteIdRef = useRef(activeNoteId)
   const cancelPendingSnapshotRestoreRef = useRef<(() => void) | null>(null)
   useEffect(() => () => cancelPendingSnapshotRestoreRef.current?.(), [])
   useEffect(() => {
+    const isOtherNote = lastPreviewedNoteIdRef.current !== activeNoteId
+    lastPreviewedNoteIdRef.current = activeNoteId
     if (lastPreviewedSnapshotIdRef.current === previewedSnapshotId) return
     lastPreviewedSnapshotIdRef.current = previewedSnapshotId
     cancelPendingSnapshotRestoreRef.current?.()
     cancelPendingSnapshotRestoreRef.current = null
-    if (!activeNoteId) return
+    // Leaving the note leaves its snapshot in the same commit: a change of note, not a return to its present.
+    if (!activeNoteId || isOtherNote) return
 
-    // Derived from previewedSnapshotId directly rather than threaded in as
-    // its own option: the fuller App.tsx definition also checks that the
-    // snapshot's content actually resolved from noteSnapshots.snapshotsById,
-    // but previewedSnapshotId is only ever set (by handleNavigateSnapshot)
-    // to an ID that genuinely exists, so this is
-    // equivalent in every real code path without needing this hook to also
-    // depend on the Time Machine snapshot list.
-    const isPreviewingSnapshot = previewedSnapshotId !== null
-
-    if (isPreviewingSnapshot) {
+    if (previewedSnapshotId !== null) {
       // A historical snapshot tracks its own canonical BLOCK independently
       // of the live note's, maintained the same way (see
       // docs/editor-contract.md's Viewport Model section) -- restore from
@@ -3013,12 +2700,10 @@ export function useEditorSectionMount(options: UseEditorSectionMountOptions): Us
       let cancelled = false
 
       const restoreSnapshotPosition = async () => {
-        const anchorBlockIndex = snapshotId !== null
-          ? (await window.thockdownNotes?.getSnapshotAnchor({ snapshotId }) ?? 0)
-          : 0
+        const anchorBlockIndex = await window.thockdownNotes?.getSnapshotAnchor({ snapshotId }) ?? 0
         if (cancelled) return
 
-        const snapshotText = normalizeInternalText(previewedSnapshotContentRef.current ?? '')
+        const snapshotText = normalizeInternalText(previewedSnapshotRef.current?.content ?? '')
         const sourceLine = anchorBlockIndex <= 0
           ? 0
           : resolveSourceLineForAnchorBlockIndex(await getPreviewBlocksForText(snapshotText), anchorBlockIndex)
@@ -3055,19 +2740,38 @@ export function useEditorSectionMount(options: UseEditorSectionMountOptions): Us
         noteId: activeNoteId,
         collapsedSelection: ZERO_EDITOR_SELECTION,
         fullSelection: ZERO_EDITOR_SELECTION,
-        viewport: ZERO_PERSISTED_VIEWPORT,
+        viewport: ZERO_VIEWPORT_LINES,
       },
       { restoreFullSelection: Boolean(cached), focusAfterApply: false },
     )
-  }, [getPreviewBlocksForText, activeNoteId, applyEditRestoreSnapshot, previewedSnapshotId, previewedSnapshotContentRef, latestEditViewportRef, latestViewportRef])
+  }, [getPreviewBlocksForText, activeNoteId, applyEditRestoreSnapshot, previewedSnapshotId, previewedSnapshotRef, latestEditViewportRef, latestViewportRef])
   const applyProgrammaticEditorText = useCallback((nextText: string, selectionStart?: number, selectionEnd?: number) => {
     const canonicalText = normalizeInternalText(nextText)
+    const hasSelection = typeof selectionStart === 'number' && typeof selectionEnd === 'number'
+    const currentText = readEditorText()
+
+    // As an edit in the editor whenever it shows this text (it is mounted in
+    // the render view too): one undo step, the smallest change, the caret kept
+    // in place in the text, and reported, published and saved like any other
+    // edit (onTextChange above). Below is for an editor that holds something
+    // else, a Time Machine snapshot or a note it has not been switched to yet.
+    if (canonicalText !== currentText && adapterRef.current?.applyEdit(
+      [computeMinimalTextReplacement(currentText, canonicalText)],
+      currentText,
+      hasSelection
+        ? {
+            anchor: Math.max(0, Math.min(selectionStart, canonicalText.length)),
+            focus: Math.max(0, Math.min(selectionEnd, canonicalText.length)),
+          }
+        : undefined,
+    )) return
+
     commitEditorText(canonicalText)
     const shownNoteId = activeNoteIdRef.current
     if (shownNoteId) publishText(shownNoteId, canonicalText)
     updateActiveNoteTitlePreview(canonicalText)
 
-    if (typeof selectionStart === 'number' && typeof selectionEnd === 'number') {
+    if (hasSelection) {
       const safeSelectionStart = Math.max(0, Math.min(selectionStart, canonicalText.length))
       const safeSelectionEnd = Math.max(0, Math.min(selectionEnd, canonicalText.length))
       const nextSelection: EditorSelectionState = {
@@ -3080,7 +2784,6 @@ export function useEditorSectionMount(options: UseEditorSectionMountOptions): Us
 
       // Keep local selection state in sync with programmatic transforms so
       // subsequent operations never remap from stale offsets.
-      latestEditorSelectionRef.current = nextSelection
       setEditorSelection(nextSelection)
 
       requestAnimationFrame(() => {
@@ -3100,6 +2803,7 @@ export function useEditorSectionMount(options: UseEditorSectionMountOptions): Us
     updateActiveNoteTitlePreview,
     latestEditorSelectionRef,
     commitEditorText,
+    readEditorText,
     setEditorSelection,
   ])
 
@@ -3121,6 +2825,7 @@ export function useEditorSectionMount(options: UseEditorSectionMountOptions): Us
     updateEditModeSnapshotCache,
     captureEditModeSnapshotFromEditor,
     captureCurrentAnchorBlockIndex,
+    savePreviewedSnapshotPosition,
     resolvePreviewSourceAnchorFromContainer,
     restoreEditorSelection,
     focusEditorInEditMode,

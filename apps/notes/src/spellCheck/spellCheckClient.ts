@@ -207,22 +207,22 @@ export const spellCheckClient = {
    * one is edited in place, and every answer is asked again, since any of
    * them may now be different. `reload` drops the dictionary instead, for a
    * change that is not a list of words (a reset), so it is read afresh.
+   * After any configure in flight: its files may have been read before the
+   * change, and only then is it known which dictionaries the worker holds.
    */
   dictionaryChanged(id: string, change: { add: readonly string[]; remove: readonly string[] } | 'reload'): void {
-    if (change === 'reload') {
+    configureChain = configureChain.then(() => {
       if (!sentToWorker.has(id)) return;
-      sentToWorker.delete(id);
-      // Configuring without it disposes it; configuring again reads it anew.
-      const without = checkedIds().filter((other) => other !== id);
-      void configureChain.then(() => ensureWorker().postMessage({ type: 'configure', generation, dictionaries: without.filter((other) => sentToWorker.has(other)).map((other) => ({ id: other })) }));
-      if (started) configure();
-      return;
-    }
-    if (!sentToWorker.has(id)) return;
-    const myGeneration = forgetAnswers();
-    void configureChain.then(() => {
+      if (change === 'reload') {
+        // Configuring without it disposes it; configuring again reads it anew.
+        sentToWorker.delete(id);
+        ensureWorker().postMessage({ type: 'configure', generation, dictionaries: [...sentToWorker].map((other) => ({ id: other })) });
+        configure();
+        return;
+      }
       ensureWorker().postMessage({ type: 'edit', id, add: [...change.add], remove: [...change.remove] });
-      if (myGeneration === generation) notify();
+      forgetAnswers();
+      notify();
     });
   },
 

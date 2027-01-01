@@ -37,10 +37,8 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type RefObject } from 'react'
 import { readNowPlaying, subscribeNowPlaying } from '@thockdown/visualizer/sound/nowPlaying'
 import { playFromPoolList, poolFromPlaying, readPoolQueue, subscribePoolQueue } from '@thockdown/visualizer/shared/poolQueue'
-import { songListTitleText, type MusicSongEntry } from '@thockdown/visualizer/shared/audioPlayer'
-import { SongLikes } from '@thockdown/visualizer/library/MusicLibraryPanel'
-import { songCardHoldProps } from './songTagsEdit'
-import { formatSongDuration } from '@thockdown/visualizer/library/songDuration'
+import { songListTitleText, type ListedSong } from '@thockdown/visualizer/shared/audioPlayer'
+import { SongCard } from './SongCard'
 import { poolListEntryAt, poolListSlotWindow, poolListWindow } from './poolListWindow'
 import { flushSync } from 'react-dom'
 import { scrollToNonQuantizedSmooth } from '@thockdown/interaction/NonQuantizedSmoothScroll'
@@ -54,7 +52,7 @@ import { poolListGroups, poolSectionChoice, poolSectionText, poolSubsectionChoic
 const OVERSCAN = 6
 
 interface SliceProps {
-  song: MusicSongEntry
+  song: ListedSong
   playing: boolean
   kind: number
   /** Not the list's first container: the gap between containers stands above it. */
@@ -64,7 +62,7 @@ interface SliceProps {
   mode: 'mix' | 'folder' | 'artist'
   folderDepth: number
   /** Module-level (stable), so a slice whose song is unchanged is not re-rendered (`memo`). */
-  onPlay?: (song: MusicSongEntry) => void
+  onPlay?: (song: ListedSong) => void
   /** Narrows the pool to a divider's choice, or widens it back (NowPlaying's `narrowPool`); absent where the app has none. */
   onNarrow?: (choice: LibraryChoice) => void
   /** The library choice narrowing the pool, if any: its divider is drawn dashed. */
@@ -139,15 +137,7 @@ export const PoolSlice = memo(function PoolSlice({ song, playing, kind, afterGro
               </div>
             ) : null}
             <div className="options-curve-rows">
-              <div className="options-curve-row options-music-song-row is-two-row">
-                <div role="button" className={`options-curve-cell options-curve-display options-music-set-name ui-btn${playing ? ' is-active' : ''}`} {...songCardHoldProps(song.id)}>
-                  <span className="options-music-song-title">{title}</span>
-                  <span className="options-music-song-facts">
-                    <SongLikes likes={song.likes} />
-                    {song.durationSec > 0 ? <span className="options-music-song-duration">{formatSongDuration(song.durationSec)}</span> : null}
-                  </span>
-                </div>
-              </div>
+              <SongCard song={song} looksPressable playing={playing} />
             </div>
           </div>
         </div>
@@ -169,17 +159,33 @@ const UNMEASURED = { heights: new Float64Array(8), gap: 0 }
 /** The song at the top of the screen when the list was last scrolled; null at the list's top. Outlives the list's mount. */
 let lastTopSongId: number | null = null
 
-export function PoolSongList({ scrollerRef, focusRequest, onFocusRequestHandled }: {
+const subscribeNothing = () => () => {}
+
+/** A store's value while `live`; otherwise the value last shown, the store neither subscribed to nor read. */
+function useStoreWhile<T>(live: boolean, subscribe: (listener: () => void) => () => void, read: () => T): T {
+  const shownRef = useRef<{ value: T } | null>(null)
+  const value = useSyncExternalStore(live ? subscribe : subscribeNothing, () => (live || !shownRef.current ? read() : shownRef.current.value))
+  shownRef.current = { value }
+  return value
+}
+
+export function PoolSongList({ covered = false, scrollerRef, focusRequest, onFocusRequestHandled }: {
+  /**
+   * The page is hidden behind the visualizer, which lists the same pool
+   * itself: this list stays as it was, mounted, and takes the pool as it then
+   * is in the render that shows it again.
+   */
+  covered?: boolean
   scrollerRef: RefObject<HTMLElement | null>
   focusRequest: { sequence: number; songId: number | null } | null
   onFocusRequestHandled: (sequence: number) => void
 }) {
-  const queue = useSyncExternalStore(subscribePoolQueue, readPoolQueue)
-  const playingId = useSyncExternalStore(subscribeNowPlaying, () => readNowPlaying().song?.id)
-  const mode = useSyncExternalStore(subscribeNowPlaying, () => readNowPlaying().pool?.playMode ?? 'mix')
+  const queue = useStoreWhile(!covered, subscribePoolQueue, readPoolQueue)
+  const playingId = useStoreWhile(!covered, subscribeNowPlaying, () => readNowPlaying().song?.id)
+  const mode = useStoreWhile(!covered, subscribeNowPlaying, () => readNowPlaying().pool?.playMode ?? 'mix')
   const songs = useMemo(() => queue.songs ? poolFromPlaying(queue.songs, playingId, mode) : [], [queue.songs, playingId, mode])
   // The groups change only with the list; the offsets only with it or a measurement.
-  const narrowing = useSyncExternalStore(subscribeNowPlaying, () => readNowPlaying().pool?.narrowing?.choice ?? null)
+  const narrowing = useStoreWhile(!covered, subscribeNowPlaying, () => readNowPlaying().pool?.narrowing?.choice ?? null)
   const narrowable = useSyncExternalStore(subscribeNowPlaying, () => readNowPlaying().narrowPool !== undefined)
   const groups = useMemo(() => poolListGroups(songs, mode, narrowing), [songs, mode, narrowing])
   const [measured, setMeasured] = useState(UNMEASURED)
@@ -208,6 +214,14 @@ export function PoolSongList({ scrollerRef, focusRequest, onFocusRequestHandled 
   /** Where the list starts in the scroller's content. */
   const listTop = useCallback((scroller: HTMLElement, list: HTMLElement) =>
     list.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop, [])
+  /**
+   * Where the scroller stands to show the song `offset` px into the list at
+   * its top. The first song's is the page's own top, not the list's: above
+   * the list there is only the page's padding, and it belongs to the opening
+   * view.
+   */
+  const scrollTopFor = useCallback((scroller: HTMLElement, list: HTMLElement, offset: number) =>
+    (offset > 0 ? listTop(scroller, list) + offset : 0), [listTop])
 
   /**
    * Reads the window for where the scroller is now and hands back the state
@@ -262,10 +276,10 @@ export function PoolSongList({ scrollerRef, focusRequest, onFocusRequestHandled 
     if (!restoredRef.current && scroller && list && queue.songs !== null && (songs.length === 0 || offsets[songs.length] > 0)) {
       restoredRef.current = true
       const at = lastTopSongId === null ? -1 : songs.findIndex((song) => song.id === lastTopSongId)
-      scroller.scrollTop = listTop(scroller, list) + (at < 0 ? 0 : offsets[at])
+      scroller.scrollTop = scrollTopFor(scroller, list, at < 0 ? 0 : offsets[at])
     }
     update()
-  }, [songs, offsets, queue.songs, scrollerRef, listTop, update])
+  }, [songs, offsets, queue.songs, scrollerRef, listTop, scrollTopFor, update])
 
   useLayoutEffect(() => {
     if (!focusRequest || handledFocusSequence.current === focusRequest.sequence || queue.songs === null) return
@@ -279,7 +293,7 @@ export function PoolSongList({ scrollerRef, focusRequest, onFocusRequestHandled 
     const scroller = scrollerRef.current
     const list = listRef.current
     if (!scroller || !list) return
-    const target = listTop(scroller, list) + (index < 0 ? 0 : offsets[index])
+    const target = scrollTopFor(scroller, list, index < 0 ? 0 : offsets[index])
     handledFocusSequence.current = focusRequest.sequence
     onFocusRequestHandled(focusRequest.sequence)
     // A list already on screen travels to the song (under the curtain, when
@@ -292,7 +306,7 @@ export function PoolSongList({ scrollerRef, focusRequest, onFocusRequestHandled 
       scroller.scrollTop = target
     }
     update()
-  }, [focusRequest, listTop, offsets, onFocusRequestHandled, queue.songs, scrollerRef, songs, update])
+  }, [focusRequest, offsets, onFocusRequestHandled, queue.songs, scrollTopFor, scrollerRef, songs, update])
 
   useEffect(() => {
     const scroller = scrollerRef.current

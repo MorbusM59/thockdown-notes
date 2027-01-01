@@ -46,8 +46,10 @@ export function SelectorRows({ children }: { children: ReactNode }) {
   const maxOffset = geometry === null ? 0 : Math.max(0, geometry.rows - SELECTOR_VISIBLE_ROWS)
   const shownOffset = Math.min(offset, maxOffset)
 
-  // Measured on every render (cheap: two reads of a small grid) and again when
-  // the grid's size changes without one, since a cell may come or go either way.
+  // Measured when the cells were rendered anew (one may have come, gone or
+  // become the active one) and when the grid's size changes without that. A
+  // render of the window's own (a scroll) changes neither, and measuring
+  // forces a layout.
   const measure = useCallback(() => {
     const grid = viewportRef.current?.firstElementChild as HTMLElement | null
     const first = grid?.firstElementChild as HTMLElement | null
@@ -66,7 +68,7 @@ export function SelectorRows({ children }: { children: ReactNode }) {
     }
   }, [])
 
-  useLayoutEffect(measure)
+  useLayoutEffect(measure, [measure, children])
   useLayoutEffect(() => {
     const grid = viewportRef.current?.firstElementChild
     if (!grid) return

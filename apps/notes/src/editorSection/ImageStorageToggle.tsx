@@ -1,6 +1,6 @@
 import { encodeTooltip } from '@thockdown/interaction/tooltipContent'
 import { useCallback, useEffect, useRef, type MouseEvent, type PointerEvent } from 'react'
-import { armHold, HOLD_COMMIT_MS } from '@thockdown/interaction/holdTiming'
+import { armHold, HOLD_COMMIT_MS, onPressLeave } from '@thockdown/interaction/holdTiming'
 import type { ImageStorageButton } from './useImageStorageButton'
 
 // The image button: a globe while any image in the note points at the web or
@@ -49,7 +49,7 @@ export function ImageStorageToggle({ button }: { button: ImageStorageButton }) {
       data-secondary-press="action"
       onPointerDown={handlePointerDown}
       onPointerUp={cancel}
-      onPointerLeave={cancel}
+      onPointerLeave={onPressLeave(cancel)}
       onContextMenu={(event: MouseEvent<HTMLButtonElement>) => { event.preventDefault() }}
     >
       <span className={isStored ? 'fa-solid fa-database' : 'fa-solid fa-globe'} aria-hidden="true" />

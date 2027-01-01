@@ -12,13 +12,16 @@ import { setMusicLibraryReads } from '@thockdown/visualizer/shared/musicLibraryR
 import { desktopMusicListening, installDesktopSoundscapeSignals } from '@thockdown/visualizer/sound/desktopMusicListening'
 import { installScrollTrackTokens } from '@thockdown/interaction/scrollTrackGeometry'
 import { installTexturePorts } from '@thockdown/look/textures/textureStore'
-import { beginBackgroundWork } from './shared/backgroundWork'
-import { installEntryFieldOutsidePress } from './sidebar/entryFieldOutsidePress'
+import { beginBackgroundWork } from '@thockdown/interaction/backgroundWork'
+import { installWebLinkOpener } from '@thockdown/notes/reader/webLinks'
+import { installEntryFieldOutsidePress } from '@thockdown/interaction/entryFieldOutsidePress'
 import { installFieldRightClickSelection } from './shared/fieldRightClickSelection'
 import './fonts.css'
+import '@thockdown/notes/reader/readerFonts.css'
 import './index.css'
 import '@fortawesome/fontawesome-free/css/all.min.css'
-import './styles/glyphs.css'
+import '@thockdown/adventure/icons/icons.css'
+import '@thockdown/interaction/glyphs.css'
 
 installBrowserMockBridges()
 // First: it must see every touch pointer event before any other window listener.
@@ -46,6 +49,10 @@ installTexturePorts({
     : undefined,
   beginWork: () => beginBackgroundWork('texture'),
 })
+if (window.thockdownExport) {
+  const { openExternalUrl } = window.thockdownExport
+  installWebLinkOpener((url) => { void openExternalUrl(url) })
+}
 installPressTracking()
 installUncaughtFailureLog()
 installHoverTracking()

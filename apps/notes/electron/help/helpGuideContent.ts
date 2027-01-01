@@ -7,7 +7,7 @@
 //
 // Internal cross-references go through `guideLink` below, which addresses the
 // target chapter by its own permanent note id (`@noteId#anchor`, see
-// src/shared/internalNoteLinks.ts). They used to be written as ordinary
+// packages/notes/text/internalNoteLinks.ts). They used to be written as ordinary
 // user-facing `$HELP§CHAPTER-ID#anchor-id` links, which meant the guide was
 // reachable by name from any note the user wrote — a second route in,
 // competing with the one the User Guide window control owns, and the reason
@@ -15,7 +15,7 @@
 // The guide has no user-facing id now (see helpGuideNote.ts), so that syntax
 // would resolve to nothing; the `@noteId` scheme needs none.
 import { HELP_GUIDE_CHAPTER_IDS, helpGuideChapterNoteId, type HelpGuideChapterKey } from '../../src/shared/helpGuide'
-import { formatInternalNoteLink } from '../../src/shared/internalNoteLinks'
+import { formatInternalNoteLink } from '@thockdown/notes/text/internalNoteLinks'
 import { SHORTCUT_PANELS, formatShortcut, shortcutsInSection } from '../../src/shared/keyboardShortcuts'
 
 // The table is the shortcut declarations themselves (src/shared/
@@ -129,7 +129,7 @@ const HELP_GUIDE_CHAPTER_CONTENTS: string[] = [
 - A trail along the line you are typing in. **On or off**: Options → Animation → Typing Trail, the **effect** slider (0 is off). **Tune**: the same subsection. **Color**: Colors → Editor Boxes.
 
 ### [Visualizer](#visualizer)
-- **Grid Beat**: the edge and the pane of the active slot follow the music; with all three effects at zero it is off and costs nothing (the caret follows it on its own, through Caret Pulse's matching). Tuned in Soundkeeper → Visualization → Grid Beat.
+- **Grid Beat**: the active slot follows the music: its edge, the grid in the editor and the text in the reader, whose opacity each hit adds to (text already at full in Layouts → Colors → Reader Text stays still); with all three effects at zero it is off and costs nothing (the caret follows it on its own, through Caret Pulse's matching). Tuned in Soundkeeper → Visualization → Grid Beat.
 - **Visualizer scene**: \`F5\` or the eye in the music player. Tuned in Soundkeeper → Visualization; its colors are part of the layout.
 - **Beat detection**: Soundkeeper → Visualization → Beat Detection. Every effect mixes three kinds of hits: **Thump** (kick, bass), **Pierce** (snare, clap) and **Tick** (hats, shakers). To line the effects up with what you hear, press the strip at the top: a drum loop plays and the strip flashes on its kick, snare and hats. Right-click for the next loop; press again or Escape to stop. Use Left and Right (Up and Down for steps of 10), or scroll over the strip, until the flashes land exactly on the drums. This sets the **delay** for your current output device.
 - In the scene:
@@ -279,7 +279,8 @@ const HELP_GUIDE_CHAPTER_CONTENTS: string[] = [
 ### [Tables](#tables)
 - **Start or tidy a table**: the table button, or type \`|\`.
 - \`Tab\`/\`Shift+Tab\`: next or previous cell. \`Enter\`: new row; in an empty last row, ends the table.
-- **Align a column**: click the left, middle or right of its part of the divider line.
+- **Align a column**: click its dashes in the divider line. The first dash aligns left, the last right, any between them center. Clicking between them again removes the alignment.
+- **Set a column's width in the Reader**: with the caret on its dashes, press \`1\` to \`9\`. A \`2\` is twice as wide as a \`1\`. Columns start at \`1\`, so all are equally wide.
 - **Select cell, row, table**: right-click repeatedly.
 - **Move rows and columns**: \`Ctrl+Shift+Arrows\`, or drag a selected cell.
 - **Delete a column**: \`Ctrl+Shift+Backspace\`, or hold its part of the divider.
@@ -301,7 +302,7 @@ const HELP_GUIDE_CHAPTER_CONTENTS: string[] = [
 - **Replace all**: \`Ctrl+Enter\`, the replace-all button, or right-click the Find icon.
 - **Aa**: match case; while replacing, keep the case. The whole-word button skips matches inside words.
 - **Step through matches**: the pager's arrows; right-click the count to type a number.
-- The Editor searches the Markdown, the Reader only the visible text.
+- The Editor searches and replaces in the Markdown, the Reader only in the visible text.
 - To search all notes, use [Search](${guideLink('SIDEBAR-SEARCH', 'search')}).
 `,
   `## External Files
@@ -309,6 +310,7 @@ const HELP_GUIDE_CHAPTER_CONTENTS: string[] = [
 ### [Opening an External File](#opening-an-external-file)
 - **Open**: open a Markdown file with Thockdown, or drop it on a slot. It is listed under Notes → External.
 - The file changes only when you save. If it changes on disk, the note follows, unless you edited it too.
+- **Pictures and links**: in render view, pictures named by their place beside the file (\`images/plan.png\`) are shown, and links to other notes there (\`chapter-2.md\`) open them in the same slot.
 - [Characters the editor does not keep](${guideLink('NOTES-EDITING', 'characters-the-editor-keeps')}) are removed.
 
 ### [Saving an External File](#saving-an-external-file)
@@ -342,6 +344,9 @@ All in Options → Data.
 
 ### [Export All](#export-all)
 - Exports the parent note and all its chapters as one document.
+
+### [When an Export Fails](#when-an-export-fails)
+- The Quick Actions Menu opens and says so; \`Esc\` closes it. The full error is in Options → About → Debugging, **Failures**. The same goes for backups and imports.
 `,
   `## Keyboard Shortcuts
 
@@ -444,9 +449,10 @@ In the middle of the window's top bar.
 - **Skip forward**: right-click play/pause. **Next song**: hold right-click on it.
 - **Volume**: the **Music** and **Ambient** sliders.
 - **Soundkeeper**: the cogwheel opens its **Dashboard** in the sidebar.
-- **The Dashboard's dock**: the music and soundscape volumes with the **Timer** between them; the song playing (click it to find it in the list); its position, with **Mix** on its left and on its right the **order** it plays in otherwise (artist or folder; ***Click:*** switch them); the row naming what plays (its sets, tags and filter); then the visualizer, schedule playback (the clock), previous, play/pause and next (***Hold*** previous or next: the first song of the previous or next folder or artist, in folder or artist order), and the soundstages.
+- **The Dashboard's dock**: the music and soundscape volumes with the **Timer** between them; the song playing (click it to find it in the list); its position, with **Mix** on its left and on its right the **order** it plays in otherwise (artist or folder; ***Click:*** switch them); the row naming what plays (its sets, tags and filter); then the visualizer, schedule playback (the clock; dimmed while off, glowing while it plays; ***Click:*** open the **Schedules** section; ***Hold:*** switch it on or off), previous, play/pause and next (***Hold*** previous or next: the first song of the previous or next folder or artist, in folder or artist order), and the soundstages.
+- **Play presets**: ***Hold*** (or right-click) the Dashboard's play/pause: six numbered slots take the bottom rows. Each shows its soundstage, play order, music and soundscape (dimmed while out of what plays); the one matching your current settings shows pressed. A preset holds the sets, tags, filter and choice of artist or folder, the play order, the soundstage, the soundscape, both volumes and both switches, but no song. ***Click*** a preset: switch to it (nothing starts if nothing plays). ***Hold*** (or right-click) a preset: save your current settings over it. ***Click*** +: save your current settings in that empty slot. Click anywhere else to close them.
 - **Thockdown Tags**: ***Hold*** (or right-click) a song in the Dashboard's list or in Songs: its tags show in the sidebar; click the bin to remove one, a tag below to add it, or + to type a new one. Hold the song again to close them.
-- **Play only tagged songs**: ***Click*** the row naming what plays, under the song's position: the tags of the songs that play show in the sidebar, your own Thockdown Tags first and then the files' own genre, subgenre, mood and grouping; click one to play only songs with it and return to the song list; click the row again to narrow further, or to close them. ***Hold*** the row: remove every tag; the sets and the filter stay.
+- **Play only tagged songs**: ***Click*** the row naming what plays, under the song's position: the tags of the songs that play show in the sidebar, your own Thockdown Tags first and then the files' own genre, subgenre, mood and grouping; click one to play only songs with it and return to the song list; click the row again to narrow further, or to close them. ***Hold*** the row: play all songs of the sets again, without the tags, the filter and any artist, album or folder.
 - **Filter what plays**: on Soundkeeper's **Dashboard**, type in the search field; it applies when you leave the field. The filter button switches it off and on, keeping what you typed. In the visualizer, just type.
 - **Timer**: ***Click:*** open the timer page: drag away from hours, minutes or seconds to set them and press Set timer!, or click a quick access length (hold one to edit or delete it; the save button adds yours); either switches it on; ***Hold:*** switch it on or off (dimmed while off); while anything plays it counts down, and at the end the music and soundscape pause. A pause ends the countdown; the next play starts it again.
 - **Soundstage**: in the visualizer, click the solid; or Soundkeeper → Soundstages.

@@ -1,38 +1,12 @@
 #!/usr/bin/env node
-// Live-browser regression check for docs/cm6-parity-hardening-plan.md's
-// "wrap-boundary caret assoc" bug: CM6's own default text-insertion path
-// (EditorState.replaceSelection, what handles every ordinary keystroke)
-// always produces a collapsed cursor with assoc 0 ("no preference"), so
-// CM6's own enforceCursorAssoc() correction (gated on a truthy assoc --
-// see @codemirror/view's ViewState.update) never engaged for typing, only
-// for arrow-key navigation (moveByChar/moveVisually always sets a real
-// assoc). The fix in CM6Editor.tsx follows up any docChanged transaction
-// that leaves a collapsed, assoc-0 selection with a microtask-deferred
-// re-dispatch setting assoc: 1 ("downstream"/new-line, matching
-// CaretRect.ts's own established wrap-boundary convention), giving CM6's
-// own correction something to act on.
-//
-// What this script can and can't prove, recorded honestly (see this bug's
-// own section in docs/cm6-parity-hardening-plan.md for the full account):
-// enforceCursorAssoc() only touches the *native* browser Selection object
-// directly (no view.state write), and the native `selectionchange` it
-// triggers gets observed and re-synced into a fresh CM6 selection (assoc
-// back to 0, since raw DOM has no assoc concept) almost immediately after
-// -- so the assoc value itself is too fleeting for a Playwright round trip
-// to reliably observe, and this environment's headless Linux Chromium was
-// never observed to reproduce the actual mis-rendered/off-screen-caret
-// symptom in the first place (the native selection already resolved to
-// the correct row by default in every repro attempt here, fix or no fix --
-// this looks like a Chromium-version/platform-specific heuristic, not
-// something obviously forceable from outside). So this script verifies the
-// fix's own MECHANISM engages correctly (the follow-up dispatch actually
-// fires, exactly once per qualifying keystroke, via a debug-only counter --
-// see wrapBoundaryAssocFixDispatchCountRef in CM6Editor.tsx) rather than a
-// pixel-level before/after of the originally reported symptom.
+// A caret typed exactly to a wrap point belongs to the new row, where it is
+// drawn: typing sets that side in the edit itself (packages/notes/editor/caretSideAfterEdit.ts)
+// and Home and End act on that row. Before, CodeMirror's own side for typing
+// (-1, the old row) stood, so End went past the row the caret was drawn on.
 import { chromium } from 'playwright'
 import { existsSync, readdirSync } from 'node:fs'
 import path from 'node:path'
-import { startDevServer, waitForAppReady, ensureEditMode } from './perfHarness.mjs'
+import { startDevServer, waitForAppReady, ensureEditMode, reloadInMode } from './perfHarness.mjs'
 
 function resolveChromiumExecutablePath() {
   const browsersRoot = process.env.PLAYWRIGHT_BROWSERS_PATH
@@ -95,6 +69,8 @@ async function main() {
       })
     }
 
+    const rowHeight = () => page.evaluate(() => parseFloat(getComputedStyle(document.querySelector('.cm-content')).lineHeight))
+
     async function debugState() {
       return page.evaluate(() => window.__thockdownDebugCageState?.())
     }
@@ -137,21 +113,101 @@ async function main() {
     const afterTypingWrap = await debugState()
     console.log('debug state right after the wrap-triggering keystroke:', JSON.stringify(afterTypingWrap))
 
-    assertTrue(
-      afterTypingWrap.wrapBoundaryAssocFixDispatchCount === beforeSpace.wrapBoundaryAssocFixDispatchCount + 1,
-      `the wrap-boundary caret-assoc fix's follow-up dispatch fired exactly once for the wrap-triggering keystroke (count ${beforeSpace.wrapBoundaryAssocFixDispatchCount} -> ${afterTypingWrap.wrapBoundaryAssocFixDispatchCount})`,
-    )
+    assertTrue(afterTypingWrap.selectionAssoc === 1, `the typed caret belongs to the new row (side ${afterTypingWrap.selectionAssoc})`)
 
-    // Sanity: the fix must not have corrupted the document or left the
-    // cursor somewhere unexpected (its own dispatch only sets assoc, never
-    // moves `head`) -- the wrap-triggering space should have landed at the
-    // exact position the debug state reports (docLength/selectionHead both
-    // advanced by exactly 1 from the keystroke, cursor still collapsed).
     assertTrue(
       afterTypingWrap.docLength === beforeSpace.docLength + 1 && afterTypingWrap.selectionHead === beforeSpace.selectionHead + 1,
-      `document text is intact after the fix ran -- doc grew by exactly 1 char and the cursor advanced with it (docLength ${beforeSpace.docLength} -> ${afterTypingWrap.docLength}, head ${beforeSpace.selectionHead} -> ${afterTypingWrap.selectionHead})`,
+      `document text is intact after the edit -- doc grew by exactly 1 char and the cursor advanced with it (docLength ${beforeSpace.docLength} -> ${afterTypingWrap.docLength}, head ${beforeSpace.selectionHead} -> ${afterTypingWrap.selectionHead})`,
     )
-    assertTrue(afterTypingWrap.selectionEmpty, 'selection is still collapsed after the fix ran')
+    assertTrue(afterTypingWrap.selectionEmpty, 'selection is still collapsed after the edit')
+
+    // One long word wraps at every full row: End from a caret typed to the end
+    // of row two, drawn at the start of row three, goes to row three's end.
+    await page.evaluate(async () => {
+      const note = await window.thockdownNotes.createNote({ initialText: 'x'.repeat(400) })
+      await window.thockdownSections.setActiveNote('default', note.id)
+    })
+    await reloadInMode(page, 'edit')
+    await page.waitForSelector('.editor-text[contenteditable="true"]')
+    await page.waitForTimeout(400)
+    await page.click('.editor-text[contenteditable="true"]')
+    await page.keyboard.press('Control+Home')
+    await page.keyboard.press('End')
+    await settle()
+    // On the row's last box: the position behind it is drawn on the next row.
+    const rowLength = (await debugState()).selectionHead + 1
+    const rowOne = (await caretY()).y
+    // Down from the end of a row keeps to the end of the next.
+    await page.keyboard.press('ArrowDown')
+    await page.keyboard.press('ArrowRight')
+    await page.keyboard.press('Backspace')
+    await page.keyboard.type('y')
+    await settle()
+    const atWrap = await debugState()
+    assertTrue(atWrap.selectionHead === rowLength * 2, `the caret is typed to the end of row two (${atWrap.selectionHead}, rows of ${rowLength})`)
+    await page.keyboard.press('End')
+    await settle()
+    const afterEnd = await debugState()
+    assertTrue(afterEnd.selectionHead === rowLength * 3 - 1, `End goes to the end of the row the caret is drawn on (${afterEnd.selectionHead}, expected ${rowLength * 3 - 1})`)
+    assertTrue(Math.abs((await caretY()).y - rowOne - 2 * (await rowHeight())) < 1, 'and is drawn on that row')
+
+    // Selected instead, the row's last letter is in it, and pressed again nothing more is.
+    await page.keyboard.press('Home')
+    for (const press of ['once', 'twice']) {
+      await page.keyboard.press('Shift+End')
+      await settle()
+      const { length } = await page.evaluate(() => window.getSelection().toString())
+      assertTrue(length === rowLength, `Shift+End ${press} selects the whole row (${length} of ${rowLength})`)
+    }
+
+    // Words, which wrap behind a space: End stays on the row however often it is pressed.
+    await page.evaluate(async () => {
+      const note = await window.thockdownNotes.createNote({ initialText: 'the quick brown fox jumps over the lazy dog and runs away from it all '.repeat(12) })
+      await window.thockdownSections.setActiveNote('default', note.id)
+    })
+    await reloadInMode(page, 'edit')
+    await page.waitForSelector('.editor-text[contenteditable="true"]')
+    await page.waitForTimeout(400)
+    await page.click('.editor-text[contenteditable="true"]')
+    await page.keyboard.press('Control+Home')
+    for (let index = 0; index < 5; index += 1) await page.keyboard.press('ArrowRight')
+    await settle()
+    const wordRow = (await caretY()).y
+    await page.keyboard.press('End')
+    await settle()
+    const wordEnd = { ...(await caretY()), head: (await debugState()).selectionHead }
+    assertTrue(wordEnd.y === wordRow && wordEnd.head > 20, `End in wrapped prose stays on its row (${JSON.stringify(wordEnd)})`)
+    await page.keyboard.press('End')
+    await settle()
+    assertTrue((await debugState()).selectionHead === wordEnd.head, 'pressed again it stays there')
+    await page.keyboard.press('Home')
+    await settle()
+    assertTrue((await debugState()).selectionHead === 0, 'Home goes back to the start of the first row')
+    // On the second row: from its end and its middle, pressed once and again.
+    await page.keyboard.press('End')
+    await page.keyboard.press('ArrowRight')
+    await page.keyboard.press('ArrowRight')
+    await settle()
+    const secondRow = wordEnd.head + 1
+    for (const press of ['End', 'Home', 'Home', 'End', 'Home']) {
+      await page.keyboard.press(press)
+      await settle()
+      const { selectionHead } = await debugState()
+      if (press === 'Home') assertTrue(selectionHead === secondRow && (await caretY()).y > wordRow, `Home goes to the start of the second row (${selectionHead} of ${secondRow})`)
+      else assertTrue(selectionHead > secondRow + 20, `End to its end (${selectionHead})`)
+    }
+    await page.keyboard.press('End')
+    await settle()
+    const secondEnd = (await debugState()).selectionHead
+    await page.keyboard.press('Shift+Home')
+    await settle()
+    const back = await page.evaluate(() => window.getSelection().toString())
+    assertTrue(back.length === secondEnd - secondRow, `Shift+Home selects back to it (${back.length} of ${secondEnd - secondRow})`)
+    await page.keyboard.press('Control+Home')
+    await page.keyboard.press('Shift+End')
+    await settle()
+    const selected = await page.evaluate(() => window.getSelection().toString())
+    assertTrue(selected.length === wordEnd.head, `Shift+End selects the row (${selected.length} of ${wordEnd.head})`)
 
     assertTrue(consoleErrors.length === 0, `no console errors (saw: ${JSON.stringify(consoleErrors)})`)
 

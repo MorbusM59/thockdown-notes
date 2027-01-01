@@ -1,0 +1,23 @@
+/* =============================================================================
+   A slot's two panes: the edit view beside the shared reader (reader.css)
+   ============================================================================= */
+
+/* The active slot's text takes the grid beat's hits (.reader-text-layer). */
+html[data-beat-reader-text] .editor-section-column.is-active .reader-text-layer {
+  --reader-text-lift: calc(round(var(--beat-reader-text, 0) * 100, 1) / 255);
+}
+
+/* Keeps the inactive pane in the layout/paint tree so its scroll position
+   and virtualized state survive being hidden; display:none would reset them
+   and break the edit<->preview fast-path toggle. */
+.editor-stage > .is-pane-hidden {
+  position:      absolute;
+  inset:         0;
+  visibility:    hidden;
+  pointer-events: none;
+  z-index:       -1;
+}
+
+.editor-stage > .is-pane-hidden * {
+  visibility:    hidden;
+}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { resolveIdentityLabel } from './tabLabels'
+import { resolveIdentityLabel } from '@thockdown/notes/store/tabLabels'
 import { getNoteListMetaKind, type NoteListMetaCandidate } from './noteListMeta'
 
 describe('tab label display', () => {

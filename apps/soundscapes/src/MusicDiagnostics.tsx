@@ -7,7 +7,7 @@
 import { useEffect } from 'react'
 import { useAccordionSectionOpen } from '@thockdown/interaction/accordionSectionOpen'
 import { DebugLogPanel } from '@thockdown/interaction/DebugLogPanel'
-import { nativeMusic } from './nativeMusic'
+import { writeClipboard } from './clipboard'
 import { lastVisualizerFrameRate, readVisualizerFrameRate } from './visualizerFrameRate'
 
 export function MusicDiagnostics() {
@@ -19,6 +19,6 @@ export function MusicDiagnostics() {
     <p className="mobile-tab-placeholder">{rate
       ? `Visualizer, last visit: ${rate.averageFps.toFixed(1)} fps on average, ${rate.slowestSecondFps.toFixed(0)} in its slowest second, over ${Math.round(rate.seconds)} s`
       : 'Visualizer: not opened yet'}</p>
-    <DebugLogPanel build={__BUILD_MARK__} copyText={(text) => { void nativeMusic?.copyText({ text }) }} />
+    <DebugLogPanel build={__BUILD_MARK__} copyText={(text) => { void writeClipboard(text) }} />
   </>)
 }

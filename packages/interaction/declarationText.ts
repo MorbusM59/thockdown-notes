@@ -1,5 +1,5 @@
 // The text every scroll curtain borrows its words from: the note bridge's
-// spoof prose (apps/notes/src/scroll/scrollBridgeTexture.ts) and the song
+// spoof prose (packages/notes/reader/scrollBridgeTexture.ts) and the song
 // lists' spoof names (packages/visualizer/library/songListCurtain.ts).
 
 import declarationMarkdown from './assets/hrd.md?raw'

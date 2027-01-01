@@ -1,34 +1,39 @@
+import type { ReaderStyleKey } from '@thockdown/notes/reader/readerStyles'
+import { memoWithStableCallbacks } from '@thockdown/interaction/stableProps'
 import { useCallback, useState } from 'react'
 import { WordCountOrPace } from './WordCountOrPace'
 import { useBeatGridMirror } from '@thockdown/visualizer/beat/useBeatGridMirror'
 import { liveStyleTarget } from '@thockdown/visualizer/shared/liveStyle'
 import type { ClipboardEvent, CSSProperties, DragEvent, MouseEvent, MutableRefObject, ReactNode, RefObject } from 'react'
-import { CM6Editor } from '../components/CM6Editor'
+import type { TableOfContentsLevels } from '@thockdown/notes/editor/noteTableOfContents'
+import { CM6Editor } from '@thockdown/notes/editor/CM6Editor'
 import { SnapshotTimelineSlider } from '../editor/SnapshotTimelineSlider'
 import { PresentStateCircle } from '../editor/PresentStateCircle'
 import { SolidCanvas } from '@thockdown/visualizer/editor/SolidCanvas'
 import { visualizerBoxPx, type VisualizerFont } from '@thockdown/visualizer/shared/visualizerFont'
 import { VisualizerScene } from '@thockdown/visualizer/visualizer/VisualizerScene'
-import type { EditorAdapter, EditorBindings, EditorSelectionState } from '../editor/EditorContract'
-import type { EditorRuntimeMetrics } from '../editor/EditorTypography'
+import type { EditorAdapter, EditorBindings, EditorSelectionState } from '@thockdown/notes/editor/EditorContract'
+import type { EditorRuntimeMetrics } from '@thockdown/notes/editor/EditorTypography'
 import { monoFontFamily } from '@thockdown/visualizer/visualizer/visualizerFonts'
 import type { UseNoteSnapshotsResult } from '../editor/useNoteSnapshots'
-import { resolvePreviewEdgePaddingPx } from '../exportStyles'
-import type { NoteSummary } from '../shared/noteLifecycle'
-import type { ChapterEntry } from '../shared/chapters'
+import { readerFontStyle } from '@thockdown/notes/reader/readerFont'
+import type { NoteSummary } from '@thockdown/notes/store/noteLifecycle'
+import type { ChapterEntry } from '@thockdown/notes/store/chapters'
 import { ChapterBar } from '../chapters/ChapterBar'
 import { isSealedNoteId } from '../shared/helpGuide'
 import type { ImageStorageButton } from './useImageStorageButton'
 import { ImageStorageToggle } from './ImageStorageToggle'
 import type { ChapterPillSplitArm } from '../chapters/useChapterPillActions'
 import { EscapeHoldPanel, type ExportScope } from './EscapeHoldPanel'
+import { desktopEditorHost } from './desktopEditorHost'
 import { focusEscapeHoldRing } from './escapeHoldRingFocus'
 import { isWholePaneSelection } from './wholePaneSelection'
-import { splitChapterFamily } from '../shared/chapters'
-import type { EscapeMenuContribution } from '../escapeMenu/escapeMenuContract'
-import { EscapeMenuChromeBarRow, EscapeMenuChromeGauges, EscapeMenuChromeStatsRow } from '../escapeMenu/EscapeMenuStatus'
+import { splitChapterFamily } from '@thockdown/notes/store/chapters'
+import type { EscapeMenuContribution } from '@thockdown/interaction/escapeMenu/escapeMenuContract'
+import { EscapeMenuChoicePreview, EscapeMenuChromeBarRow, EscapeMenuChromeGauges, EscapeMenuChromeStatsRow } from '../escapeMenu/EscapeMenuStatus'
 import { ImageSlotView } from '../imageLibrary/ImageSlotView'
 import { CanonicalScrollRail } from '../components/CanonicalScrollRail'
+import { handWheelTo } from '@thockdown/interaction/handWheelTo'
 import { ImageTagBar } from '../imageLibrary/ImageTagBar'
 
 export interface SectionEditorAreaProps {
@@ -52,7 +57,7 @@ export interface SectionEditorAreaProps {
   editorFontFamily: string
   visualizerFont: VisualizerFont
   editorRuntimeMetrics: EditorRuntimeMetrics
-  editorFontLoadVersion: number
+  isEditorFontReady: boolean
   isPreviewingSnapshot: boolean
   isCaretSuspended: boolean
   isEscapeHoldPanelOpen: boolean
@@ -77,12 +82,12 @@ export interface SectionEditorAreaProps {
   spacingRegularPx: number
   /** The spell checker's switch (Options' feature bar); it runs only in the active slot's editor. */
   spellCheckEnabled: boolean
+  tableOfContentsLevels: TableOfContentsLevels
   previewTextureRef: RefObject<HTMLDivElement>
-  /** Where the long-journey bridge draws -- see scroll/scrollBridge.ts. */
-  previewBridgeHostRef: RefObject<HTMLDivElement>
+  /** Where the long-journey bridge draws -- see packages/notes/reader/scrollBridge.ts. */
+  previewBridgeHostRef: MutableRefObject<HTMLDivElement | null>
   previewScrollRef: RefObject<HTMLDivElement>
-  handlePreviewScroll: () => void
-  viewStyle: string
+  viewStyle: ReaderStyleKey
   viewFontSize: number
   viewSpacing: number
   viewLetterSpacingEm: number
@@ -132,6 +137,7 @@ export interface SectionEditorAreaProps {
   splitArmedChapter: ChapterPillSplitArm | null
   onChapterPillPointerDown: (event: MouseEvent<HTMLDivElement>, chapterNoteId: string) => void
   onChapterPillPointerUp: (event: MouseEvent<HTMLDivElement>, chapterNoteId: string) => void
+  onChapterPillPointerLeave: () => void
   onChapterPillMouseLeave: (chapterNoteId: string) => void
   onChapterPillContextMenu: (event: MouseEvent<HTMLDivElement>) => void
   onArchiveChapterClick: (chapterNoteId: string) => void
@@ -190,7 +196,7 @@ export interface SectionEditorAreaProps {
  * per-section component (see SectionTabBar for the first). Still entirely
  * prop-driven; the hooks it depends on stay called in App.tsx for now.
  */
-export function SectionEditorArea({
+export const SectionEditorArea = memoWithStableCallbacks(function SectionEditorArea({
   sectionId,
   isSectionActive,
   isPreviewMode,
@@ -208,7 +214,7 @@ export function SectionEditorArea({
   editorFontFamily,
   visualizerFont,
   editorRuntimeMetrics,
-  editorFontLoadVersion,
+  isEditorFontReady,
   isPreviewingSnapshot,
   isCaretSuspended,
   isEscapeHoldPanelOpen,
@@ -228,10 +234,10 @@ export function SectionEditorArea({
   borderRadiusRegularPx,
   spacingRegularPx,
   spellCheckEnabled,
+  tableOfContentsLevels,
   previewTextureRef,
   previewBridgeHostRef,
   previewScrollRef,
-  handlePreviewScroll,
   viewStyle,
   viewFontSize,
   viewSpacing,
@@ -277,6 +283,7 @@ export function SectionEditorArea({
   splitArmedChapter,
   onChapterPillPointerDown,
   onChapterPillPointerUp,
+  onChapterPillPointerLeave,
   onChapterPillMouseLeave,
   onChapterPillContextMenu,
   onArchiveChapterClick,
@@ -306,18 +313,21 @@ export function SectionEditorArea({
 
   // The visualizer's edge reads --beat-edge, set on it alone (shared/liveStyle.ts).
   const [beatEdgeRef] = useState(() => liveStyleTarget<HTMLDivElement>({ current: null }, ['--beat-edge']))
-  // The visualizer's pane, two elements reading --beat-pane: in the edit view
-  // the box outlines' copy, on a layer of its own beside the edge's
-  // (beat/useBeatGridMirror.ts); in any view without a grid a flat wash
-  // OVER the texture and under the text: one copy right after each pane's
-  // texture layer (only the shown pane's is visible), because a wash behind
-  // the stage was hidden by any texture of high alpha.
+  // The visualizer's pane, reading --beat-pane: the box outlines' copy, on a
+  // layer of its own beside the edge's (beat/useBeatGridMirror.ts).
   // The visualizer's scene has a grid of its own, over the editor's, and the
   // pane copies that one instead (the editor's is not drawn meanwhile).
   const { gridRef: beatGridRef, mirrorRef: beatMirrorRef, hasGrid: beatPaneHasGrid } = useBeatGridMirror(!isPreviewMode || isVisualizerMode)
   const [beatPaneRef] = useState(() => liveStyleTarget<HTMLDivElement>({ current: null }, ['--beat-pane']))
-  const [beatWashEditRef] = useState(() => liveStyleTarget<HTMLDivElement>({ current: null }, ['--beat-wash']))
-  const [beatWashRenderRef] = useState(() => liveStyleTarget<HTMLDivElement>({ current: null }, ['--beat-wash']))
+  // The reader's page has no grid, so there the beat dims and lights the text
+  // itself: this layer holds the page and nothing behind it (the texture stays
+  // still), and is also the curtain's host (scrollCurtain.ts), whose spoof text
+  // has to dim with the real text it stands in for.
+  const [readerTextRef] = useState(() => liveStyleTarget<HTMLDivElement>({ current: null }, ['--beat-reader-text']))
+  const setReaderTextEl = useCallback((el: HTMLDivElement | null) => {
+    readerTextRef(el)
+    previewBridgeHostRef.current = el
+  }, [readerTextRef, previewBridgeHostRef])
   const setBeatPaneEl = useCallback((el: HTMLDivElement | null) => {
     beatPaneRef(el)
     beatMirrorRef(el)
@@ -359,7 +369,7 @@ export function SectionEditorArea({
    */
   const isEscapeHoldActive = Boolean(escapeMenu?.activeMode) || (isEscapeHoldPanelOpen && isSectionActive)
 
-  // Which cell the ring is sitting on, so the chapter bar can show what that
+  // Which cell the ring is sitting on, so the preview can show what that
   // cell would DO. Held here because this is the one component that renders
   // both the ring and that bar; the panel resolves it and nothing else in the
   // app needs it, so there is no store and no context.
@@ -426,16 +436,13 @@ export function SectionEditorArea({
   // next viewed (EditorSection.tsx's activateNote), so nothing typed here
   // would survive a round trip away and back -- same editorReadOnly
   // mechanism (EditorView.editable) already used for Time Machine snapshot
-  // preview, not a new one. Open Items: it's not regenerated on every view
-  // like the TOC (see noteLifecycleService.ts's regenerateOpenItemsGroup),
-  // but it exists purely to be a read/click-through view of state you
-  // manage in the corresponding chapter, not a place to edit directly --
-  // any edit made here would just be silently overwritten (or left stale)
-  // by the next real checklist change anywhere in the family, which would
-  // be a confusing way to lose typed text.
+  // preview, not a new one. Open Items: the same, and also by the next real
+  // checklist change anywhere in the family (see noteLifecycleService.ts's
+  // refreshOpenItemsGroup): it is a read/click-through view of state you
+  // manage in the corresponding chapter, not a place to edit directly.
   return (
     <div
-      className="editor-viewer-frame"
+      className={`editor-viewer-frame${modeStatus ? ' is-mode' : ''}`}
       style={{ flex: '1 1 0' }}
     >
       <main className={`editor-shell${isChapterPanelOpen ? ' chapter-panel-is-open' : ''}`}>
@@ -479,9 +486,9 @@ export function SectionEditorArea({
             ) : null}
             <div className={`edit-container${isPreviewMode ? ' is-pane-hidden' : ''}`}>
               <div className="markdown-editor-texture" />
-              <div ref={beatWashEditRef} className={`editor-beat-wash${beatPaneHasGrid ? '' : ' is-shown'}`} aria-hidden="true" />
               {activeNoteId ? (
                 <CM6Editor
+                  host={desktopEditorHost}
                   bindings={bindings}
                   adapterRef={adapterRef}
                   onSurfaceReady={onEditorSurfaceReady}
@@ -501,7 +508,8 @@ export function SectionEditorArea({
                   cellWidthPx={editorRuntimeMetrics.cellWidthPx}
                   editorReadOnly={isReadingEditView || isPreviewingSnapshot || isViewingAutoTocChapter || isViewingAutoOpenItemsChapter || isViewingTimelessNote}
                   spellCheckEnabled={editorSpellCheckEnabled}
-                  fontReady={editorFontLoadVersion > 0}
+                  tableOfContentsLevels={tableOfContentsLevels}
+                  fontReady={isEditorFontReady}
                   caretSuspended={isCaretSuspended}
                   caretSizeDeviationPx={caretSizeDeviationPx}
                   showLineNumbers={showLineNumbers}
@@ -510,27 +518,24 @@ export function SectionEditorArea({
                 />
               ) : null}
             </div>
-            <div ref={previewBridgeHostRef} className={`render-container${isPreviewMode ? '' : ' is-pane-hidden'}`} aria-hidden={!isPreviewMode}>
+            <div className={`render-container${isPreviewMode ? '' : ' is-pane-hidden'}`} aria-hidden={!isPreviewMode}>
               <div ref={previewTextureRef} className="markdown-preview-texture" />
-              <div ref={beatWashRenderRef} className={`editor-beat-wash${beatPaneHasGrid ? '' : ' is-shown'}`} aria-hidden="true" />
-              <div
-                ref={previewScrollRef}
-                onScroll={handlePreviewScroll}
-                onCopy={handlePreviewCopy}
-                data-typography-surface="render"
-                // Reader text is selectable: a press here keeps its native
-                // default (the selection drag), focusOwnership.ts.
-                data-selectable-text=""
-                className={`markdown-preview thockdown-custom-scrollbar style-${viewStyle}`}
-                style={{
-                  '--search-hit-color': highlightSearchColor,
-                  '--preview-edge-padding': `${resolvePreviewEdgePaddingPx(viewSpacing)}px`,
-                  fontSize: viewFontSize,
-                  lineHeight: viewSpacing,
-                  letterSpacing: `${viewLetterSpacingEm}em`,
-                } as CSSProperties}
-              >
-                {activeNoteId ? previewMarkdownElement : null}
+              <div ref={setReaderTextEl} className="reader-text-layer">
+                <div
+                  ref={previewScrollRef}
+                  onCopy={handlePreviewCopy}
+                  data-typography-surface="render"
+                  // Reader text is selectable: a press here keeps its native
+                  // default (the selection drag), focusOwnership.ts.
+                  data-selectable-text=""
+                  className={`markdown-preview thockdown-custom-scrollbar style-${viewStyle}`}
+                  style={{
+                    '--search-hit-color': highlightSearchColor,
+                    ...readerFontStyle({ sizePx: viewFontSize, letterSpacingEm: viewLetterSpacingEm, lineHeight: viewSpacing }),
+                  } as CSSProperties}
+                >
+                  {activeNoteId ? previewMarkdownElement : null}
+                </div>
               </div>
             </div>
             {/* The one shared "no note here" visual -- same node whether a
@@ -582,6 +587,7 @@ export function SectionEditorArea({
                 onClose={onEscapeHoldPanelClose}
               />
             </div>
+            {modeStatus && activeRingCellDetail && <EscapeMenuChoicePreview key={activeRingCellId} detail={activeRingCellDetail} />}
             {isVisualizerMode ? (
               <VisualizerScene
                 boxPx={visualizerBoxPx(visualizerFont)}
@@ -614,7 +620,7 @@ export function SectionEditorArea({
               </div>
             )
           ) : (
-            <div className="thockdown-scroll-rail">
+            <div className="thockdown-scroll-rail" onWheel={(event) => handWheelTo(previewScrollRef.current, event)}>
               <div
                 ref={previewScrollbarTrackRef}
                 className="thockdown-scroll-track"
@@ -634,7 +640,7 @@ export function SectionEditorArea({
       </aside>
       <div className={`chapter-panel${isChapterPanelOpen ? ' is-open' : ''}`} aria-hidden={!isChapterPanelOpen}>
         {modeStatus ? (
-          <EscapeMenuChromeBarRow status={modeStatus} detail={activeRingCellDetail} />
+          <EscapeMenuChromeBarRow status={modeStatus} comparison={activeRingCellDetail?.readouts} preview={activeRingCellDetail?.preview} />
         ) : shownImageId ? (
           <ImageTagBar imageId={shownImageId} />
         ) : activeNoteId && menuIdentityNoteId ? (
@@ -661,6 +667,7 @@ export function SectionEditorArea({
             splitArmedChapter={splitArmedChapter}
             onChapterPillPointerDown={onChapterPillPointerDown}
             onChapterPillPointerUp={onChapterPillPointerUp}
+            onChapterPillPointerLeave={onChapterPillPointerLeave}
             onChapterPillMouseLeave={onChapterPillMouseLeave}
             onChapterPillContextMenu={onChapterPillContextMenu}
             onArchiveChapterClick={onArchiveChapterClick}
@@ -791,4 +798,4 @@ export function SectionEditorArea({
       </div>
     </div>
   )
-}
+})

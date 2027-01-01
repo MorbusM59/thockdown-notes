@@ -1,0 +1,504 @@
+/* =============================================================================
+   Preview / Markdown
+   ============================================================================= */
+
+.render-container {
+  position: relative;
+  width:    100%;
+  height:   100%;
+  /* True alpha fade at the scroll edges: masking the container itself
+     (rather than the individual texture/text layers inside it) fades
+     whatever is actually painted there -- code block backgrounds, table
+     fills, images, the tiled texture -- down to real transparency, so the
+     flat editor background always shows through correctly underneath. A
+     painted-on gradient bar matching a single background color (the old
+     approach) breaks the instant any of those layers don't match that
+     color. The mask is anchored to this element's own box, not to the
+     scrolled content of .markdown-preview inside it, so the fade stays
+     pinned to the visible top/bottom edges regardless of scroll position. */
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    transparent 0,
+    #000 var(--preview-edge-fade-size),
+    #000 calc(100% - var(--preview-edge-fade-size)),
+    transparent 100%
+  );
+  -webkit-mask-repeat:   no-repeat;
+  -webkit-mask-position: center;
+  -webkit-mask-size:     100% 100%;
+  mask-image: linear-gradient(
+    to bottom,
+    transparent 0,
+    #000 var(--preview-edge-fade-size),
+    #000 calc(100% - var(--preview-edge-fade-size)),
+    transparent 100%
+  );
+  mask-repeat:   no-repeat;
+  mask-position: center;
+  mask-size:     100% 100%;
+}
+
+.markdown-preview-texture {
+  position:         absolute;
+  inset:            0;
+  pointer-events:   none;
+  z-index:          1;
+  background-color: var(--texture-editor-render-tint);
+  -webkit-mask-image:    var(--texture-editor-render);
+  -webkit-mask-repeat:   repeat;
+  -webkit-mask-size:     var(--texture-tile-size) var(--texture-tile-size);
+  -webkit-mask-position: 0 0;
+  mask-image:    var(--texture-editor-render);
+  mask-repeat:   repeat;
+  mask-size:     var(--texture-tile-size) var(--texture-tile-size);
+  mask-position: 0 0;
+}
+
+/* The page alone, over the texture. A hit of the grid beat adds opacity to
+   the active reader's text (--reader-text-lift): 100 of 255 at a full effect,
+   whatever it rests at; full opacity is the end of it. The embossing stays
+   as the layout has it. EVERY color the
+   page writes text with takes part; one left out does not follow the beat
+   (scripts/perf/verifyReaderTextBeat.mjs). Whole steps of 255, so a change no
+   pixel would show repaints nothing.
+   On the colors, not a filter over the painted page: a page's pixels are
+   opaque wherever anything opaque lies behind the letters, so headings (over
+   their glow) and tables (over their fill) would not move. */
+@property --reader-text-lift {
+  syntax:        '<number>';
+  inherits:      true;
+  initial-value: 0;
+}
+.reader-text-layer {
+  position: relative;
+  z-index:  2;
+  width:    100%;
+  height:   100%;
+  color:    rgb(from var(--color-editor-render-text) r g b / calc(alpha + var(--reader-text-lift)));
+}
+
+.markdown-preview {
+  width:          100%;
+  height:         100%;
+  overflow-y:     auto;
+  scroll-behavior: smooth;
+  /* A word longer than a line (an address, a hash) breaks, as it does in the
+     edit view: running past the page's edge, it made the page slide sideways.
+     Not `anywhere`, which lets a table squeeze its columns to one letter. */
+  overflow-wrap:  break-word;
+  padding:        var(--preview-edge-padding);
+  text-shadow:
+    0 -1px 0px var(--text-shadow-emboss-render-secondary),
+    0 1px 0px var(--text-shadow-emboss-render-main);
+  /* The render view deliberately allows font synthesis for both slant and
+     weight so every preview style can render bold text even when its bundled
+     face only ships a normal weight. The rest of the app stays on the more
+     conservative `style` default in src/index.css so UI chrome keeps its
+     cleaner upright appearance. */
+  font-synthesis: style weight;
+  position:       relative;
+  z-index:        2;
+  /* Render mode is a read-only view -- no text-edit caret (even though the
+     pane is conditionally contentEditable for spellcheck) and no
+     link/checkbox pointer hand. Overrides the browser's own contentEditable
+     text-cursor heuristic and every clickable element's UA/author default
+     below (links, the Open Items checkboxes) via the cascade, not
+     `!important` -- see the more specific rules on `a` and
+     `.markdown-task-checkbox-interactive`. */
+  cursor: default;
+}
+
+.render-container {
+  /* Local tokens scoped to the render container */
+  --preview-edge-padding:        18px;
+  --preview-edge-fade-color:     var(--color-background-light);
+  --preview-edge-fade-size:      4px;
+  --preview-code-font:           'Red Hat Mono', 'Syne Mono', 'Menlo', 'Monaco', monospace;
+  --preview-inline-code-size:    0.95em;
+  --preview-inline-code-padding: 0.08em 0.35em;
+  color: var(--color-editor-render-text);
+}
+
+.markdown-preview > *:not(.markdown-preview-texture),
+.markdown-preview > *:not(.markdown-preview-background) {
+  position: relative;
+  z-index:  3;
+}
+
+.markdown-preview ::selection {
+  background-color: var(--color-editor-selection);
+}
+
+/* Search highlight */
+.markdown-preview .search-hit {
+  background-color: var(--search-hit-color, rgba(255, 221, 105, 0.55));
+  color:            inherit;
+  border-radius:    var(--border-radius-regular);
+  filter: var(--filter-search-hit);
+  outline: 1px solid var(--color-border-dark-40);
+  padding:          var(--spacing-regular);
+  box-shadow: none;
+}
+
+.markdown-preview .search-hit.search-hit-picked {
+  filter: var(--filter-search-hit);
+  outline: 1px solid var(--color-border-light-90);
+  box-shadow: var(--box-shadow-inverted-filtered);
+}
+
+/* Anchor definitions ([Anchor Text](#anchor-id)) render as plain,
+   indistinguishable text — the only feedback is a brief highlight fade
+   when scrolled to. */
+.markdown-preview .note-anchor-marker {
+  cursor: default;
+}
+
+/* Shared scroll-target flash -- toggled onto a `.note-anchor-marker` span
+   (manual anchors) or directly onto a heading element (automatic,
+   on-the-fly heading anchors -- see scrollToHeadingAnchorInPreview), so the
+   transition/radius live on the flash class itself rather than a base class
+   only spans have. */
+.markdown-preview .note-anchor-marker-flash {
+  background-color: var(--search-hit-color, rgba(255, 221, 105, 0.55));
+  border-radius:    var(--border-radius-small);
+  transition:        background-color 0.8s ease;
+}
+
+/* 11b. Markdown typography */
+.markdown-preview h1,
+.markdown-preview h2,
+.markdown-preview h3,
+.markdown-preview h4,
+.markdown-preview h5,
+.markdown-preview h6 {
+  margin:      0.5em 0 0 0;
+  line-height: 1.2;
+  color:       inherit;
+  text-shadow: var(--text-shadow-emboss-heading-glow);
+}
+
+/* The document's outer edges carry the page margin and nothing else.
+   `--preview-edge-padding` IS the distance from the pane's edge to the text,
+   at both ends -- a note never opens with a gap above its own title, and
+   never trails one below its last line.
+
+   The rule is about the DOCUMENT's edges, so it is stated over every element
+   type rather than the two that happened to prompt it. It used to read
+   `> h1, > h2`, which left a note that opens on a paragraph, list, quote or
+   code block with that block's own inter-block margin stacked on top of the
+   page margin -- exactly the space-between-blocks spacing that has no
+   business at a document's edge.
+
+   Two spacings live in this file and only one of them belongs here:
+   inter-block margins are content (how airy the document reads between its
+   parts), the page margin is the page (how far the text sits from the
+   frame). Anywhere the two would add up, the page margin is the whole
+   answer.
+
+   By CLASS, not by `:first-child`: the windowed pane mounts a moving run, so
+   the container's first DOM child is whichever block happens to be mounted,
+   not block 0. A positional rule there silently un-margins some heading in
+   the middle of the document as soon as the reader scrolls to it -- and
+   re-margins it when they scroll back, changing that block's measured
+   height underneath the window. (The PDF export renders every block as a
+   direct child of the pane and no window, so the positional form IS correct
+   there and exportStyles.ts keeps it.) */
+.markdown-preview .preview-first-block > * { margin-top: 0; }
+.markdown-preview .preview-last-block  > * { margin-bottom: 0; }
+
+.markdown-preview h1 { font-size: 1.9em; }
+.markdown-preview h2 { font-size: 1.55em; }
+.markdown-preview h3 { font-size: 1.28em; }
+
+/* A block shown as its source (useReaderPane.tsx, SourceWhereUnrenderable). */
+.markdown-preview .reader-block-source {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.markdown-preview p,
+.markdown-preview ul,
+.markdown-preview ol,
+.markdown-preview blockquote,
+.markdown-preview pre {
+  margin: 0.55em 0;
+}
+
+/* The box a table wider than the page scrolls in, so that it never widens the
+   page. It carries the table's margin, unscoped so that the rules for the
+   document's edges above outrank it. */
+.markdown-table-box {
+  width:      100%;
+  margin:     0.55em 0;
+  overflow-x: auto;
+}
+
+.markdown-preview a {
+  color:                rgb(from var(--color-text-link) r g b / calc(alpha + var(--reader-text-lift)));
+  text-decoration:      underline;
+  text-underline-offset: 2px;
+  cursor: default;
+}
+
+.markdown-preview em,
+.markdown-preview i {
+  font-style: italic;
+}
+
+.markdown-preview code {
+  font-family:    var(--preview-code-font);
+  font-size:      var(--preview-inline-code-size);
+  background:     var(--btn-bg-default);
+  border:         1px solid var(--btn-border-default);
+  border-radius:  var(--border-radius-small);
+  padding:        var(--preview-inline-code-padding);
+}
+
+.markdown-preview pre {
+  background:    var(--btn-bg-default);
+  border:        1px solid var(--btn-border-default);
+  border-radius: var(--border-radius-regular);
+  padding:       calc(var(--spacing-regular) * 3);
+  overflow-x:    auto;
+}
+
+.markdown-preview pre code {
+  border:     none;
+  background: transparent;
+  font-size:  1em;
+  padding:    0;
+}
+
+.markdown-preview blockquote {
+  border-left:    3px solid var(--color-border-blockquote);
+  padding-left:   var(--spacing-large);
+  letter-spacing: 0.1em;
+  font-size:      80%;
+  color:          rgb(from var(--color-text-80) r g b / calc(alpha + var(--reader-text-lift)));
+}
+
+.markdown-preview hr {
+  border:     none;
+  border-top: 1px solid var(--color-border-hr);
+  margin:     0.8em 0;
+}
+
+.markdown-preview ul,
+.markdown-preview ol  { padding-left: 1.35em; }
+.markdown-preview ul  { list-style-type: disc; }
+.markdown-preview ol  { list-style-type: decimal; }
+.markdown-preview li  { display: list-item; }
+
+.markdown-preview ul.contains-task-list {
+  list-style:  none;
+  padding-left: 0;
+}
+
+.markdown-preview li.task-list-item {
+  list-style: none;
+}
+
+.markdown-preview li.task-list-item::marker {
+  content: '';
+}
+
+.markdown-preview li.task-list-item > .markdown-task-checkbox-icon {
+  display:       inline-block;
+  width:         1.1em;
+  margin-right:  0.2em;
+  font-family:   'Segoe UI Symbol', 'Apple Symbols', 'Arial Unicode MS', sans-serif;
+  font-size:     1em;
+  line-height:   1;
+  opacity:       1;
+  color:         currentColor;
+  text-shadow:   none;
+}
+
+.markdown-preview li.task-list-item > .markdown-task-checkbox-icon.markdown-task-checkbox-checked {
+  text-shadow: 0 0 2px #fff, 0 0 8px var(--markdown-checked-color);
+}
+
+.markdown-preview li.task-list-item > .markdown-task-checkbox-icon.markdown-task-checkbox-unchecked {
+  text-shadow: 0 0 2px #fff, 0 0 8px var(--markdown-unchecked-color);
+}
+
+/* Only the auto-Open-Items chapter's own checkboxes get this -- clicking one
+   toggles the real checklist item in its source chapter without changing
+   what's on screen here (see PreviewMarkdown.tsx's OpenItemCheckbox).
+   Cursor stays the render pane's default (no pointer hand) -- the hover/
+   focus feedback below is the only affordance that it's clickable. */
+.markdown-preview li.task-list-item > .markdown-task-checkbox-icon.markdown-task-checkbox-interactive {
+  cursor: default;
+}
+
+.markdown-preview li.task-list-item > .markdown-task-checkbox-icon.markdown-task-checkbox-interactive[data-hovered] {
+  opacity: 0.75;
+}
+
+.markdown-preview li.task-list-item > .markdown-task-checkbox-icon.markdown-task-checkbox-interactive:focus-visible {
+  outline: 1px solid currentColor;
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+
+
+.markdown-preview ul ul       { list-style-type: circle; }
+.markdown-preview ul ul ul    { list-style-type: square; }
+.markdown-preview ol ol       { list-style-type: lower-alpha; }
+.markdown-preview ol ol ol    { list-style-type: lower-roman; }
+
+/* The table draws its fill and its outline, so the two are one shape at every
+   corner radius and row height, and the cells draw only the lines between
+   them, clipped where a row is lower than the radius. Borders are separate,
+   because a table with collapsed borders ignores its border-radius. A fill
+   drawn by the cells instead shows seams between them at fractional display
+   scaling. The exported page draws its outline with the cells, for its page
+   breaks (exportStyles.ts). */
+.markdown-preview table {
+  width:            100%;
+  border-collapse:  separate;
+  border-spacing:   0;
+  background:       var(--color-background-light);
+  border:           1px solid var(--color-border-table);
+  border-radius:    var(--border-radius-regular);
+  overflow:         hidden;
+}
+
+.markdown-preview th,
+.markdown-preview td {
+  padding:    var(--spacing-regular) var(--spacing-large);
+  text-align: left;
+}
+
+.markdown-preview :is(th, td) + :is(th, td) {
+  border-left: 1px solid var(--color-border-table);
+}
+
+.markdown-preview :is(thead + tbody > tr, tr + tr) > :is(th, td) {
+  border-top: 1px solid var(--color-border-table);
+}
+
+/* A row of empty cells is as high as a row with one line of text. */
+.markdown-preview :is(th, td):empty::before {
+  content: '\200b';
+}
+
+/* An image sits in a frame drawn like any other surface of the app. The
+   frame and the image are two elements because a CSS filter applies to the
+   whole element it is on, border and shadow included: the image's correction
+   must not reach the frame, which is part of the theme like everything
+   else. */
+.markdown-preview .markdown-image-frame,
+.image-slot-view .markdown-image-frame {
+  display:       inline-block;
+  max-width:     100%;
+  line-height:   0;
+  overflow:      hidden;
+  vertical-align: top;
+  border-radius: var(--border-radius-small);
+  border:        1px solid var(--btn-border-default);
+}
+
+.markdown-preview .markdown-image-frame.is-aligned-left {
+  float:  left;
+  margin: 0 var(--spacing-large) var(--spacing-regular) 0;
+}
+
+.markdown-preview .markdown-image-frame.is-aligned-right {
+  float:  right;
+  margin: 0 0 var(--spacing-regular) var(--spacing-large);
+}
+
+/* A block of its own: `display: table` shrinks the frame to the image and
+   lets auto margins centre it. */
+.markdown-preview .markdown-image-frame.is-aligned-center {
+  display: table;
+  margin:  0 auto;
+}
+
+.markdown-preview img,
+.image-slot-view img {
+  display:   block;
+  max-width: 100%;
+  height:    auto;
+  /* Undoes the theme's invert and hue-rotate so a photo reads correctly
+     through the scene filter (packages/look/imageCorrection.ts). */
+  filter:    var(--image-correction, none);
+}
+
+/* 11c. Style variants */
+.markdown-preview.style-modern {
+  font-family: 'Quicksand', 'Segoe UI', sans-serif;
+}
+
+.markdown-preview.style-narrow {
+  font-family:         'Roboto Condensed', 'Segoe UI', sans-serif;
+  --preview-code-font: 'Share Tech Mono', 'Red Hat Mono', 'Syne Mono', 'Menlo', 'Monaco', monospace;
+}
+
+.markdown-preview.style-cute {
+  font-family:         'Sour Gummy', 'Quicksand', 'Segoe UI', sans-serif;
+  --preview-code-font: 'Syne Mono', 'Red Hat Mono', 'Menlo', 'Monaco', monospace;
+}
+
+.markdown-preview.style-boogaloo {
+  font-family:         'Boogaloo', 'Comic Sans MS', 'Chalkboard SE', cursive;
+  --preview-code-font: 'Syne Mono', 'Red Hat Mono', 'Menlo', 'Monaco', monospace;
+  font-synthesis: style weight;
+}
+
+.markdown-preview.style-print {
+  font-family:                  'Big Shoulders', 'Times New Roman', Georgia, serif;
+  --preview-code-font:          'Share Tech Mono', 'Red Hat Mono', 'Syne Mono', 'Menlo', 'Monaco', monospace;
+  --preview-inline-code-size:   0.82em;
+  --preview-inline-code-padding: 0.06em 0.3em;
+  letter-spacing: 0.05em;
+  font-weight:    400;
+  font-synthesis: style weight;
+}
+
+.markdown-preview.style-calibrilight {
+  font-family:         'Carlito', 'Calibri Light', 'Segoe UI', sans-serif;
+  --preview-code-font: 'Share Tech Mono', 'Red Hat Mono', 'Syne Mono', 'Menlo', 'Monaco', monospace;
+  /* Carlito is the one preview family still overriding the synthetic-weight
+     default with a lighter explicit weight. That blocks the browser's
+     synthetic-bold path, so keep the preview at the normal weight and allow
+     bold generation to happen via `font-synthesis: style weight` instead. */
+  font-weight:         400;
+  font-synthesis:      style weight;
+}
+
+.markdown-preview.style-opensans {
+  font-family:         'Open Sans', 'Segoe UI', sans-serif;
+  --preview-code-font: 'Share Tech Mono', 'Red Hat Mono', 'Syne Mono', 'Menlo', 'Monaco', monospace;
+}
+
+.markdown-preview.style-notoserif {
+  font-family:         'Noto Serif', Georgia, serif;
+  --preview-code-font: 'Share Tech Mono', 'Red Hat Mono', 'Syne Mono', 'Menlo', 'Monaco', monospace;
+}
+
+.markdown-preview.style-neuton {
+  font-family:         'Neuton', Georgia, serif;
+  --preview-code-font: 'Share Tech Mono', 'Red Hat Mono', 'Syne Mono', 'Menlo', 'Monaco', monospace;
+}
+
+.markdown-preview.style-faunaone {
+  font-family:         'Fauna One', Georgia, serif;
+  --preview-code-font: 'Share Tech Mono', 'Red Hat Mono', 'Syne Mono', 'Menlo', 'Monaco', monospace;
+}
+
+.markdown-preview.style-fredericka {
+  font-family:         'Fredericka the Great', 'Comic Sans MS', cursive;
+  --preview-code-font: 'Share Tech Mono', 'Red Hat Mono', 'Syne Mono', 'Menlo', 'Monaco', monospace;
+  font-synthesis: style weight;
+}
+
+.markdown-preview.style-bubblerone {
+  font-family:         'Bubbler One', 'Segoe UI', sans-serif;
+  --preview-code-font: 'Share Tech Mono', 'Red Hat Mono', 'Syne Mono', 'Menlo', 'Monaco', monospace;
+}
+
+/* 11d/11e. Size and spacing are continuous now -- set directly as inline
+   style (font-size / line-height / --preview-edge-padding) by the render
+   call sites instead of these size-X/spacing-Y classes. */

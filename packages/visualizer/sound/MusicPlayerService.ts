@@ -60,7 +60,7 @@ export const DEFAULT_MUSIC_PLAYER_CONFIG: Readonly<MusicPlayerConfig> = {
  * leading path segment (e.g. "/home/...") as if it were the hostname,
  * truncating every absolute path and making every file 404.
  */
-function toMusicUrl(filePath: string): string {
+export function toMusicUrl(filePath: string): string {
   // A URL already (the desktop's own scheme, or a blob: URL the Android app
   // makes for a file picked in the system picker) is played as it is. The
   // scheme takes two letters or more so a Windows drive letter is a path.
@@ -111,9 +111,8 @@ export const SEEK_TAIL_GUARD_SEC = 0.05;
 /** A position changed within a song: instant out, instant in (docs/fades.md). */
 export const SEEK_FADE_OUT_SEC = FADE_INSTANT_SEC;
 export const SEEK_FADE_IN_SEC = FADE_INSTANT_SEC;
-/** A pause, a stop: any fade-out to nothing is instant (docs/fades.md); the element pauses once it is silent. */
-const PAUSE_FADE_SEC = FADE_INSTANT_SEC;
-const PAUSE_SETTLE_MS = (PAUSE_FADE_SEC * 1000) + 20;
+/** How long after a fade-out to a pause or a stop has ended the element itself stops. */
+const SETTLE_MARGIN_MS = 20;
 
 /**
  * How long after a song starts a rewind press means "the previous song"
@@ -340,7 +339,7 @@ export class MusicPlayerService {
     const element = this.element
     const context = this.audioCtx
     const gain = this.gainNode
-    if (!element || !context || !gain) {
+    if (!element || !context || !gain || this.settling) {
       this.setCurrentTime(seconds)
       return
     }
@@ -506,14 +505,17 @@ export class MusicPlayerService {
 
     if (this.gainNode && this.audioCtx && cfg.volume !== undefined && cfg.volume !== prev.volume) {
       const now = this.audioCtx.currentTime;
-      this.gainNode.gain.cancelAndHoldAtTime(now);
-      this.gainNode.gain.setTargetAtTime(this.volumeGain(), now, VOLUME_SMOOTHING_SEC);
+      // A fade-out to a stop keeps falling; the next play starts at the new volume.
+      if (!this.settling) {
+        this.gainNode.gain.cancelAndHoldAtTime(now);
+        this.gainNode.gain.setTargetAtTime(this.volumeGain(), now, VOLUME_SMOOTHING_SEC);
+      }
       for (const tap of this.processedTaps) {
         tap.gain.cancelAndHoldAtTime(now);
         tap.gain.setTargetAtTime(this.volumeCompensation(), now, VOLUME_SMOOTHING_SEC);
       }
     }
-    if (this.dryGain && this.wetGain && this.audioCtx) {
+    if (this.dryGain && this.wetGain && this.audioCtx && cfg.reverbAmount !== undefined && cfg.reverbAmount !== prev.reverbAmount) {
       const now = this.audioCtx.currentTime;
       this.dryGain.gain.cancelAndHoldAtTime(now);
       this.dryGain.gain.setTargetAtTime(1 - this.config.reverbAmount, now, glideSec);
@@ -608,7 +610,21 @@ export class MusicPlayerService {
     }
   }
 
+  private previewGeneration = 0;
+
+  /** Release the editor's file even if its context or media element is still opening. */
+  clearPreview(): void {
+    this.previewGeneration++;
+    this.onEndedHandler = null;
+    this.stop();
+    if (this.starting) this.finishSettling();
+    if (this.settling) this.settleAfterFade(() => this.teardownSource());
+    else this.teardownSource();
+  }
+
   private async start(filePath: string, crossfadeSec: number): Promise<void> {
+    const generation = this.previewGeneration;
+    this.finishSettling()
     this.cancelSeekFade()
     if (this.resumeAfterFailure && this.resumeAfterFailure.filePath !== filePath) this.resumeAfterFailure = null
     // docs/fades.md: a song changed while one is heard crosses over by the
@@ -630,6 +646,7 @@ export class MusicPlayerService {
 
     const ctx = this.ensureAudioContext();
     if (ctx.state === 'suspended') await ctx.resume();
+    if (generation !== this.previewGeneration) throw supersededError();
 
     if (!this.element) {
       const el = document.createElement('audio');
@@ -642,7 +659,8 @@ export class MusicPlayerService {
 
       el.addEventListener('ended', () => {
         tracePool(() => `ended ${fileName(filePath)}${el === this.element ? '' : ' (not the current element: ignored)'}`);
-        if (el !== this.element) return;
+        // A song that runs out under its own fade-out was already paused or stopped: nothing follows it.
+        if (el !== this.element || !this._isPlaying) return;
         this.setPlaying(false);
         this.onEndedHandler?.();
       });
@@ -654,10 +672,11 @@ export class MusicPlayerService {
       // fault part-way) stops the element with no 'ended', so the music fell
       // silent with nothing said. It is logged and the song resumed where it
       // broke, once (`healthLog.ts`). A failure to START is play()'s own
-      // listener's, which is why this one waits for playing to be true.
+      // listener's (`starting`): the playing flag cannot tell the two apart,
+      // because it stays true across a change of song.
       el.addEventListener('error', () => {
         tracePool(() => `element error ${fileName(filePath)}: code ${el.error?.code ?? '?'} ${el.error?.message ?? ''} (current ${el === this.element}, playing ${this._isPlaying}, released ${released.has(el)})`);
-        if (el !== this.element || !this._isPlaying) return;
+        if (el !== this.element || el === this.starting || !this._isPlaying) return;
         const at = el.currentTime;
         const reason = el.error ? `media error ${el.error.code}${el.error.message ? `: ${el.error.message}` : ''}` : 'unknown media error';
         this.teardownSource();
@@ -681,10 +700,12 @@ export class MusicPlayerService {
     const el = this.element;
 
     if (el.error) {
+      const { code } = el.error; // Letting go of the element clears its error.
       this.teardownSource();
-      throw new MissingFileError(filePath, new Error(`media error ${el.error.code}`));
+      throw new MissingFileError(filePath, new Error(`media error ${code}`));
     }
 
+    this.starting = el;
     await new Promise<void>((resolve, reject) => {
       const onError = () => {
         if (released.has(el)) { reject(supersededError()); return; }
@@ -722,8 +743,9 @@ export class MusicPlayerService {
             reject(new MissingFileError(filePath, err instanceof Error ? err : undefined));
           }
         });
-    });
+    }).finally(() => { if (this.starting === el) this.starting = null; });
 
+    if (generation !== this.previewGeneration) throw supersededError();
     // A song started while the output is halted waits, cued, for the resume.
     if (this.halted) el.pause();
     this.setPlaying(true);
@@ -735,34 +757,81 @@ export class MusicPlayerService {
    * and `unhalt` carries on: a halt changes nothing about what plays.
    */
   halt(): void {
-    if (this.halted) return;
-    this.halted = true;
-    this.cutOutgoing();
-    if (this.element && this._isPlaying) this.element.pause();
+    if (this.disconnected) return;
+    this.disconnected = true;
+    this.syncHalt();
   }
 
   unhalt(): void {
-    if (!this.halted) return;
-    this.halted = false;
-    if (this.element && this._isPlaying) void this.element.play().catch(() => {});
+    if (!this.disconnected) return;
+    this.disconnected = false;
+    this.syncHalt();
   }
 
-  private halted = false;
+  // The editor and a disconnected device can independently hold the song.
+  private disconnected = false;
+  private previewing = false;
+  private get halted(): boolean { return this.disconnected || this.previewing; }
 
-  pause(): void {
+  setPreviewing(on: boolean): void {
+    this.previewing = on;
+    this.syncHalt();
+  }
+
+  private syncHalt(): void {
+    if (this.halted) {
+      this.cutOutgoing();
+      if (this.element && this._isPlaying) this.element.pause();
+    } else if (this.element && this._isPlaying) {
+      void this.element.play().catch(() => {});
+    }
+  }
+
+  /** The element whose start `play` is waiting on, or null: an error on it is that start's failure, not a playing song's. */
+  private starting: HTMLAudioElement | null = null;
+
+  /** The element's stop at the end of a fade-out under way (`settleAfterFade`), or null. */
+  private settling: { timer: ReturnType<typeof setTimeout>; endsAt: number; settle: () => void } | null = null;
+
+  /** Whether a pause or stop is still fading out: no longer playing, and still heard. */
+  get isFadingOut(): boolean { return this.settling !== null; }
+
+  /**
+   * Fades the output to silence, then runs `settle` on the element: pausing it
+   * at once would cut the fade off. A stop asked for while the output is
+   * already falling to one waits for the same silence, or for its own where
+   * that comes sooner.
+   */
+  private settleAfterFade(settle: () => void, fadeSec = FADE_INSTANT_SEC): void {
+    if (!this.gainNode || !this.audioCtx) { this.finishSettling(); settle(); return; }
+    const earlier = this.settling;
+    const settleEarlier = earlier?.settle;
+    const settleAll = () => { settleEarlier?.(); settle(); };
+    const endsAt = performance.now() + fadeSec * 1000;
+    if (earlier && earlier.endsAt <= endsAt) { earlier.settle = settleAll; return; }
+    if (earlier) clearTimeout(earlier.timer);
+    fadeParam(this.gainNode.gain, 0, fadeSec, this.audioCtx.currentTime);
+    this.settling = { settle: settleAll, endsAt, timer: setTimeout(() => this.finishSettling(), fadeSec * 1000 + SETTLE_MARGIN_MS) };
+  }
+
+  /** Takes the stop now instead of at its time: a play that follows it before the fade has ended would otherwise be paused by it. */
+  private finishSettling(): void {
+    const settling = this.settling;
+    if (!settling) return;
+    this.settling = null;
+    clearTimeout(settling.timer);
+    settling.settle();
+  }
+
+  /** `fadeSec`: a scheduled entry's music ending under an entry without any takes the LONG fade (docs/fades.md). */
+  pause(fadeSec = FADE_INSTANT_SEC): void {
     this.cancelRecovery();
     this.cutOutgoing();
     if (!this.element) return;
     this.cancelSeekFade()
     this.setPlaying(false);
     const el = this.element;
-    if (this.gainNode && this.audioCtx) {
-      const now = this.audioCtx.currentTime;
-      fadeParam(this.gainNode.gain, 0, PAUSE_FADE_SEC, now);
-      setTimeout(() => { if (el === this.element) el.pause(); }, PAUSE_SETTLE_MS);
-    } else {
-      el.pause();
-    }
+    this.settleAfterFade(() => { if (el === this.element) el.pause(); }, fadeSec);
   }
 
   stop(): void {
@@ -772,14 +841,7 @@ export class MusicPlayerService {
     this.cancelSeekFade()
     this.setPlaying(false);
     const el = this.element;
-    if (this.gainNode && this.audioCtx) {
-      const now = this.audioCtx.currentTime;
-      fadeParam(this.gainNode.gain, 0, PAUSE_FADE_SEC, now);
-      setTimeout(() => { if (el === this.element) { el.pause(); el.currentTime = 0; } }, PAUSE_SETTLE_MS);
-    } else {
-      el.pause();
-      el.currentTime = 0;
-    }
+    this.settleAfterFade(() => { if (el === this.element) { el.pause(); el.currentTime = 0; } });
   }
 
   /** Fade to silence by the INSTANT fade, then pause. Resolves when the fade completes. */
@@ -791,20 +853,13 @@ export class MusicPlayerService {
       if (!this.element) { resolve(); return; }
       this.setPlaying(false);
       const el = this.element;
-      if (this.gainNode && this.audioCtx) {
-        const now = this.audioCtx.currentTime;
-        fadeParam(this.gainNode.gain, 0, PAUSE_FADE_SEC, now);
-        setTimeout(() => { if (el === this.element) el.pause(); resolve(); }, PAUSE_SETTLE_MS);
-      } else {
-        el.pause();
-        resolve();
-      }
+      this.settleAfterFade(() => { if (el === this.element) el.pause(); resolve(); });
     });
   }
 
   /** Call when continuous scrubbing begins — dims to 20 % so seeks are quiet. */
   beginScrub(): void {
-    if (!this.gainNode || !this.audioCtx) return;
+    if (!this.gainNode || !this.audioCtx || this.settling) return;
     const now = this.audioCtx.currentTime;
     this.gainNode.gain.cancelScheduledValues(now);
     this.gainNode.gain.setValueAtTime(this.volumeGain() * 0.2, now);
@@ -812,7 +867,7 @@ export class MusicPlayerService {
 
   /** Restore full volume when scrubbing ends. */
   endScrub(): void {
-    if (!this.gainNode || !this.audioCtx) return;
+    if (!this.gainNode || !this.audioCtx || this.settling) return;
     const now = this.audioCtx.currentTime;
     this.gainNode.gain.cancelScheduledValues(now);
     this.gainNode.gain.setValueAtTime(this.volumeGain(), now);

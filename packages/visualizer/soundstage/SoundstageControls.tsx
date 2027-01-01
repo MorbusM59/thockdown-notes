@@ -33,6 +33,7 @@ export function SoundstageControls({ stage, onEdit, folds = false }: {
             step={0.01}
             value={stage.width}
             trackLabel="width"
+            description="Left: mono. Right: wider than recorded."
             ariaLabel="Music stereo width: mono at the left, as recorded at the default, wider to the right"
             defaultValue={STEREO_WIDTH_NEUTRAL}
             onCommit={(value) => onEdit('width', sanitizeStereoWidth(value))}
@@ -44,6 +45,7 @@ export function SoundstageControls({ stage, onEdit, folds = false }: {
             step={0.01}
             value={stage.reverb}
             trackLabel="reverb"
+            description="How much of the room is heard."
             ariaLabel="Music reverb amount"
             defaultValue={NEUTRAL_SOUNDSTAGE.reverb}
             onCommit={(value) => onEdit('reverb', clamp(value, 0, 1))}
@@ -55,6 +57,7 @@ export function SoundstageControls({ stage, onEdit, folds = false }: {
             step={0.01}
             value={stage.size}
             trackLabel="size"
+            description="A small room to a wide valley."
             ariaLabel="Music reverb size: a small room to a wide valley"
             defaultValue={NEUTRAL_SOUNDSTAGE.size}
             onCommit={(value) => onEdit('size', clamp(value, 0, 1))}
@@ -66,6 +69,7 @@ export function SoundstageControls({ stage, onEdit, folds = false }: {
             step={0.01}
             value={stage.room}
             trackLabel="softening"
+            description="A bare, bright room to a dense, dark one."
             ariaLabel="Music room softening: bare and bright to dense and dark"
             defaultValue={NEUTRAL_SOUNDSTAGE.room}
             onCommit={(value) => onEdit('room', clamp(value, 0, 1))}

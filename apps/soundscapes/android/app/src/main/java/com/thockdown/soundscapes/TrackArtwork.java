@@ -21,6 +21,11 @@ final class TrackArtwork {
 
     private synchronized byte[] cached(String path) { return cache.get(path); }
 
+    synchronized void clear() {
+        cache.clear();
+        bytes = 0;
+    }
+
     private synchronized void remember(String path, byte[] result) {
         cache.put(path, result);
         bytes += result.length;

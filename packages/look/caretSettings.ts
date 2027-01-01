@@ -1,4 +1,4 @@
-// Bounds/defaults for the editor's block caret (see components/CM6Editor.tsx,
+// Bounds/defaults for the editor's block caret (see packages/notes/editor/CM6Editor.tsx,
 // `.thockdown-block-caret` in index.css, and the "Caret" section of
 // SidebarOptionsPanel.tsx). Kept separate from appState.ts so the editor and
 // the options UI can all import bounds without pulling in
@@ -56,8 +56,6 @@ export const CARET_HALO_BLUR_STEP_PX = 1
 export const CARET_HALO_BLUR_DEFAULT_PX = 0
 
 
-/** Last-resort fill colour if `highlightColors.caret` cannot be parsed. */
-export const DEFAULT_CARET_FILL_COLOR = 'rgba(0, 0, 0, 0.3)'
 export const DEFAULT_CARET_OUTLINE_COLOR = 'rgba(0, 0, 0, 0.45)'
 export const DEFAULT_CARET_HALO_COLOR = 'rgba(0, 0, 0, 0.18)'
 
@@ -68,4 +66,21 @@ export const DEFAULT_CARET_SETTINGS: CaretSettings = {
   haloBlurPx: CARET_HALO_BLUR_DEFAULT_PX,
   outlineColor: DEFAULT_CARET_OUTLINE_COLOR,
   haloColor: DEFAULT_CARET_HALO_COLOR,
+}
+
+/** What the caret's stylesheet (packages/notes/editor/editor.css) reads of a layout's caret, at full strength: the blink is its face's opacity (caretBlink.ts). */
+export function caretVariables({ caretOutlineWidthPx, caretOutlineColor, caretHaloSpreadPx, caretHaloBlurPx, caretHaloColor }: {
+  caretOutlineWidthPx: number
+  caretOutlineColor: string
+  caretHaloSpreadPx: number
+  caretHaloBlurPx: number
+  caretHaloColor: string
+}): Record<string, string> {
+  return {
+    '--caret-outline-width': `${caretOutlineWidthPx}px`,
+    '--caret-outline-color': caretOutlineColor,
+    '--caret-halo-spread': `${caretHaloSpreadPx}px`,
+    '--caret-halo-blur': `${caretHaloBlurPx}px`,
+    '--caret-halo-color': caretHaloColor,
+  }
 }

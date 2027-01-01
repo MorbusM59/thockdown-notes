@@ -35,11 +35,6 @@ export function isFrameTurn(value: unknown): value is FrameTurn {
 let turn: FrameTurn = 0
 const listeners = new Set<() => void>()
 
-/** The frame's turn now. */
-export function frameTurn(): FrameTurn {
-  return turn
-}
-
 /**
  * Sets the frame's turn. Called by the one owner of the turn (the phone app)
  * in the same render that applies `frameTurnClass`, so a child measuring in
@@ -50,6 +45,8 @@ export function setFrameTurn(next: FrameTurn): void {
   turn = next
   for (const listener of listeners) listener()
 }
+
+export const readFrameTurn = (): FrameTurn => turn
 
 /** Calls `listener` whenever the frame's turn changes. Returns the unsubscriber. */
 export function subscribeFrameTurn(listener: () => void): () => void {

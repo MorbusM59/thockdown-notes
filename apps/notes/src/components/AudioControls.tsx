@@ -5,9 +5,9 @@ import { traceMediaKey } from '../dev/mediaKeyTrace'
 import { tapTransport as runTransportTap } from './transportTap'
 import { mixHeard, switchMusicChannel, switchSoundscapeChannel } from '@thockdown/visualizer/sound/mixTransport'
 
-import type { MusicPoolFilter, MusicSet, MusicSongEntry, PlaylistSlot, PlaylistCountsResult } from '@thockdown/visualizer/shared/audioPlayer'
+import type { MusicPoolFilter, MusicPoolQuery, MusicSet, MusicSongEntry, PlaylistSlot, PlaylistCountsResult } from '@thockdown/visualizer/shared/audioPlayer'
 import type { PlayMode, PlayOrder } from '@thockdown/visualizer/shared/musicPool'
-import { createPoolMatcher, libraryChoiceFitsPlayMode, samePoolFilter, songAlbumText, songArtistText, songTitleText } from '@thockdown/visualizer/shared/audioPlayer'
+import { createPoolMatcher, EMPTY_POOL_FILTER, libraryChoiceFitsPlayMode, samePoolFilter, songAlbumText, songArtistText, songTitleText } from '@thockdown/visualizer/shared/audioPlayer'
 import {
   AUDIO_GRID_COLUMNS,
   emptyPlaylistCounts,
@@ -41,9 +41,9 @@ import { poolSourcesText, type LibraryChoice } from '@thockdown/visualizer/share
 // Playback resumed from the previous session (the initialWasPlaying restore
 // below) starts at silence behind a closed low-pass and ramps up over this span.
 import { RESTORE_FADE_IN_SEC } from '@thockdown/soundscape/audioOutputBus'
-import { armHold, HOLD_CONFIRM_MS } from '@thockdown/interaction/holdTiming'
+import { armHold, HOLD_CONFIRM_MS, onPressLeave } from '@thockdown/interaction/holdTiming'
 import { isTextEntryElement } from '@thockdown/interaction/focusOwnership'
-import { beginBackgroundWork } from '../shared/backgroundWork'
+import { beginBackgroundWork } from '@thockdown/interaction/backgroundWork'
 import { songLabel as traceSong, tracePool } from '@thockdown/visualizer/sound/poolTrace'
 
 /** Two routes (the media session's action, the window's keydown) answering one media-key press within this window are one press. */
@@ -110,7 +110,7 @@ export interface AudioControlsProps {
    */
   isReverbBypassed: boolean
   onReverbBypassedChange: (value: boolean) => void
-  /** Which set ids are currently toggled active. */
+  /** Which set ids the LISTENER has toggled active: theirs throughout, also while a scheduled run is heard. */
   activeSlots: PlaylistSlot[]
   onActiveSlotsChange: (slots: PlaylistSlot[]) => void
   musicSets: MusicSet[]
@@ -151,6 +151,8 @@ export interface AudioControlsProps {
    * crossfade (docs/fades.md) instead of a cut.
    */
   scheduleEntryId: string | null
+  /** The set that entry plays, or null when it plays no music (or no entry is heard). */
+  scheduleSetId: PlaylistSlot | null
   /** The time constant the reverb mix glides on for this change (a schedule entry's soundstage coming in over a LONG crossfade); the player's own when absent. */
   settingGlideSec?: number
   onScheduleOff: () => void
@@ -206,6 +208,7 @@ export const AudioControls = memo(function AudioControls({
   onSoundscapeChannelChange,
   scheduleHeard,
   scheduleEntryId,
+  scheduleSetId,
   settingGlideSec,
   onScheduleOff,
   onOpenDashboard,
@@ -218,24 +221,26 @@ export const AudioControls = memo(function AudioControls({
   const [isPlaying, setIsPlaying] = useState(false)
   const [currentSong, setCurrentSong] = useState<MusicSongEntry | null>(null)
   const [counts, setCounts] = useState<PlaylistCountsResult>(emptyPlaylistCounts)
+  /** The counts as last read; null until the first read, when `counts` says nothing about the library. */
+  const countsRef = useRef<PlaylistCountsResult | null>(null)
   const activeSlotsRef = useRef(activeSlots)
   activeSlotsRef.current = activeSlots
-  const selectionVersionRef = useRef(0)
-  // Position to seek to once the restored song's first playback begins.
-  const pendingSeekSecRef = useRef<number | null>(null)
+  // THE CUE: where a song that is not playing starts when it is next played.
+  // It names its song, so a cue never moves another song that plays first.
+  const cueRef = useRef<{ songId: number; positionSec: number } | null>(null)
+  // Whether the listener's music plays, as of the last call that changed it:
+  // read by whatever waits on the library and then acts (a render is too late).
+  const isPlayingRef = useRef(false)
+  const markPlaying = useCallback((playing: boolean) => {
+    isPlayingRef.current = playing
+    setIsPlaying(playing)
+  }, [])
 
   const seekTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const seekIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null)
   const isSeekScrubbing = useRef(false)
   const lastVisualizerSeekPressRef = useRef<{ direction: SeekDirection; atMs: number } | null>(null)
   const visualizerKeysDownRef = useRef(new Set<string>())
-  const activeRef = useRef(activeSlots)
-  activeRef.current = activeSlots
-  // THE POOL is the activated sets: what the player and the Music Library
-  // light, what is persisted, and what every pick and walk reads.
-  const poolSlots = activeSlots
-  const poolSlotsRef = useRef(poolSlots)
-  poolSlotsRef.current = poolSlots
   // Written at once by setPoolFilter too, so a song chosen in the same
   // gesture that committed a filter is looked up in that filter's pool.
   const filterRef = useRef(poolFilter)
@@ -252,7 +257,11 @@ export const AudioControls = memo(function AudioControls({
     void window.thockdownAudioPlayer?.setSongTags(songId, [...tags]).then(setSongTagPairs)
   }, [])
   useEffect(() => {
-    void window.thockdownAudioPlayer?.getSongTags().then(setSongTagPairs)
+    if (countsRef.current === null) return
+    // The same tags keep their identity: new ones make every list read the pool again.
+    void window.thockdownAudioPlayer?.getSongTags().then((next) => {
+      setSongTagPairs((current) => (JSON.stringify(current) === JSON.stringify(next) ? current : next))
+    })
   }, [counts])
   const songTags = useMemo<SongTags | null>(() => {
     if (songTagPairs === null) return null
@@ -261,8 +270,25 @@ export const AudioControls = memo(function AudioControls({
   }, [songTagPairs, setSongTags])
   const playModeRef = useRef(playMode)
   playModeRef.current = playMode
-  // The pool's query as the Pool log names it (poolTrace.ts).
-  const poolQueryText = () => `sets ${JSON.stringify(poolSlotsRef.current)}, order ${playModeRef.current}, choice ${JSON.stringify(choiceRef.current)}, filter ${filterRef.current.enabled ? JSON.stringify(filterRef.current.query) : 'off'}, tags ${JSON.stringify(tagsRef.current)}`
+  // THE POOL PLAYBACK READS, asked for at the moment it is needed: the
+  // listener's own (their sets, filter, tags and library choice), or while a
+  // scheduled run is heard that run's set and nothing else, whatever they have
+  // chosen (docs/soundkeeper-session.md, R2; the phone's `poolCatalog`).
+  // Everything the listener CHANGES is their own pool, which is also the one
+  // published: a change made during a run is heard once the run ends.
+  const scheduleRef = useRef({ heard: scheduleHeard, setId: scheduleSetId })
+  scheduleRef.current = { heard: scheduleHeard, setId: scheduleSetId }
+  const playedPool = useCallback((): MusicPoolQuery & { slots: PlaylistSlot[]; mode: PlayMode } => {
+    const mode = playModeRef.current
+    const { heard, setId } = scheduleRef.current
+    if (heard) return { slots: setId === null ? [] : [setId], filter: EMPTY_POOL_FILTER, tags: [], mode, choice: null }
+    return { slots: activeSlotsRef.current, filter: filterRef.current, tags: [...tagsRef.current], mode, choice: choiceRef.current }
+  }, [])
+  // That query as the Pool log names it (poolTrace.ts).
+  const poolQueryText = () => {
+    const { slots, mode, choice, filter, tags } = playedPool()
+    return `sets ${JSON.stringify(slots)}, order ${mode}, choice ${JSON.stringify(choice)}, filter ${filter?.enabled ? JSON.stringify(filter.query) : 'off'}, tags ${JSON.stringify(tags)}`
+  }
 
   const currentSongRef = useRef<MusicSongEntry | null>(null)
 
@@ -273,6 +299,18 @@ export const AudioControls = memo(function AudioControls({
   // entries. Session-scoped -- a restart starts a fresh tally, with the
   // restored song as its first entry.
   const historyRef = useRef(emptyPlayHistory())
+
+  // THE TOP OF THE POOL STANDS IN FOR NO SONG (the phone's mobileMusicPlayer.ts,
+  // `shownSongEntry`, states the same rule): with no current song, the song the
+  // next play starts is shown, and NEXT goes on from it. Never the current
+  // song: nothing is cued, and a changed pool shows its new top.
+  const [poolTop, setPoolTop] = useState<MusicSongEntry | null>(null)
+  const poolTopRef = useRef<MusicSongEntry | null>(null)
+  /** What play starts from nothing: the pool's next pick with no song left, which moves nothing in the queue. */
+  const readPoolTop = useCallback(async () => await window.thockdownAudioPlayer?.nextSong(playedPool(), null) ?? null, [playedPool])
+  /** The saved song whose lookup has ended, found or not; until then the pool's top is not shown in its place. */
+  const [restoredSongId, setRestoredSongId] = useState<number | null>(null)
+  const isRestoring = initialSongId != null && restoredSongId !== initialSongId
 
   // Guards the song-crossing that a scrub past either end of a track triggers.
   // The scrub interval keeps firing every 100 ms while the crossing's load is
@@ -285,7 +323,6 @@ export const AudioControls = memo(function AudioControls({
   // the rule is applied here, against the counts before and after, and
   // nowhere else. The first read (on mount) has no "before": it only takes
   // the empty sets out of what the last session left active.
-  const countsRef = useRef<PlaylistCountsResult | null>(null)
   const onActiveSlotsChangeRef = useRef(onActiveSlotsChange)
   onActiveSlotsChangeRef.current = onActiveSlotsChange
   const refreshCountsRef = useRef(async () => {
@@ -322,9 +359,11 @@ export const AudioControls = memo(function AudioControls({
     }, settingGlideSecRef.current)
   }, [effectiveVolume, effectiveReverbAmount, reverbRoom])
 
-  // Refresh playlist counts on mount.
+  // Refresh playlist counts on mount, and once songs have had their tags read
+  // again: new counts are what the pool's lists read the pool afresh on.
   useEffect(() => {
     void refreshCountsRef.current()
+    return window.thockdownAudioPlayer?.onTagsRead(() => { void refreshCountsRef.current() })
   }, [])
 
   // Keep currentSongRef in sync so the onEnded closure can read it without going stale.
@@ -358,6 +397,7 @@ export const AudioControls = memo(function AudioControls({
     options: { position?: StartPosition; recordInHistory?: boolean; crossfadeSec?: number } = {},
   ) => {
     setCurrentSong(song)
+    cueRef.current = null
     await musicPlayerService.play(song.filePath, options.crossfadeSec)
     if (options.recordInHistory !== false) {
       historyRef.current = pushPlayed(historyRef.current, song.id)
@@ -374,8 +414,8 @@ export const AudioControls = memo(function AudioControls({
     // resume-from-pause case), which would undo the scrub dim mid-gesture --
     // so a crossing that happens during a hold re-applies it.
     if (isSeekScrubbing.current) musicPlayerService.beginScrub()
-    setIsPlaying(true)
-  }, [])
+    markPlaying(true)
+  }, [markPlaying])
 
   /**
    * A song that failed to start: dropped from the database and the tally
@@ -384,9 +424,9 @@ export const AudioControls = memo(function AudioControls({
    */
   const purgeMissingSong = useCallback(async (songId: number): Promise<boolean> => {
     const purged = await window.thockdownAudioPlayer?.purgeSong(songId) ?? false
-    tracePool(() => `purge #${songId}: ${purged ? 'REMOVED (file gone)' : 'kept (file there)'}`)
+    tracePool(() => `purge #${songId}: ${purged ? 'REMOVED (file gone)' : 'kept (file there or out of reach)'}`)
     if (!purged) {
-      reportFailure('music', `song ${songId} could not be played; its file is there, so it was kept`)
+      reportFailure('music', `song ${songId} could not be played; its file is there or out of reach (a drive that is not connected), so it was kept`)
       return false
     }
     reportFailure('music', `song ${songId} could not be played and was removed from the library: its file is gone`)
@@ -398,58 +438,73 @@ export const AudioControls = memo(function AudioControls({
   /**
    * NEXT (`shared/musicPool.ts`'s `advance`): the song playing is left, going
    * back into the queue by its favorability whether it ended or the listener
-   * moved on, and the song now at the queue's head plays.
+   * moved on, and the song now at the queue's head plays (in folder or artist
+   * order, the song after it). `failed` is a song that has just failed to
+   * start: it is the one left, and is dropped from the library if its file is
+   * gone, but only once the song after it is known, because a song that is
+   * gone has no place in the order to go on from. `skippedId` is the pool's
+   * top shown with no current song, left by a press of next.
    */
   const advanceToNextSong = useCallback(async (
-    slotsOverride?: PlaylistSlot[],
-    startAtSec = 0,
-    crossfadeSec = 0,
+    { startAtSec = 0, crossfadeSec = 0, failed = null, skippedId = null }: { startAtSec?: number; crossfadeSec?: number; failed?: MusicSongEntry | null; skippedId?: number | null } = {},
   ) => {
-    const slots = slotsOverride ?? poolSlotsRef.current
-    if (slots.length === 0) {
-      setIsPlaying(false)
-      setCurrentSong(null)
-      return
-    }
-
-    // Safety limit: avoid an infinite loop if every song in the pool is missing.
+    // Safety limit on a pool whose songs all fail (a drive that is unplugged).
     const MAX_ATTEMPTS = 50
-    // Only the first request leaves the song playing; after a missing file is
-    // purged the head is simply read again, and a song that failed but is
-    // still there is left, so the queue moves past it.
-    let leftId = currentSongRef.current?.id ?? null
+    const failedIds = new Set<number>()
+    let failedId = failed?.id ?? null
+    let leftId = failedId ?? currentSongRef.current?.id ?? skippedId
+    const goneIds = new Set<number>()
     for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
-      const next = await window.thockdownAudioPlayer?.nextSong({ slots, filter: filterRef.current, tags: tagsRef.current, mode: playModeRef.current, choice: choiceRef.current }, leftId)
+      if (failedId !== null) failedIds.add(failedId)
+      let next = await window.thockdownAudioPlayer?.nextSong(playedPool(), leftId) ?? null
+      // A favoured song returns to the queue ahead of others not tried yet, and
+      // two of them would take turns for ever: the first one not tried is next.
+      if (next && failedIds.has(next.id)) {
+        const pool = await window.thockdownAudioPlayer?.getPool(playedPool()) ?? []
+        const untried = pool.find((song) => !failedIds.has(song.id))
+        if (!untried) break
+        next = await window.thockdownAudioPlayer?.chooseSong(playedPool(), next.id, untried.id) ?? null
+      }
       tracePool(() => `next (attempt ${attempt}, left #${leftId ?? '-'}, ${poolQueryText()}): ${traceSong(next)}`)
-      leftId = null
+      if (failedId !== null && await purgeMissingSong(failedId)) goneIds.add(failedId)
       if (!next) {
-        // An empty pool (a filter nothing matches) pauses with the song kept,
-        // from its beginning: the next play starts it again (Joe, 2026-12-17).
+        // An empty pool (no active set, a filter nothing matches) pauses with the song
+        // kept, from its beginning: the next play starts it again (Joe, 2026-12-17).
+        // A song just dropped from the library is not kept.
+        const kept = currentSongRef.current && !goneIds.has(currentSongRef.current.id) ? currentSongRef.current : null
+        setCurrentSong(kept)
+        cueRef.current = kept ? { songId: kept.id, positionSec: 0 } : null
         musicPlayerService.pause()
-        setIsPlaying(false)
-        if (currentSongRef.current) pendingSeekSecRef.current = 0
-        else setCurrentSong(null)
+        markPlaying(false)
         return
+      }
+      if (next.id === currentSongRef.current?.id && next.filePath === musicPlayerService.filePath) {
+        // A pool of one: next is this song from its start again.
+        if (musicPlayerService.isPlaying) {
+          await musicPlayerService.seekWithFade(startAtSec)
+          return
+        }
+        // Paused part-way; a song that ENDED starts again by itself, with no fade.
+        if (!isPlayingRef.current) musicPlayerService.setCurrentTime(startAtSec)
       }
       try {
         await playSong(next, startAtSec > 0 ? { position: { fromStart: startAtSec }, crossfadeSec } : { crossfadeSec })
         return
       } catch (err) {
-        if (err instanceof MissingFileError) {
-          // Silently purge the bad entry and try the next song.
-          if (!(await purgeMissingSong(next.id))) leftId = next.id
-          musicPlayerService.stop()
-          continue
-        }
         // Non-file-missing error (e.g. AbortError from rapid pause): surface it.
-        throw err
+        if (!(err instanceof MissingFileError)) throw err
+        musicPlayerService.stop()
+        leftId = failedId = next.id
       }
     }
 
-    // Exhausted retries — give up.
-    setIsPlaying(false)
+    // Nothing in the pool can be played — give up.
+    if (failedId !== null) await purgeMissingSong(failedId)
+    musicPlayerService.stop()
+    markPlaying(false)
     setCurrentSong(null)
-  }, [playSong, purgeMissingSong])
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- poolQueryText only words the trace, from refs
+  }, [playSong, purgeMissingSong, playedPool, markPlaying])
 
   /**
    * Walk one song back through the tally. Returns false when there is nothing
@@ -458,12 +513,21 @@ export const AudioControls = memo(function AudioControls({
    *
    * Songs purged since they were played are skipped over rather than treated
    * as the end of the road -- the loop keeps stepping back past them, which is
-   * what a listener means by "the one before this".
+   * what a listener means by "the one before this". Where every song behind
+   * failed to start, the song they interrupted, which `stepBackTo` put behind
+   * them in the queue, plays on.
    */
   const playPreviousSong = useCallback(async (position?: StartPosition): Promise<boolean> => {
+    let failed: MusicSongEntry | null = null
     for (;;) {
       const step = stepBack(historyRef.current)
-      if (!step) return false
+      if (!step) {
+        if (failed === null) return false
+        await advanceToNextSong({ failed })
+        return true
+      }
+      if (failed !== null) await purgeMissingSong(failed.id)
+      failed = null
 
       const song = await window.thockdownAudioPlayer?.getSongById(step.songId)
       if (!song) {
@@ -473,7 +537,7 @@ export const AudioControls = memo(function AudioControls({
 
       // The interrupted song goes to the queue's head and the one gone back
       // to in front of it, so NEXT returns to the interrupted song.
-      await window.thockdownAudioPlayer?.stepBackTo({ slots: poolSlotsRef.current, filter: filterRef.current, tags: tagsRef.current, mode: playModeRef.current, choice: choiceRef.current }, currentSongRef.current?.id ?? null, song.id)
+      await window.thockdownAudioPlayer?.stepBackTo(playedPool(), currentSongRef.current?.id ?? null, song.id)
       // Commit the cursor move before playing, so playSong does not re-record
       // (and thereby truncate) the entries being walked.
       historyRef.current = step.history
@@ -481,15 +545,12 @@ export const AudioControls = memo(function AudioControls({
         await playSong(song, { position, recordInHistory: false })
         return true
       } catch (err) {
-        if (err instanceof MissingFileError) {
-          await purgeMissingSong(song.id)
-          musicPlayerService.stop()
-          continue
-        }
-        throw err
+        if (!(err instanceof MissingFileError)) throw err
+        musicPlayerService.stop()
+        failed = song
       }
     }
-  }, [playSong, purgeMissingSong])
+  }, [playSong, purgeMissingSong, advanceToNextSong, playedPool])
 
   // ---------------------------------------------------------------- restore last session
 
@@ -502,8 +563,10 @@ export const AudioControls = memo(function AudioControls({
     let cancelled = false
     void (async () => {
       const song = await window.thockdownAudioPlayer?.getSongById(initialSongId)
-      if (cancelled || !song) return
-      pendingSeekSecRef.current = initialPositionSec ?? 0
+      if (cancelled) return
+      setRestoredSongId(initialSongId)
+      if (!song) return
+      cueRef.current = { songId: song.id, positionSec: initialPositionSec ?? 0 }
       setCurrentSong(song)
       // Seed the tally with the restored song, so it is the floor a rewind
       // walks back to rather than a gap before the first song of this session.
@@ -512,9 +575,9 @@ export const AudioControls = memo(function AudioControls({
         try {
           await musicPlayerService.play(song.filePath)
           musicPlayerService.beginFadeIn(RESTORE_FADE_IN_SEC)
-          if (pendingSeekSecRef.current) musicPlayerService.setCurrentTime(pendingSeekSecRef.current)
-          pendingSeekSecRef.current = null
-          setIsPlaying(true)
+          if (initialPositionSec) musicPlayerService.setCurrentTime(initialPositionSec)
+          cueRef.current = null
+          markPlaying(true)
         } catch {
           // Playback may be refused this early (no user gesture yet). Leave
           // the song cued up and paused rather than treating it as missing.
@@ -536,42 +599,48 @@ export const AudioControls = memo(function AudioControls({
     if (!playbackStateRef) return
     playbackStateRef.current.songId = currentSong?.id ?? null
     playbackStateRef.current.wasPlaying = isPlaying
-    playbackStateRef.current.positionSec = musicPlayerService.currentTime
+    // A cued song has no position in the player yet; neither has a song still being opened.
+    const cue = cueRef.current
+    playbackStateRef.current.positionSec = currentSong === null ? 0
+      : cue?.songId === currentSong.id ? cue.positionSec
+      : musicPlayerService.filePath === currentSong.filePath ? musicPlayerService.currentTime : 0
     onPlaybackStateChangeRef.current?.()
   }, [playbackStateRef, currentSong, isPlaying])
 
   // ---------------------------------------------------------------- play / stop
 
+  const pauseMusic = useCallback((fadeSec?: number) => {
+    // Music on its way out over a long fade is no longer playing, but a pause still silences it now.
+    if (!isPlayingRef.current && !musicPlayerService.isFadingOut) return
+    musicPlayerService.pause(fadeSec)
+    markPlaying(false)
+  }, [markPlaying])
+
   const handlePlayToggle = useCallback(async () => {
-    if (isPlaying) {
-      musicPlayerService.pause()
-      setIsPlaying(false)
-    } else {
-      if (currentSong) {
-        try {
-          // Resume the current song.
-          await musicPlayerService.play(currentSong.filePath)
-          if (pendingSeekSecRef.current != null) {
-            musicPlayerService.setCurrentTime(pendingSeekSecRef.current)
-            pendingSeekSecRef.current = null
-          }
-          setIsPlaying(true)
-        } catch (err) {
-          if (err instanceof MissingFileError) {
-            // File gone since last session — purge and pick a fresh song.
-            await purgeMissingSong(currentSong.id)
-            setCurrentSong(null)
-            musicPlayerService.stop()
-            await advanceToNextSong()
-          } else {
-            throw err
-          }
-        }
-      } else {
-        await advanceToNextSong()
-      }
+    if (isPlayingRef.current) {
+      pauseMusic()
+      return
     }
-  }, [isPlaying, currentSong, advanceToNextSong, purgeMissingSong])
+    const song = currentSong
+    // A run plays its own set: a song outside it, left cued by the listener, is not resumed.
+    if (!song || (scheduleRef.current.heard && !createPoolMatcher(playedPool())(song))) {
+      await advanceToNextSong()
+      return
+    }
+    try {
+      // Resume the current song, from its cue where it has one.
+      const cue = cueRef.current
+      await musicPlayerService.play(song.filePath)
+      if (cue?.songId === song.id) musicPlayerService.setCurrentTime(cue.positionSec)
+      cueRef.current = null
+      markPlaying(true)
+    } catch (err) {
+      if (!(err instanceof MissingFileError)) throw err
+      // Its file is gone or out of reach since it was last played: on to the next.
+      musicPlayerService.stop()
+      await advanceToNextSong({ failed: song })
+    }
+  }, [currentSong, advanceToNextSong, playedPool, pauseMusic, markPlaying])
 
   // ---------------------------------------------------------------- seeking
   // The visualizer's arrow keys (below) seek and scrub:
@@ -600,7 +669,7 @@ export const AudioControls = memo(function AudioControls({
     isCrossingSongRef.current = true
     try {
       if (overshootSec > 0) {
-        await advanceToNextSong(undefined, overshootSec)
+        await advanceToNextSong({ startAtSec: overshootSec })
       } else {
         // No previous song: the playhead stays pinned at 0, which is where
         // seek() already left it.
@@ -621,7 +690,7 @@ export const AudioControls = memo(function AudioControls({
     try {
       if (direction > 0) {
         tracePool(() => 'next asked by: next pressed')
-        await advanceToNextSong()
+        await advanceToNextSong({ skippedId: poolTopRef.current?.id ?? null })
       }
       else await playPreviousSong()
     } finally {
@@ -634,30 +703,31 @@ export const AudioControls = memo(function AudioControls({
    * clicked in the Music Library): it goes to the queue's head and the song
    * that was playing back in as NEXT would put it, every other song keeping
    * its place (`shared/musicPool.ts`'s `choose`). A song the pool does not
-   * hold (the filter leaves it out) is played as given: the song playing
-   * belongs to the pool while it plays, and the next song comes from the
-   * pool as usual.
+   * hold (the filter leaves it out; it is of the listener's own sets while a
+   * scheduled run is heard) is played as given: the song playing belongs to
+   * the pool while it plays, and the next song comes from the pool as usual.
    */
-  const playFromPool = useCallback(async (id: number, entry?: MusicSongEntry) => {
+  const playFromPool = useCallback(async (id: number) => {
     if (isCrossingSongRef.current || currentSongRef.current?.id === id) return
     isCrossingSongRef.current = true
     try {
-      const song = await window.thockdownAudioPlayer?.chooseSong({ slots: poolSlotsRef.current, filter: filterRef.current, tags: tagsRef.current, mode: playModeRef.current, choice: choiceRef.current }, currentSongRef.current?.id ?? null, id) ?? entry
+      const song = await window.thockdownAudioPlayer?.chooseSong(playedPool(), currentSongRef.current?.id ?? null, id)
+        ?? await window.thockdownAudioPlayer?.getSongById(id)
       tracePool(() => `pick #${id} (playing ${traceSong(currentSongRef.current)}, ${poolQueryText()}): ${traceSong(song)}`)
       if (!song) return
       try {
         await playSong(song)
       } catch (err) {
         if (!(err instanceof MissingFileError)) throw err
-        await purgeMissingSong(song.id)
         musicPlayerService.stop()
         tracePool(() => `next asked by: a picked song failed (${traceSong(song)})`)
-        await advanceToNextSong()
+        await advanceToNextSong({ failed: song })
       }
     } finally {
       isCrossingSongRef.current = false
     }
-  }, [playSong, purgeMissingSong, advanceToNextSong])
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- poolQueryText only words the trace, from refs
+  }, [playSong, advanceToNextSong, playedPool])
 
   const startSeekHold = useCallback((direction: SeekDirection) => {
     seekTimerRef.current = setTimeout(() => {
@@ -736,7 +806,6 @@ export const AudioControls = memo(function AudioControls({
     // An empty set cannot be active (see refreshCountsRef).
     if ((countsRef.current?.[slot] ?? 0) === 0) return
     const next = getNextActiveSlotsForSelection(activeSlotsRef.current, slot, selection)
-    selectionVersionRef.current += 1
     activeSlotsRef.current = next
     onActiveSlotsChange(next)
   }, [onActiveSlotsChange])
@@ -748,7 +817,9 @@ export const AudioControls = memo(function AudioControls({
    * removed) moves on to the pool's next pick. Paused, such a song is let go,
    * so the next play picks from the pool; nothing starts. AN EMPTY POOL
    * changes nothing: the song plays to its end, where advanceToNextSong
-   * pauses with it kept (Joe, 2026-12-17).
+   * pauses with it kept (Joe, 2026-12-17). Except a scheduled run's: the run
+   * owns all sound (docs/soundkeeper-session.md, R2), so a run whose set is
+   * empty is silent rather than carrying on with what played before it.
    */
   const currentSongSetIds = currentSong?.setIds
   const scheduleEntryIdRef = useRef(scheduleEntryId)
@@ -759,25 +830,38 @@ export const AudioControls = memo(function AudioControls({
     // song: a song chosen from outside the pool plays until the pool next changes.
     const song = currentSongRef.current
     if (!song) return
-    const query = { slots: activeSlots, filter: poolFilter, tags: poolTags, choice: libraryChoice }
+    const query = playedPool()
     // The song's tags as they are now: the entry playing was read before any edit since.
     const customTags = songTags ? [...songTags.bySong.get(song.id) ?? []] : song.customTags
     if (createPoolMatcher(query)({ ...song, customTags })) return
-    const playing = isPlaying
     void (async () => {
-      const pool = await window.thockdownAudioPlayer?.getPool({ ...query, mode: playModeRef.current }) ?? []
+      const isPoolEmpty = await window.thockdownAudioPlayer?.poolIsEmpty(query) ?? true
+      // Read now: the pause that comes with a run's end falls between the change and this answer.
+      const playing = isPlayingRef.current
       const stillPlaying = currentSongRef.current?.id === song.id
-      tracePool(() => `follow: ${traceSong(song)} (artist ${JSON.stringify(song.artist)}, album ${JSON.stringify(song.album)}) is outside the pool (${poolQueryText()}); pool ${pool.length}, ${pool.length === 0 ? 'empty: nothing done' : !stillPlaying ? 'song changed meanwhile: nothing done' : playing ? 'moving on' : 'letting it go (paused)'}`)
-      if (pool.length === 0 || !stillPlaying) return
+      tracePool(() => `follow: ${traceSong(song)} (artist ${JSON.stringify(song.artist)}, album ${JSON.stringify(song.album)}) is outside the pool (${poolQueryText()}); pool ${isPoolEmpty ? 'empty: nothing done' : !stillPlaying ? 'song changed meanwhile: nothing done' : playing ? 'moving on' : 'letting it go (paused)'}`)
+      if (!stillPlaying) return
+      if (isPoolEmpty) {
+        if (scheduleRef.current.heard) pauseMusic(FADE_LONG_SEC)
+        return
+      }
       if (playing) {
-        await advanceToNextSong(undefined, 0, scheduleEntryId !== null && scheduleEntryId !== previousEntryId ? FADE_LONG_SEC : 0)
+        await advanceToNextSong({ crossfadeSec: scheduleEntryId !== null && scheduleEntryId !== previousEntryId ? FADE_LONG_SEC : 0 })
+        return
+      }
+      // The top of the pool is read first, so it takes the song's place in one frame.
+      const top = await readPoolTop()
+      if (currentSongRef.current?.id !== song.id) return
+      if (isPlayingRef.current) {
+        await advanceToNextSong()
         return
       }
       musicPlayerService.stop()
+      setPoolTop(top)
       setCurrentSong(null)
     })()
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- isPlaying and the song are read, not watched (above)
-  }, [activeSlots, poolFilter, poolTags, libraryChoice, songTags, currentSongSetIds, counts, advanceToNextSong, scheduleEntryId])
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the song is read, not watched (above); the pool's parts are watched, and read through playedPool
+  }, [activeSlots, poolFilter, poolTags, libraryChoice, songTags, currentSongSetIds, counts, advanceToNextSong, playedPool, readPoolTop, pauseMusic, scheduleEntryId, scheduleSetId, scheduleHeard])
 
   const addPathsToMusicSet = useCallback(async (slot: PlaylistSlot, paths: string[]): Promise<boolean> => {
     if (paths.length === 0) return false
@@ -808,26 +892,29 @@ export const AudioControls = memo(function AudioControls({
 
 
 
+  /** The song playing carries its sets as they were when it was read: it is told of one it has been taken out of. */
+  const leaveSongSet = useCallback((slot: PlaylistSlot) => {
+    setCurrentSong((song) => (song?.setIds.includes(slot) ? { ...song, setIds: song.setIds.filter((setId) => setId !== slot) } : song))
+  }, [])
+
   /**
-   * Take a set out of the activated sets (deactivated, purged or deleted) and
-   * refresh the counts.
+   * Take a set that has lost its songs (purged or deleted) out of the
+   * activated sets and refresh the counts.
    */
   const leaveSet = useCallback(async (slot: PlaylistSlot) => {
     const nextActiveSlots = activeSlotsRef.current.filter((activeSlot) => activeSlot !== slot)
     activeSlotsRef.current = nextActiveSlots
-    activeRef.current = nextActiveSlots
     onActiveSlotsChange(nextActiveSlots)
+    leaveSongSet(slot)
     await refreshCountsRef.current()
-  }, [onActiveSlotsChange])
+  }, [onActiveSlotsChange, leaveSongSet])
 
   /** Songs out of one set; the song playing follows the pool like any other change. */
   const removeFromMusicSet = useCallback(async (slot: PlaylistSlot, songIds: number[]) => {
     await window.thockdownAudioPlayer?.removeFromSet(slot, songIds)
     await refreshCountsRef.current()
-    const currentSong = currentSongRef.current
-    if (!currentSong || !songIds.includes(currentSong.id)) return
-    setCurrentSong({ ...currentSong, setIds: currentSong.setIds.filter((setId) => setId !== slot) })
-  }, [])
+    if (currentSongRef.current && songIds.includes(currentSongRef.current.id)) leaveSongSet(slot)
+  }, [leaveSongSet])
 
   const purgeMusicSet = useCallback(async (slot: PlaylistSlot) => {
     const audioPlayer = window.thockdownAudioPlayer
@@ -848,7 +935,6 @@ export const AudioControls = memo(function AudioControls({
       console.error('[music-sets] cannot create a set without the audio player bridge')
       return null
     }
-    selectionVersionRef.current += 1
     const next = await audioPlayer.createMusicSet()
     onMusicSetsChange(next)
     // A new set is appended (databaseService.ts's createMusicSet), so it is the last.
@@ -877,7 +963,6 @@ export const AudioControls = memo(function AudioControls({
       console.error('[music-sets] cannot reorder sets without the audio player bridge')
       return
     }
-    selectionVersionRef.current += 1
     const next = await audioPlayer.moveMusicSet(draggedSlot, targetSlot)
     onMusicSetsChange(next)
   }, [onMusicSetsChange])
@@ -889,7 +974,6 @@ export const AudioControls = memo(function AudioControls({
       console.error('[music-sets] cannot delete a set without the audio player bridge')
       return
     }
-    selectionVersionRef.current += 1
     const nextSets = await audioPlayer.deleteMusicSet(slot)
     onMusicSetsChange(nextSets)
     await leaveSet(slot)
@@ -919,24 +1003,22 @@ export const AudioControls = memo(function AudioControls({
   // One tap on the mix's transport with this render's state, for the OS media keys.
   const mixTapRef = useRef<() => void>(() => {})
   const mixHeardRef = useRef(false)
-  const mediaActionsRef = useRef({ handlePlayToggle, jumpSong, playFromPool, selectSlot, setLevel, isPlaying })
-  mediaActionsRef.current = { handlePlayToggle, jumpSong, playFromPool, selectSlot, setLevel, isPlaying }
+  const mediaActionsRef = useRef({ handlePlayToggle, jumpSong, playFromPool, selectSlot, setLevel })
+  mediaActionsRef.current = { handlePlayToggle, jumpSong, playFromPool, selectSlot, setLevel }
   const musicChannelRef = useRef(musicChannel)
   musicChannelRef.current = musicChannel
   // The music side of the mix, as the phone's player publishes it (sound/nowPlaying.ts).
+  // A scheduled run plays whatever the channel says (docs/soundkeeper-session.md, S3).
   const publishedStartMusic = useCallback(async () => {
-    if (mediaActionsRef.current.isPlaying || !musicChannelRef.current) return
+    if (isPlayingRef.current || !(musicChannelRef.current || scheduleRef.current.heard)) return
     await mediaActionsRef.current.handlePlayToggle()
-  }, [])
-  const publishedPauseMusic = useCallback(() => {
-    if (mediaActionsRef.current.isPlaying) void mediaActionsRef.current.handlePlayToggle()
   }, [])
   const publishedSetMusicChannel = useCallback((on: boolean) => {
     if (on === musicChannelRef.current) return
     musicChannelRef.current = on
-    if (!on) publishedPauseMusic()
+    if (!on && !scheduleRef.current.heard) pauseMusic()
     onMusicChannelChange(on)
-  }, [onMusicChannelChange, publishedPauseMusic])
+  }, [onMusicChannelChange, pauseMusic])
 
   useEffect(() => {
     const session = navigator.mediaSession
@@ -948,11 +1030,11 @@ export const AudioControls = memo(function AudioControls({
       // listener), and two taps on a toggle cancel out. The OS picks play or
       // pause from `playbackState`, which is the mix's (below).
       ['play', () => {
-        traceMediaKey(() => `action play (mix heard ${mixHeardRef.current}, music playing ${mediaActionsRef.current.isPlaying}, state ${session.playbackState})`)
+        traceMediaKey(() => `action play (mix heard ${mixHeardRef.current}, music playing ${isPlayingRef.current}, state ${session.playbackState})`)
         if (!mixHeardRef.current) mixTapRef.current()
       }],
       ['pause', () => {
-        traceMediaKey(() => `action pause (mix heard ${mixHeardRef.current}, music playing ${mediaActionsRef.current.isPlaying}, state ${session.playbackState})`)
+        traceMediaKey(() => `action pause (mix heard ${mixHeardRef.current}, music playing ${isPlayingRef.current}, state ${session.playbackState})`)
         if (mixHeardRef.current) mixTapRef.current()
       }],
       ['previoustrack', () => { void mediaActionsRef.current.jumpSong(-1) }],
@@ -1001,19 +1083,11 @@ export const AudioControls = memo(function AudioControls({
     }
   }, [])
 
-  useEffect(() => {
-    const session = navigator.mediaSession
-    if (!session) return
-    session.metadata = currentSong
-      ? new MediaMetadata({ title: songTitleText(currentSong), artist: songArtistText(currentSong), album: songAlbumText(currentSong) })
-      : null
-  }, [currentSong])
-
   // The same song and the same previous/next for the visualizer mode's
   // now-playing strip (sound/nowPlaying.ts). Through the ref, so the action
   // published once stays current.
   const publishedJumpSong = useCallback((direction: -1 | 1) => { void mediaActionsRef.current.jumpSong(direction) }, [])
-  const publishedPlayFromPool = useCallback((id: number, entry?: MusicSongEntry) => { void mediaActionsRef.current.playFromPool(id, entry) }, [])
+  const publishedPlayFromPool = useCallback((id: number) => { void mediaActionsRef.current.playFromPool(id) }, [])
   const publishedSelectSlot = useCallback((slot: PlaylistSlot, selection: SetSelection) => {
     void mediaActionsRef.current.selectSlot(slot, selection)
   }, [])
@@ -1038,11 +1112,6 @@ export const AudioControls = memo(function AudioControls({
     tagsRef.current = next
     onPoolTagsChange(next)
   }, [onPoolTagsChange])
-  const clearPoolTags = useCallback(() => {
-    if (tagsRef.current.length === 0) return
-    tagsRef.current = []
-    onPoolTagsChange([])
-  }, [onPoolTagsChange])
   const songTagsLibraryRef = useRef<readonly string[]>([])
   songTagsLibraryRef.current = songTags?.library ?? []
   // THE LIBRARY CHOICE (a pool list divider's tap), as on the phone: it
@@ -1054,21 +1123,23 @@ export const AudioControls = memo(function AudioControls({
   }, [onLibraryChoiceChange])
   const clearPoolNarrowing = useCallback(() => {
     narrowPool(null)
-    clearPoolTags()
-  }, [narrowPool, clearPoolTags])
+    if (tagsRef.current.length === 0) return
+    tagsRef.current = []
+    onPoolTagsChange([])
+  }, [narrowPool, onPoolTagsChange])
   // A choice no divider can draw is dropped, as the phone's withDrawableLibraryChoice does on
   // every commit: the wrong kind for the play order, or no song of the active sets under it.
   useEffect(() => {
     const choice = libraryChoice
-    if (!choice) return
+    if (!choice || countsRef.current === null) return
     if (!libraryChoiceFitsPlayMode(choice, playMode)) {
       tracePool(() => `choice ${JSON.stringify(choice)} dropped: it does not fit the play order ${playMode}`)
       narrowPool(null)
       return
     }
     let current = true
-    void window.thockdownAudioPlayer?.getPool({ slots: activeSlots, filter: { query: '', enabled: false }, mode: playMode, choice }).then((pool) => {
-      if (current && pool.length === 0 && choiceRef.current === choice) {
+    void window.thockdownAudioPlayer?.poolIsEmpty({ slots: activeSlots, filter: EMPTY_POOL_FILTER, mode: playMode, choice }).then((isPoolEmpty) => {
+      if (current && isPoolEmpty && choiceRef.current === choice) {
         tracePool(() => `choice ${JSON.stringify(choice)} dropped: no song of the active sets under it`)
         narrowPool(null)
       }
@@ -1081,11 +1152,33 @@ export const AudioControls = memo(function AudioControls({
     narrowing: { choice: libraryChoice, tags: poolTags, sources: poolSourcesText({ sets: musicSets, activeSetIds: activeSlots, choice: libraryChoice, tags: poolTagNames(poolTags), filter: poolFilter }) },
     // eslint-disable-next-line react-hooks/exhaustive-deps -- songTags: a new pool when any song's tags change, so the lists re-read it and its songs carry their tags
   }), [activeSlots, counts, poolFilter, playMode, playOrder, poolTags, libraryChoice, musicSets, songTags])
+  // The pool's top while there is no current song, read again whenever the pool played changes.
+  const hasSong = currentSong !== null
+  useEffect(() => {
+    if (hasSong || isRestoring) {
+      setPoolTop(null)
+      return
+    }
+    let current = true
+    void readPoolTop().then((top) => { if (current) setPoolTop(top) })
+    return () => { current = false }
+  }, [hasSong, isRestoring, publishedPool, readPoolTop, scheduleHeard, scheduleSetId])
+  /** The song shown: the current one, or the one play starts. */
+  const shownSong = currentSong ?? poolTop
+  poolTopRef.current = poolTop
+  useEffect(() => {
+    const session = navigator.mediaSession
+    if (!session) return
+    session.metadata = shownSong
+      ? new MediaMetadata({ title: songTitleText(shownSong), artist: songArtistText(shownSong), album: songAlbumText(shownSong) })
+      : null
+  }, [shownSong])
+
   const publishedLevels = useMemo(() => ({ volume, reverb: reverbAmount, room: reverbRoom }), [volume, reverbAmount, reverbRoom])
   const publishedSetLevel = useCallback((level: keyof SoundLevels, fraction: number) => { mediaActionsRef.current.setLevel(level, fraction) }, [])
   useEffect(() => {
     publishNowPlaying({
-      song: currentSong,
+      song: shownSong,
       jumpSong: publishedJumpSong,
       pool: publishedPool,
       musicSets,
@@ -1103,7 +1196,6 @@ export const AudioControls = memo(function AudioControls({
       addPathsToMusicSet,
       setPoolFilter,
       addPoolTag,
-      clearPoolTags,
       narrowPool,
       clearPoolNarrowing,
       songTags,
@@ -1114,12 +1206,12 @@ export const AudioControls = memo(function AudioControls({
       musicPlaying: isPlaying,
       setMusicChannel: publishedSetMusicChannel,
       startMusic: publishedStartMusic,
-      pauseMusic: publishedPauseMusic,
+      pauseMusic,
       levels: publishedLevels,
       setLevel: publishedSetLevel,
     })
   }, [
-    currentSong,
+    shownSong,
     publishedJumpSong,
     publishedPool,
     musicSets,
@@ -1138,11 +1230,10 @@ export const AudioControls = memo(function AudioControls({
     isPlaying,
     publishedSetMusicChannel,
     publishedStartMusic,
-    publishedPauseMusic,
+    pauseMusic,
     addPathsToMusicSet,
     setPoolFilter,
     addPoolTag,
-    clearPoolTags,
     narrowPool,
     clearPoolNarrowing,
     songTags,
@@ -1152,7 +1243,7 @@ export const AudioControls = memo(function AudioControls({
 
   // Whether the mix is heard (mixTransport.ts): the schedule's run, the music or the soundscape.
   const heard = scheduleHeard || mixHeard(isPlaying, soundscapePreferences.enabled && soundscapeChannel)
-  const mixPlaybackState: MediaSessionPlaybackState = heard ? 'playing' : currentSong ? 'paused' : 'none'
+  const mixPlaybackState: MediaSessionPlaybackState = heard ? 'playing' : shownSong ? 'paused' : 'none'
   useEffect(() => {
     const session = navigator.mediaSession
     if (!session) return
@@ -1163,8 +1254,8 @@ export const AudioControls = memo(function AudioControls({
 
   // ---------------------------------------------------------------- song label
 
-  const songLabel = currentSong
-    ? `${songTitleText(currentSong)} (${songArtistText(currentSong)})`
+  const songLabel = shownSong
+    ? `${songTitleText(shownSong)} (${songArtistText(shownSong)})`
     : 'No song'
 
   // ---------------------------------------------------------------- music button
@@ -1365,7 +1456,7 @@ export const AudioControls = memo(function AudioControls({
             onPointerDown={handleMusicPointerDown}
             onPointerUp={handleMusicPointerUp}
             onPointerCancel={cancelMusicHold}
-            onMouseLeave={cancelMusicHold}
+            onPointerLeave={onPressLeave(cancelMusicHold)}
           >
             <span className={`fa-solid ${heard ? 'fa-pause' : 'fa-play'}`} aria-hidden="true" />
           </button>

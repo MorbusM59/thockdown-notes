@@ -252,8 +252,27 @@ export function MouseCursorOverlay({
       stopWatchingDpr = () => query.removeEventListener('change', handleChange)
     }
 
+    // The visualizer hides the canvas once the pointer has been still for a
+    // while (visualizer.css, is-cursor-idle): nothing is drawn from the end of
+    // that fade until the class goes, by the pointer or by leaving the scene.
+    let isHidden = false
+    const idleEnd = new MutationObserver(() => {
+      if (document.documentElement.classList.contains('is-cursor-idle')) return
+      idleEnd.disconnect()
+      isHidden = false
+      ensureLoopRunning()
+    })
+    function handleTransitionEnd(event: TransitionEvent) {
+      if (event.propertyName !== 'visibility' || getComputedStyle(canvas!).visibility !== 'hidden') return
+      isHidden = true
+      idleEnd.observe(document.documentElement, { attributeFilter: ['class'] })
+      if (rafRef.current !== null) cancelAnimationFrame(rafRef.current)
+      rafRef.current = null
+      lastFrameMsRef.current = null
+    }
+
     function ensureLoopRunning() {
-      if (rafRef.current === null) {
+      if (rafRef.current === null && !isHidden) {
         rafRef.current = requestAnimationFrame(draw)
       }
     }
@@ -421,7 +440,7 @@ export function MouseCursorOverlay({
       }
       const half = halfExtentRef.current
       // Drawn exactly at the pointer, everywhere. Editor click accuracy is the
-      // editor's own business (editor/boxPointer.ts). The layer's corner is
+      // editor's own business (packages/notes/editor/boxPointer.ts). The layer's corner is
       // snapped to a whole DEVICE pixel, so the backing store maps 1:1 onto
       // the screen (no resampling blur); the pointer's sub-pixel remainder
       // and its offset from the canvas centre go into the drawing's centre.
@@ -574,7 +593,16 @@ export function MouseCursorOverlay({
       // buttons, or it would hold the orbit deformed until the next press.
       if (press.button !== event.button && event.buttons !== 0) return
 
-      const heldMs = performance.now() - press.startMs
+      releaseAfterMinHold(press.startMs)
+    }
+
+    // The browser took the press for itself (a finger that began to scroll): no pointerup follows.
+    function handleWindowPointerCancel() {
+      if (clickPressRef.current) releaseAfterMinHold(clickPressRef.current.startMs)
+    }
+
+    function releaseAfterMinHold(startMs: number) {
+      const heldMs = performance.now() - startMs
       const remainingMs = clickMinHoldMs - heldMs
       if (remainingMs > 0) {
         // Physical click was shorter than the enforced floor -- keep the
@@ -651,10 +679,13 @@ export function MouseCursorOverlay({
     // listening in the capture phase (which runs first, top-down) means
     // the cursor keeps tracking regardless of what happens further down.
     window.addEventListener('pointermove', handlePointerMove, { passive: true, capture: true })
+    // mouse-default: the mouse leaving the window, which hides the drawn cursor
     document.addEventListener('mouseleave', handleDocumentMouseLeave)
     window.addEventListener('pointerdown', handleWindowMouseDown, { capture: true })
     window.addEventListener('pointerup', handleWindowMouseUp, { capture: true })
+    window.addEventListener('pointercancel', handleWindowPointerCancel, { capture: true })
     window.addEventListener('resize', updateCanvasResolution)
+    canvas.addEventListener('transitionend', handleTransitionEnd)
     watchDpr()
 
     return () => {
@@ -662,7 +693,10 @@ export function MouseCursorOverlay({
       document.removeEventListener('mouseleave', handleDocumentMouseLeave)
       window.removeEventListener('pointerdown', handleWindowMouseDown, { capture: true })
       window.removeEventListener('pointerup', handleWindowMouseUp, { capture: true })
+      window.removeEventListener('pointercancel', handleWindowPointerCancel, { capture: true })
       window.removeEventListener('resize', updateCanvasResolution)
+      canvas.removeEventListener('transitionend', handleTransitionEnd)
+      idleEnd.disconnect()
       stopWatchingDpr()
       if (rafRef.current !== null) cancelAnimationFrame(rafRef.current)
       rafRef.current = null

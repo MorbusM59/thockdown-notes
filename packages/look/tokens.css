@@ -38,9 +38,11 @@
   --color-border-dark-40: rgba(0, 0, 0, 0.4);
   --color-border-dark-50: rgba(0, 0, 0, 0.5);
   --color-border-dark-60: rgba(0, 0, 0, 0.6);
-  /* The line under an options sub-section label. An alias, declared again in
-     .app-shell.shadow-flip: a custom property resolves its var() where it is
-     declared, so one declared only here would keep the unflipped colour. */
+  /* The line round an options sub-section label. An alias that is NOT
+     declared again in .app-shell.shadow-flip: a custom property resolves its
+     var() where it is declared, so it keeps the unflipped dark value, which
+     the scene's own invert turns light on a dark layout. The button borders
+     (--btn-border-*) work the same way. */
   --color-subsection-border: var(--color-border-dark-20);
   --color-border-dark-70: rgba(0, 0, 0, 0.7);
   --color-border-dark-80: rgba(0, 0, 0, 0.8);
@@ -123,6 +125,14 @@
   --color-text-link:          #00459edd;
   --color-border-blockquote:  #00000044;
   --color-border-hr:          #00000044;
+  /* The outline and inner lines of a table in a note. Its own value rather
+     than --color-border-dark-20: .shadow-flip turns that one white, and the
+     scene's invert then draws it black on a dark layout's black table. */
+  --color-border-table:       #00000033;
+
+  /* The border of a small text field while it holds the keyboard. Its own
+     value for the same reason as the table's. */
+  --color-border-field-focus: #00000066;
 
   /* Note card colors */
   --bg-menu-card:           #FFFFFF44;

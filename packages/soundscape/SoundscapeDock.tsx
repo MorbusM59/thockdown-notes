@@ -1,6 +1,6 @@
 import { type ReactNode, useEffect, useRef } from 'react'
 import { DockEntryRow } from '@thockdown/interaction/DockEntryRow'
-import { armHold, HOLD_CONFIRM_MS } from '@thockdown/interaction/holdTiming'
+import { armHold, HOLD_CONFIRM_MS, onPressLeave } from '@thockdown/interaction/holdTiming'
 import { SoundscapeMark } from './SoundscapeOptions'
 import {
   activeSoundscape,
@@ -23,8 +23,6 @@ export interface SoundscapeDockProps {
   onTogglePicker: () => void
   /** A line under the name (the phone's time left), or nothing. */
   detail?: ReactNode
-  /** A cell after the dock's own actions (the phone's help button), or nothing. */
-  trailing?: ReactNode
 }
 
 /**
@@ -40,7 +38,7 @@ export interface SoundscapeDockProps {
  * of its own: `armHold` abandons a hold that leaves the grace radius, and a
  * pan the browser takes cancels the pointer.
  */
-export function SoundscapeDock({ preferences, onChange, picking, onTogglePicker, detail, trailing }: SoundscapeDockProps) {
+export function SoundscapeDock({ preferences, onChange, picking, onTogglePicker, detail }: SoundscapeDockProps) {
   const preset = activeSoundscape(preferences)
   const factory = isFactorySoundscape(preset.id)
   // A factory soundscape as shipped has nothing to restore.
@@ -55,6 +53,7 @@ export function SoundscapeDock({ preferences, onChange, picking, onTogglePicker,
     <div className="options-curve-rows options-dock-rows">
       <DockEntryRow
         className="preset-dock-row"
+        entryId={preset.id}
         name={preset.name}
         takenNames={soundscapePresets(preferences).filter((other) => other.id !== preset.id).map((other) => other.name)}
         onRename={(name) => onChange(renameSoundscape(preferences, preset.id, name))}
@@ -94,7 +93,7 @@ export function SoundscapeDock({ preferences, onChange, picking, onTogglePicker,
           }}
           onPointerUp={cancelHold}
           onPointerCancel={cancelHold}
-          onMouseLeave={cancelHold}
+          onPointerLeave={onPressLeave(cancelHold)}
           onContextMenu={(event) => {
             event.preventDefault()
             event.stopPropagation()
@@ -102,7 +101,6 @@ export function SoundscapeDock({ preferences, onChange, picking, onTogglePicker,
         >
           <span className={`fa-solid ${factory ? 'fa-rotate-left' : 'fa-trash-can'}`} aria-hidden="true" />
         </button>
-        {trailing}
       </DockEntryRow>
     </div>
   )

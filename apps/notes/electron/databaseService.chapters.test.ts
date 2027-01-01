@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import BetterSqlite3 from 'better-sqlite3'
 import { DatabaseService } from './databaseService'
-import { isAutoAssignedChapterId } from '../src/shared/assignedIds'
+import { isAutoAssignedChapterId } from '@thockdown/notes/store/assignedIds'
 
 function seedNote(db: DatabaseService, id: string): void {
   const now = Date.now()
@@ -54,6 +54,36 @@ describe('DatabaseService chapters', () => {
 
     expect(db.getChapterParent('chapter-1')).toBe('parent-a')
     expect(db.getChapterParent('standalone')).toBeNull()
+  })
+
+  it('tells who watches a note\'s whole list after any change to it, once per stretch of work', async () => {
+    for (const id of ['parent', 'other', 'one', 'two', 'three']) seedNote(db, id)
+    db.addChapter('parent', 'one')
+    const told: Array<[string, string[]]> = []
+    db.watchChapterLists((change) => told.push([change.parentNoteId, change.chapters.map((chapter) => chapter.chapterNoteId)]))
+    const toldSince = async () => {
+      await Promise.resolve()
+      return told.splice(0)
+    }
+
+    db.addChapter('parent', 'two')
+    db.addChapter('parent', 'three')
+    expect(told).toEqual([])
+    expect(await toldSince()).toEqual([['parent', ['one', 'two', 'three']]])
+    db.reorderChapters('parent', ['three', 'one', 'two'])
+    expect(await toldSince()).toEqual([['parent', ['three', 'one', 'two']]])
+    db.setChapterId('parent', 'one', 'intro')
+    expect((await toldSince()).length).toBe(1)
+    db.detachChapter('parent', 'three')
+    expect(await toldSince()).toEqual([['parent', ['one', 'two']]])
+    // Not through the chapter functions at all: the row goes with the note.
+    db.deleteNote('two')
+    expect(await toldSince()).toEqual([['parent', ['one']]])
+    db.deleteNote('parent')
+    expect(await toldSince()).toEqual([['parent', []]])
+    db.saveNoteSnapshot('other', 'text', true)
+    expect(await toldSince()).toEqual([])
+    expect(db.listAllChapters()).toEqual([])
   })
 
   it('re-attaching a chapter to a new parent after detaching from the old one is allowed', () => {
@@ -216,6 +246,19 @@ describe('DatabaseService chapters', () => {
       expect(restored?.chapters.map((c) => c.chapterNoteId)).toEqual(['chapter-1', 'chapter-2', 'chapter-3'])
       expect(restored?.chapters.map((c) => c.position)).toEqual([0, 1, 2])
       expect(db.getChapterParent('chapter-2')).toBe('parent-a')
+    })
+
+    it.each([[null, '§3'], ['INTRO', 'INTRO-2']])('restores a chapter whose id (%s) another has meanwhile taken under a free one', (chosen, expected) => {
+      for (const id of ['parent-a', 'chapter-1', 'chapter-2', 'chapter-3']) seedNote(db, id)
+      db.addChapter('parent-a', 'chapter-1')
+      db.addChapter('parent-a', 'chapter-2')
+      if (chosen) db.setChapterId('parent-a', 'chapter-2', chosen)
+      db.detachChapter('parent-a', 'chapter-2')
+      db.addChapter('parent-a', 'chapter-3')
+      if (chosen) db.setChapterId('parent-a', 'chapter-3', chosen)
+      const restored = db.restoreDetachedChapter('chapter-2')!
+      expect(restored.chapters.find((c) => c.chapterNoteId === 'chapter-2')?.chapterId).toBe(expected)
+      expect(new Set(restored.chapters.map((c) => c.chapterId)).size).toBe(3)
     })
 
     it('preserves an assigned chapterId across a detach/restore round trip', () => {

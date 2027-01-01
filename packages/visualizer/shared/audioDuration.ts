@@ -101,7 +101,11 @@ async function wav(read: Read, size: number): Promise<number | null> {
     const id = header.latin1(0, 4)
     const chunk = header.u32le(4)
     if (id === 'fmt ' && header.length >= 16) byteRate = (await read(at + 8, 12)).u32le(8)
-    if (id === 'data') return byteRate > 0 ? Math.min(chunk, size - at - 8) / byteRate : null
+    if (id === 'data') {
+      // A recording cut off before its header was completed says 0: its audio runs to the end of the file.
+      const rest = size - at - 8
+      return byteRate > 0 ? (chunk === 0 ? rest : Math.min(chunk, rest)) / byteRate : null
+    }
     at += 8 + chunk + (chunk % 2)
   }
   return null

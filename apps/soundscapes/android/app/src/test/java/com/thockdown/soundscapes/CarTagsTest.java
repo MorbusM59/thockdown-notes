@@ -25,7 +25,7 @@ public class CarTagsTest {
             assertEquals(kind, CarTags.menuKind(CarTags.menuId(kind)));
         }
         assertNull(CarTags.menuKind("tag:genre:rock"));
-        CarTags all = new CarTags(CATALOG);
+        CarTags all = new CarTags(new JSONObject(CATALOG));
         List<CarTags.Row> genres = all.choices(CarTags.Kind.GENRE);
         assertEquals(2, genres.size());
         assertEquals("Jazz", genres.get(0).name);
@@ -43,7 +43,7 @@ public class CarTagsTest {
     }
 
     @Test public void choicesAreGroupedDeduplicatedAndNarrowed() throws Exception {
-        CarTags all = new CarTags(CATALOG);
+        CarTags all = new CarTags(new JSONObject(CATALOG));
         assertEquals("[tag:genre:jazz, tag:genre:rock, tag:subgenre:indie, tag:mood:calm, tag:mood:fast, tag:grouping:live, tag:soundkeeper:calm, tag:soundkeeper:road]", ids(all).toString());
         assertNull(all.clearLabel());
         CarTags rock = new CarTags(all.select("tag:genre:rock"));
@@ -60,23 +60,23 @@ public class CarTagsTest {
     }
 
     @Test public void scopesAndSnapshotsSurviveClearing() throws Exception {
-        CarLibrary library = new CarLibrary(CATALOG);
-        String folder = library.select(library.folders().get(0).id);
+        CarLibrary library = new CarLibrary(new JSONObject(CATALOG));
+        JSONObject folder = library.select(library.folders().get(0).id);
         CarTags tags = new CarTags(folder);
         assertFalse(ids(tags).contains("tag:mood:fast"));
-        JSONObject selected = new JSONObject(tags.select("tag:soundkeeper:road"));
+        JSONObject selected = tags.select("tag:soundkeeper:road");
         JSONObject snapshot = ListeningPresets.snapshot(selected, "neutral", "sea", 50, 20, true, true);
-        JSONObject cleared = new JSONObject(new CarTags(selected.toString()).select(CarTags.CLEAR));
+        JSONObject cleared = new CarTags(selected).select(CarTags.CLEAR);
         assertEquals("Music/A", cleared.getJSONArray("libraryChoice").getString(1));
         assertFalse(cleared.has("tagFilters"));
         cleared = new JSONObject(CatalogDocument.of(cleared.toString()).select(ListeningPresets.selection(snapshot)).text());
         assertEquals("Road", cleared.getJSONArray("tagFilters").getJSONObject(0).getString("name"));
-        assertFalse(new JSONObject(new CarLibrary(cleared.toString()).select("set:2")).has("tagFilters"));
+        assertFalse(new CarLibrary(cleared).select("set:2").has("tagFilters"));
     }
 
     @Test public void phoneSearchAndEmptySelectionAreRespected() throws Exception {
-        CarTags search = new CarTags(CATALOG.replace("enabled:false", "enabled:true,query:'$B'"));
+        CarTags search = new CarTags(new JSONObject(CATALOG.replace("enabled:false", "enabled:true,query:'$B'")));
         assertEquals("[tag:genre:rock, tag:mood:fast, tag:soundkeeper:calm]", ids(search).toString());
-        assertTrue(new CarTags(CATALOG.replace("activeSetIds:[1]", "activeSetIds:[]")).rows().isEmpty());
+        assertTrue(new CarTags(new JSONObject(CATALOG.replace("activeSetIds:[1]", "activeSetIds:[]"))).rows().isEmpty());
     }
 }

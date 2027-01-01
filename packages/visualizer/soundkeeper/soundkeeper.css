@@ -25,7 +25,8 @@
    theirs (12px in an 18px box, audio.css): the chip follows the dock's width,
    and on the desktop's narrow sidebar a fixed icon filled it edge to edge.
    On the phone the chip is tall enough that the fixed size is the smaller. */
-.sidebar-plain-dock .soundkeeper-dashboard-dock > * {
+.sidebar-plain-dock .soundkeeper-dashboard-dock > *,
+.sidebar-plain-dock .soundkeeper-dock-playback > * {
   width:        100%;
   height:       100%;
   min-width:    0;
@@ -35,11 +36,11 @@
 
 .sidebar-plain-dock .soundkeeper-dashboard-dock > .soundkeeper-dock-full,
 .sidebar-plain-dock .soundkeeper-dashboard-dock > .soundkeeper-dock-info,
-.sidebar-plain-dock .soundkeeper-dashboard-dock > .soundkeeper-dock-transport {
+.sidebar-plain-dock .soundkeeper-dashboard-dock .soundkeeper-dock-transport {
   font-size: var(--soundkeeper-dock-icon-size, var(--btn-large-icon-size));
 }
 
-/* The play presets, in place of rows 6 and 7 (a hold of play): six full
+/* The play presets, in place of the last two rows (a hold of play): six full
    buttons, each placed on the dock's grid by the component; the wrapper
    only groups them (and swallows the click ending the hold), so it takes
    no box of its own. A face is four icons two by two (PlayPresetFace),
@@ -57,6 +58,12 @@
   min-width:    0;
   aspect-ratio: auto;
   font-size:    var(--soundkeeper-dock-icon-size, var(--btn-large-icon-size));
+}
+
+/* The schedule button's icon while a scheduled run plays: lit as a checked
+   box is in a note, in the layout's own color for one. */
+.soundkeeper-dock-playing {
+  text-shadow: 0 0 2px #fff, 0 0 8px var(--markdown-checked-color);
 }
 
 .soundkeeper-preset-face {
@@ -106,7 +113,7 @@
 
 .sidebar-plain-dock .soundkeeper-dock-song .options-dock-entry-title,
 .sidebar-plain-dock .soundkeeper-dock-song .options-dock-entry-detail,
-.sidebar-plain-dock .soundkeeper-dashboard-dock > .soundkeeper-dock-sources > span {
+.sidebar-plain-dock .soundkeeper-dock-line > span {
   line-height:   1.2;
   max-width:     100%;
   white-space:   nowrap;
@@ -114,18 +121,50 @@
   text-overflow: ellipsis;
 }
 
-/* How the pool was built, one chip tall across the dock: one line, the font
-   capped so its 1.2em line box fits the chip, as the filter's field is. */
-.sidebar-plain-dock .soundkeeper-dashboard-dock > .soundkeeper-dock-sources {
+/* The dock's line of text (how the pool was built; what ThockQuest's choice
+   would do): in the phone's bar one section row's button tall, in the
+   desktop's grid one chip tall. The font is capped so its 1.2em line box
+   fits, as the filter's field is. */
+.soundkeeper-dock-bar {
+  margin-bottom: var(--spacing-regular);
+}
+
+/* --dock-bar-height is what a bar whose text gives way to the number keys
+   (InfoBar.tsx) keeps free for them: two rows of a section row's buttons. */
+.soundkeeper-dock-bar > .sidebar-section-row {
+  --dock-bar-height: calc(2 * var(--section-row-height) + var(--toolbar-options-gap));
+  gap: var(--toolbar-options-gap);
+}
+
+/* In the bar the line stands straight on it, with no surface of its own (Joe,
+   2026-12-31). Where it is a button, the bar shows the press for it. */
+.soundkeeper-dock-bar > .sidebar-section-row > .soundkeeper-dock-line {
+  --dock-line-height: var(--section-row-height);
+  flex:       1 1 auto;
+  min-width:  0;
+  height:     var(--dock-line-height);
+  border:     none;
+  outline:    none;
+  background: none;
+  box-shadow: none;
+}
+
+.soundkeeper-dock-bar > .sidebar-section-row:has(> .ui-btn.is-active, > .ui-btn[data-pressed]) {
+  border-color: var(--btn-border-active);
+  box-shadow:   var(--box-shadow-inverted-harsh-active);
+  outline:      var(--edge-outline);
+}
+
+.sidebar-plain-dock .options-curve-cell.soundkeeper-dock-line {
   display:         flex;
   align-items:     center;
   justify-content: center;
-  font-size:       min(calc(15px * var(--ui-font-scale)), calc((var(--dock-chip) - 2px) / 1.2));
+  font-size:       min(calc(15px * var(--ui-font-scale)), calc((var(--dock-line-height, var(--dock-chip)) - 2px) / 1.2));
   padding:         0 var(--spacing-large);
   overflow:        hidden;
 }
 
-.sidebar-plain-dock .soundkeeper-dashboard-dock > .soundkeeper-dock-sources > span {
+.sidebar-plain-dock .soundkeeper-dock-line > span {
   min-width: 0;
 }
 
@@ -152,15 +191,6 @@
   text-align: left;
 }
 
-/* Text faces in the dock (the info dock's values) at the
-   size of the soundscape's name in the dock, never wrapped. */
-.sidebar-plain-dock .soundkeeper-dashboard-dock > .soundkeeper-dock-text {
-  font-size:            calc(15px * var(--ui-font-scale));
-  font-variant-numeric: tabular-nums;
-  line-height:          1;
-  white-space:          nowrap;
-}
-
 /* A running timer's time left (compactRemaining): the number over its unit
    ("hours", "mins", "secs") at 60%, filling the play button whatever the UI
    font size, sized from the button's own box (a size container) less
@@ -169,7 +199,7 @@
    number is 1.28em (Nova Mono) and the widest unit 2.28em x 0.6 = 1.37em
    ("hours" in Geo), so the width is divided by 1.4: the largest size that
    keeps the margin in every font. */
-.sidebar-plain-dock .soundkeeper-dashboard-dock > .soundkeeper-dock-transport {
+.sidebar-plain-dock .soundkeeper-dashboard-dock .soundkeeper-dock-transport {
   container-type: size;
 }
 .soundkeeper-dock-transport-time {
@@ -185,10 +215,29 @@
   font-size: 0.6em;
 }
 
-/* The desktop's soundstage grid: the six factory soundstages, three to a half row. */
+/* Keep the shared row numbers while removing the phone's slider row and gap. */
+.soundkeeper-dashboard-dock[data-desktop] {
+  grid-template-rows: 0;
+  margin-top: calc(-1 * var(--toolbar-options-gap));
+}
+
+.soundkeeper-dock-playback {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: var(--toolbar-options-gap);
+}
+
+.soundkeeper-dock-tools {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.soundkeeper-dock-stages {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.soundkeeper-dock-tools,
 .soundkeeper-dock-stages {
   display:               grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
   grid-template-rows:    repeat(2, minmax(0, 1fr));
   gap:                   var(--toolbar-options-gap);
   /* Its chips are half a dock row tall, so their faces are sized from the
@@ -196,6 +245,7 @@
   container-type:        size;
 }
 
+.sidebar-plain-dock .soundkeeper-dock-tools > *,
 .sidebar-plain-dock .soundkeeper-dock-stages > * {
   font-size:    min(18px, 28cqh);
   width:        100%;
@@ -204,29 +254,28 @@
   aspect-ratio: auto;
 }
 
-/* The info dock (InfoDock.tsx): the touched control's name and description
-   over four chip rows, then a half-height row of minus, plus, the value and
-   the close button. The text area keeps its height whatever it holds, so the
-   content pane does not move between one control and the next. */
-.sidebar-plain-dock .soundkeeper-info-text {
+/* The context bar (InfoBar.tsx): text over the whole width, two lines tall whatever
+   it says, so the page does not move between one control and the next. */
+.soundkeeper-info-text {
   display:         flex;
-  flex-direction:  column;
-  gap:             var(--spacing-small, 4px);
-  padding:         var(--spacing-regular) var(--spacing-large);
+  align-items:     center;
+  justify-content: center;
+  flex:            1 1 auto;
+  min-width:       0;
+  height:          var(--dock-bar-height);
   overflow:        hidden;
-  font-size:       calc(13px * var(--ui-font-scale));
-  line-height:     1.35;
   color:           var(--color-text-80);
+  font-size:       calc(12px * var(--ui-font-scale));
+  line-height:     1.25;
+  text-align:      center;
+  white-space:     normal;
 }
 
-.soundkeeper-info-title {
-  font-size:   calc(15px * var(--ui-font-scale));
-  font-weight: 600;
-  color:       var(--color-text);
-}
-
-.soundkeeper-info-description {
-  font-style: italic;
+.soundkeeper-info-text > span {
+  display:            -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow:           hidden;
 }
 
 /* The audio outputs (OutputPicker.tsx), the dashboard's page: six columns

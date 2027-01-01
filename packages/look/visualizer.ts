@@ -3,7 +3,7 @@ import { GLAZE_RAY_NEAREST } from './glaze'
  * The visualizer: elements of the look that follow the playing music.
  * Independent BLOCKS, each following the trackers through its own mix with
  * its own timing: the active editor's EDGE (an inner shadow); and the
- * PANE (the box outlines in the edit view, a flat wash of colour anywhere else);
+ * PANE (the box outlines in the edit view); the reader's TEXT;
  * plus the visualizer mode's own scene (`VisualizerImmersive`).
  *
  * The cut between what is GLOBAL and what belongs to a LAYOUT: how the
@@ -159,8 +159,17 @@ export interface VisualizerGridBeat {
   edge: VisualizerEdgeChannel
   /** The edit view's pane: a copy of the box outlines over the grid's own. */
   editorPane: VisualizerChannel
-  /** The render (reader) view's pane: a flat wash of the pane colour over the editor, which has no grid there. */
-  readerPane: VisualizerChannel
+  /** The reader's text, which has no grid to light: a hit adds to its opacity (`--reader-text-lift`, reader.css). */
+  readerText: VisualizerChannel
+}
+
+/**
+ * How much of a block shows, 0..1, at a response (0..1) while music plays:
+ * a positive effect adds a hit's share, a negative one rests at |effect| and
+ * a hit takes it away (`VisualizerChannel.effect`).
+ */
+export function blockOpacity(effect: number, response: number): number {
+  return effect < 0 ? -effect * (1 - response) : effect * response
 }
 
 export interface VisualizerPaneModes {
@@ -460,23 +469,18 @@ export const DEFAULT_VISUALIZER_PANE: VisualizerChannel = {
  */
 const DEFAULT_SAVED_EDGE: VisualizerEdgeChannel = { ...DEFAULT_VISUALIZER_EDGE, fallSec: 0.5, spreadPx: 10, blurPx: 200 }
 const DEFAULT_SAVED_PANE: VisualizerChannel = { ...DEFAULT_VISUALIZER_PANE, effect: 0.7, shape: -0.2, fallSec: 0.3 }
+/** The same in light and dark. */
+const DEFAULT_GRID_BEAT: VisualizerGridBeat = {
+  edge: { ...DEFAULT_SAVED_EDGE, effect: 0.3, shape: 0.5, fallSec: 1, spreadPx: 5, blurPx: 50 },
+  editorPane: { ...DEFAULT_SAVED_PANE, effect: 0.2, shape: 0.5, fallSec: 0.5 },
+  readerText: { ...DEFAULT_SAVED_PANE, effect: 0.5, shape: 0.5, fallSec: 0.5 },
+}
 
 export const DEFAULT_VISUALIZER: VisualizerSettings = {
   spectrumSoundscape: true,
   trackers: DEFAULT_VISUALIZER_TRACKERS,
   responseDb: 5,
-  grid: {
-    dark: {
-      edge: { ...DEFAULT_SAVED_EDGE, effect: 0.12, spreadPx: 0, blurPx: 30 },
-      editorPane: { ...DEFAULT_SAVED_PANE, effect: 0.05 },
-      readerPane: { ...DEFAULT_SAVED_PANE, effect: 0.05 },
-    },
-    light: {
-      edge: { ...DEFAULT_SAVED_EDGE, effect: 0.2, spreadPx: 0, blurPx: 30 },
-      editorPane: { ...DEFAULT_SAVED_PANE, effect: 0.3 },
-      readerPane: { ...DEFAULT_SAVED_PANE, effect: 0.3 },
-    },
-  },
+  grid: { light: DEFAULT_GRID_BEAT, dark: DEFAULT_GRID_BEAT },
   edge: DEFAULT_SAVED_EDGE,
   pane: {
     dark: { ...DEFAULT_SAVED_PANE, effect: 0.3 },
@@ -501,7 +505,7 @@ export const DEFAULT_VISUALIZER: VisualizerSettings = {
 export interface VisualizerColors {
   /** The active editor's edge (an inner shadow). */
   edge: string
-  /** The pane: the box outlines in the edit view, a flat wash anywhere else. */
+  /** The pane: the box outlines in the edit view. */
   pane: string
   /** The grid wave in the visualizer mode (apps/notes's GridWave.tsx). */
   wave: string
@@ -756,8 +760,8 @@ export function sanitizeVisualizer(input: unknown): VisualizerSettings {
     // mode's (2026-11-07) had one edge and one pane for both. The pane was
     // shared across light and dark modes too, so both legacy copies match.
     grid: sanitizeGridBeatModes(source.grid, {
-      light: { edge, editorPane: pane.light, readerPane: pane.light },
-      dark: { edge, editorPane: pane.dark, readerPane: pane.dark },
+      light: { edge, editorPane: pane.light, readerText: d.grid.light.readerText },
+      dark: { edge, editorPane: pane.dark, readerText: d.grid.dark.readerText },
     }, d.grid),
     edge,
     pane,
@@ -768,7 +772,7 @@ export function sanitizeVisualizer(input: unknown): VisualizerSettings {
 }
 
 /**
- * Grid Beat switched off: its three effects (edge, editor pane, reader pane)
+ * Grid Beat switched off: its three effects (edge, editor pane, reader text)
  * at zero in both modes, their other settings kept. Zero effects ARE the
  * off switch: no block subscribes, so nothing is analysed for them.
  */
@@ -776,7 +780,7 @@ export function withGridBeatOff(settings: VisualizerSettings): VisualizerSetting
   const off = (mode: VisualizerGridBeat): VisualizerGridBeat => ({
     edge: { ...mode.edge, effect: 0 },
     editorPane: { ...mode.editorPane, effect: 0 },
-    readerPane: { ...mode.readerPane, effect: 0 },
+    readerText: { ...mode.readerText, effect: 0 },
   })
   return { ...settings, grid: { light: off(settings.grid.light), dark: off(settings.grid.dark) } }
 }
@@ -802,7 +806,7 @@ function sanitizeGridBeat(input: unknown, d: VisualizerGridBeat): VisualizerGrid
   return {
     edge: sanitizeEdgeChannel(source.edge, d.edge),
     editorPane: sanitizeChannel(source.editorPane, d.editorPane),
-    readerPane: sanitizeChannel(source.readerPane, d.readerPane),
+    readerText: sanitizeChannel(source.readerText, d.readerText),
   }
 }
 

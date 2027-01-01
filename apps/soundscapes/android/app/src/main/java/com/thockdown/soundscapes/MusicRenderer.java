@@ -55,7 +55,8 @@ final class MusicRenderer {
         /** A catalog edit made here (`editCatalog`) produced this catalog: store it and tell the page. */
         void onCatalogEdited(String catalogJson);
 
-        void onFailure(String message);
+        /** The renderer stopped, saying why. `unopenedSong`: the song the listener picked, when that is what could not be opened; null otherwise. */
+        void onFailure(String message, Integer unopenedSong);
 
         /**
          * The pool has no song left: the renderer has purged the song and
@@ -229,6 +230,15 @@ final class MusicRenderer {
         });
     }
 
+    /** A change to the catalog given last (musicLibrary.ts's CatalogChange as JSON). */
+    void changeCatalog(String changeJson) {
+        post(() -> {
+            isolate.evaluateJavaScriptAsync("musicCatalogChange(" + JSONObject.quote(changeJson) + ")").get();
+            queued();
+            followPool();
+        });
+    }
+
     /**
      * Which songs play (musicSandbox.ts's musicSelect, null to leave them)
      * and the soundstage (null to leave it), changed away from the page AS ONE
@@ -295,7 +305,6 @@ final class MusicRenderer {
         boolean any = "true".equals(isolate.evaluateJavaScriptAsync("musicPoolHolds(-1)").get());
         if (waitingForPool) {
             if (!any) return;
-            waitingForPool = false;
             // Cued while the lane is paused and silent, ready for the next
             // play; a refill never starts playback by itself.
             cutTo(next(null), 0);
@@ -370,7 +379,12 @@ final class MusicRenderer {
         listener.onRanOut(song.id);
     }
 
-    /** The pool emptied (poolEmptied): it starts again when the pool has a song. */
+    /**
+     * The renderer holds no song (poolEmptied), so the pool's next change cues
+     * one. Cleared where a song starts (startSong), whatever started it: left
+     * standing over a song that play or a tap had started since, it made the
+     * next change of the pool, a filter removed, replace that song.
+     */
     private boolean waitingForPool = false;
 
 
@@ -427,14 +441,16 @@ final class MusicRenderer {
         firstSongId = songId;
     }
 
-    /** Start with `songId`, chosen from a list, from its start: played as a choice is (`choose`), pooled or not. */
-    void cueChosen(int songId) {
+    /** Start with `songId`, chosen from a list, from its start: played as a choice is (`choose`, with its `picked`), pooled or not. */
+    void cueChosen(int songId, boolean picked) {
         firstChosen = true;
+        firstPicked = picked;
         firstSeconds = 0;
         firstSongId = songId;
     }
 
     private volatile boolean firstChosen = false;
+    private volatile boolean firstPicked = false;
 
     private Command firstHome;
 
@@ -455,7 +471,6 @@ final class MusicRenderer {
                     empty.run();
                     return;
                 }
-                waitingForPool = false;
                 Song song;
                 if ("next".equals(choice)) song = next(null);
                 else {
@@ -486,7 +501,7 @@ final class MusicRenderer {
             Song song = songFrom(isolate.evaluateJavaScriptAsync("musicChoose(" + cued + ", -1)").get());
             rotated();
             if (song != null) {
-                startSong(song, 0);
+                startSong(song, 0, true, firstPicked);
                 return;
             }
         }
@@ -569,8 +584,11 @@ final class MusicRenderer {
         });
     }
 
-    /** Play `songId`, chosen from the list, now: it goes to the queue's head and the song left back in (musicPool.ts's choose). */
-    void choose(int songId) {
+    /**
+     * Play `songId`, chosen from the list, now: it goes to the queue's head and the song left back in (musicPool.ts's choose).
+     * `picked`: the listener asked for this very song, so no other stands in for it (startSong).
+     */
+    void choose(int songId, boolean picked) {
         traceStep("choose " + songId);
         stepsWaiting.incrementAndGet();
         post(() -> {
@@ -578,7 +596,7 @@ final class MusicRenderer {
             if (stage == null) return;
             trace("command runs");
             Integer from = current();
-            stepTo(songFrom(isolate.evaluateJavaScriptAsync("musicChoose(" + songId + ", " + (from == null ? -1 : from) + ")").get()));
+            cutTo(songFrom(isolate.evaluateJavaScriptAsync("musicChoose(" + songId + ", " + (from == null ? -1 : from) + ")").get()), 0, picked);
             rotated();
         });
     }
@@ -632,10 +650,14 @@ final class MusicRenderer {
      * slice of the new song could reach the output ahead of that resume.
      */
     private void cutTo(Song song, double seconds) throws Exception {
+        cutTo(song, seconds, false);
+    }
+
+    private void cutTo(Song song, double seconds, boolean picked) throws Exception {
         // Any start ends a song's running out (handOver) and the pause after it (ranOutPlayed).
         ranOut = null;
         resumeSong = null;
-        startSong(song, seconds);
+        startSong(song, seconds, true, picked);
         steppedId = decoding == null ? null : decoding.id;
         short[] first = decoder == null ? new short[0] : decodeBatch();
         trace("first batch decoded before the cut");
@@ -661,7 +683,7 @@ final class MusicRenderer {
     /** The pool's pick after `previousId` (null at the start), counting it as played. */
     private Song next(Integer previousId) throws Exception {
         Song song = songFrom(isolate.evaluateJavaScriptAsync("musicNext(" + (previousId == null ? -1 : previousId) + ")").get());
-        trace("picked " + (song == null ? "nothing" : "song " + song.id));
+        if (song == null || tracesFailures()) trace("picked " + (song == null ? "nothing" : "song " + song.id));
         // A pick that finds nothing is a silent decline: say why, once per renderer.
         if (song == null && !poolReported) {
             poolReported = true;
@@ -724,7 +746,9 @@ final class MusicRenderer {
         }
         if (rotationOwed) {
             rotationOwed = false;
-            listener.onRotation(isolate.evaluateJavaScriptAsync("musicRotationJson()").get());
+            // Empty when the move left every song in its place, as each one in folder or artist order does.
+            String rotation = isolate.evaluateJavaScriptAsync("musicRotationChanged()").get();
+            if (!rotation.isEmpty()) listener.onRotation(rotation);
             return true;
         }
         if (queueOwed) {
@@ -869,27 +893,35 @@ final class MusicRenderer {
 
     /**
      * Start `song` at `seconds`, passing over songs that cannot be opened.
-     * When nothing is left: a start that was ASKED for (play, a step, a seek)
-     * stops the music, saying why; a song's natural end leaves the stream to
-     * end (`musicEnd`), so the tail already rendered still plays out.
+     * When nothing is left the music stops, saying why: at once for a start
+     * that was ASKED for (play, a step, a seek), and at a song's natural end
+     * once the tail already rendered has played out (`nothingLeft`).
+     *
+     * A song the listener PICKED (`picked`: tapped in a list, or in the car's
+     * queue) is never replaced by another: when it cannot be opened the music
+     * stops and names it (Joe, 2026-12-23).
      */
     private void startSong(Song song, double seconds) throws Exception {
-        startSong(song, seconds, true);
+        startSong(song, seconds, true, false);
     }
 
-    private void startSong(Song song, double seconds, boolean asked) throws Exception {
+    private void startSong(Song song, double seconds, boolean asked, boolean picked) throws Exception {
         closeDecoder();
         cued = false;
         ended = false;
+        nothingLeft = null;
+        if (asked) unheardInRow = 0;
         Exception unplayable = null;
         int passedOver = 0;
         int tries = MAX_UNPLAYABLE;
+        failuresInRow = 0;
         for (; song != null && passedOver < tries; passedOver += 1) {
             decoding = song;
             uris.put(song.id, song.uri);
             try {
-                trace("opening " + song.uri);
+                if (tracesFailures()) trace("opening " + song.uri);
                 decoder = seconds == 0 ? takePrepared(song) : null;
+                openedAhead = decoder != null;
                 if (decoder != null) {
                     trace("decoder open (opened ahead)");
                 } else {
@@ -897,11 +929,18 @@ final class MusicRenderer {
                     trace("decoder open");
                 }
                 cueOffsetFrames = Math.round(seconds * output.sampleRate);
+                pickUnheard = picked;
+                waitingForPool = false;
                 openOwed = true;
+                endFailures(unplayable);
                 return;
             } catch (Exception error) {
+                if (failuresInRow == 0) PlaybackLog.add("music renderer: " + heldGrants());
+                if (tracesFailures()) trace("could not open song " + song.id + ": " + error);
+                failuresInRow += 1;
                 // A song that cannot be decoded is passed over, as if it had played.
                 closeDecoder();
+                if (picked) throw new PickNotOpened(song.id, "Song " + song.id + " was picked and could not be opened (" + heldGrants() + "): " + error);
                 // Every song of the pool may be tried once: a run of unplayable files
                 // (a whole album in a format that cannot be decoded) longer than a
                 // fixed count stopped the music while playable songs were left.
@@ -912,8 +951,18 @@ final class MusicRenderer {
             }
         }
         decoding = null;
-        if (!asked) return;
-        if (unplayable == null) {
+        endFailures(unplayable);
+        // Songs in a row could not be opened. Rendering on would play silence with the
+        // clock of the last song heard running on past its end (a playing
+        // lane, a peak of 0), so the music stops, saying why.
+        NothingToPlay nothing = unplayable == null ? null
+            : new NothingToPlay("Nothing to play: " + passedOver + " songs in a row could not be opened (" + heldGrants() + "), the last with " + unplayable);
+        if (!asked) {
+            // At a song's natural end the tail already rendered plays out first (run).
+            nothingLeft = nothing;
+            return;
+        }
+        if (nothing == null) {
             // The POOL is empty (no active set, a filter nothing matches, a
             // library still loading): not a failure but a state the listener
             // can leave, so the music WAITS for the pool rather than closing,
@@ -922,10 +971,51 @@ final class MusicRenderer {
             poolEmptied();
             return;
         }
-        // Songs in a row could not be opened. Rendering on would play silence with the
-        // clock of the last song heard running on past its end (a playing
-        // lane, a peak of 0), so the music stops, saying why.
-        throw new NothingToPlay("Nothing to play: " + passedOver + " songs in a row could not be opened, the last with " + unplayable);
+        throw nothing;
+    }
+
+    /** Why the music stops once what is already rendered has played out: no further song could be played; null while one can. */
+    private NothingToPlay nothingLeft = null;
+    /** Songs in a row that opened and gave no audio at all (songEnded); a song heard ends the count. */
+    private int unheardInRow = 0;
+    /** The song being decoded was picked by the listener and has given no audio yet: it is named rather than passed over (startSong). */
+    private boolean pickUnheard = false;
+    /** The decoder of the song being decoded failed midway: the song ends there, as if its audio did. */
+    private RuntimeException decodeFailure = null;
+    /** Whether the song being decoded came from prepareNext and has had no open of its own. */
+    private boolean openedAhead = false;
+
+    private boolean songOver() {
+        return decodeFailure != null || decoder.finished();
+    }
+
+    /** Songs in a row startSong could not open, while it looks for one that opens; 0 otherwise. */
+    private int failuresInRow = 0;
+
+    /**
+     * How many failures in a row are traced song by song. A run can be the
+     * whole library, and traced in full it pushed what came before it, its
+     * cause included, out of the Playback log; the rest is one line (endFailures).
+     */
+    private static final int FAILURES_TRACED = 5;
+
+    private boolean tracesFailures() {
+        return failuresInRow < FAILURES_TRACED;
+    }
+
+    /** A run of failures is over, by a song that opened or by giving up: how long it was, if not already traced in full. */
+    private void endFailures(Exception last) {
+        if (!tracesFailures()) trace("passed over " + failuresInRow + " songs in a row, the last with " + last);
+        failuresInRow = 0;
+    }
+
+    /** How many folders and files the system still lets the app read: none, with songs in the library, is a lost permission. */
+    private String heldGrants() {
+        int held = 0;
+        for (android.content.UriPermission grant : context.getContentResolver().getPersistedUriPermissions()) {
+            if (grant.isReadPermission()) held += 1;
+        }
+        return held + " read grants held";
     }
 
     private int poolSize() throws Exception {
@@ -943,6 +1033,16 @@ final class MusicRenderer {
         }
     }
 
+    /** The song the listener picked could not be opened; the renderer stops and the session names it (MusicSession's onFailure). */
+    private static final class PickNotOpened extends Exception {
+        final int songId;
+
+        PickNotOpened(int songId, String message) {
+            super(message);
+            this.songId = songId;
+        }
+    }
+
     /** One low-priority thread for every renderer's tag reads: they wait, playback does not. */
     private static final java.util.concurrent.ExecutorService TAGS = java.util.concurrent.Executors.newSingleThreadExecutor(runnable -> {
         Thread thread = new Thread(runnable, "music-tags");
@@ -950,14 +1050,16 @@ final class MusicRenderer {
         return thread;
     });
 
-    /** The last song whose tag read was queued (by prepareNext ahead of time, or by startSong). */
-    private Song tagsQueued = null;
+    /** How many reads the session still has when another arrives: its `covers` keeps three. */
+    private static final int TAGS_KEPT = 3;
+    /** The songs whose tag reads were queued last: the one decoding and the next are asked for on every seek and restart. */
+    private final java.util.ArrayDeque<Song> tagsQueued = new java.util.ArrayDeque<>();
 
-    /** Queues `song`'s tag and cover read on the TAGS thread, unless it is the read queued last. */
+    /** Queues `song`'s tag and cover read on the TAGS thread, unless it is one of the reads queued last. */
     private void readTags(Song song) {
-        Song queued = tagsQueued;
-        if (queued != null && queued.id == song.id && queued.uri.equals(song.uri)) return;
-        tagsQueued = song;
+        for (Song queued : tagsQueued) if (queued.id == song.id && queued.uri.equals(song.uri)) return;
+        tagsQueued.add(song);
+        if (tagsQueued.size() > TAGS_KEPT) tagsQueued.remove();
         TAGS.execute(() -> {
             android.graphics.Bitmap[] cover = new android.graphics.Bitmap[1];
             JSONObject tags = fileTags(song.uri, cover);
@@ -998,13 +1100,15 @@ final class MusicRenderer {
             }
         }
         // A format the platform cannot read has no length from its retriever: the fallback decoder's container states it.
-        if (!tags.has("durationSec") && !SongFormats.platformDecodes(context, uri)) {
-            try (FallbackSongDecoder fallback = new FallbackSongDecoder(context, uri, 0)) {
-                double sec = fallback.frames() / (double) fallback.sampleRate();
-                if (sec > 0 && sec < 86400) tags.put("durationSec", sec);
-            } catch (Exception unreadable) {
-                // No length.
+        try {
+            if (!tags.has("durationSec") && !SongFormats.platformDecodes(context, uri)) {
+                try (FallbackSongDecoder fallback = new FallbackSongDecoder(context, uri, 0)) {
+                    double sec = fallback.frames() / (double) fallback.sampleRate();
+                    if (sec > 0 && sec < 86400) tags.put("durationSec", sec);
+                }
             }
+        } catch (Exception unreadable) {
+            // No length.
         }
         return tags;
     }
@@ -1051,6 +1155,7 @@ final class MusicRenderer {
     private void closeDecoder() {
         if (decoder != null) decoder.close();
         decoder = null;
+        decodeFailure = null;
     }
 
     /**
@@ -1061,6 +1166,10 @@ final class MusicRenderer {
      * more than the audio lasted, so the decoding fell behind the playhead
      * after the first chunks and the music played nothing, its playhead
      * running on through the silence.
+     *
+     * A decoder that fails midway (a damaged file, a codec the system took
+     * back) ends its song there: what it decoded is played and the next song
+     * follows, rather than the failure ending the music.
      */
     private short[] decodeBatch() {
         long target = Math.round((cued ? DECODE_BATCH_SEC : firstBatchSec()) * decoder.sampleRate()) * 2;
@@ -1068,8 +1177,15 @@ final class MusicRenderer {
         int total = 0;
         int idle = 0;
         int emptyPolls = 0;
-        while (total < target && !decoder.finished() && idle < MAX_IDLE_DEQUEUES) {
-            short[] part = decoder.next();
+        while (total < target && !songOver() && idle < MAX_IDLE_DEQUEUES) {
+            short[] part;
+            try {
+                part = decoder.next();
+            } catch (RuntimeException failed) {
+                decodeFailure = failed;
+                PlaybackLog.add("music renderer: song " + decoding.id + " stopped decoding, ended there: " + failed);
+                break;
+            }
             if (part.length == 0) {
                 idle += 1;
                 emptyPolls += 1;
@@ -1107,6 +1223,8 @@ final class MusicRenderer {
         if (samples.length > 0) {
             if (!cued) {
                 cued = true;
+                unheardInRow = 0;
+                pickUnheard = false;
                 isolate.evaluateJavaScriptAsync("musicSong(" + decoding.id + ", " + decoder.sampleRate() + ", " + cueOffsetFrames + ")").get();
             }
             byte[] bytes = new byte[samples.length * 2];
@@ -1120,11 +1238,35 @@ final class MusicRenderer {
                 trace("first decoded audio handed to the sandbox");
             }
         }
-        if (decoder.finished()) {
+        if (songOver()) {
+            if (!cued && openedAhead && decodeFailure != null) {
+                // The system may have taken the decoder while it waited, opened ahead: the song itself is given its try.
+                openedAhead = false;
+                closeDecoder();
+                try {
+                    decoder = SongStream.open(context, decoding.uri, 0);
+                    trace("decoder opened again");
+                    return;
+                } catch (Exception unopenable) {
+                    decodeFailure = new RuntimeException(unopenable);
+                }
+            }
+            if (!cued) {
+                String why = decodeFailure == null ? "it holds no audio" : decodeFailure.toString();
+                if (pickUnheard) throw new PickNotOpened(decoding.id, "Song " + decoding.id + " was picked and could not be decoded: " + why);
+                unheardInRow += 1;
+                // The whole pool has been tried and none of it decodes: stop rather than go round it for ever in silence.
+                if (unheardInRow >= Math.max(MAX_UNPLAYABLE, poolSize())) {
+                    nothingLeft = new NothingToPlay("Nothing to play: " + unheardInRow + " songs in a row could not be decoded, the last with " + why);
+                    closeDecoder();
+                    decoding = null;
+                    return;
+                }
+            }
             Song after = next(decoding.id);
             // Nothing follows (the pool is empty): this song RUNS OUT, its tail playing to its end (ranOutPlayed).
             if (after == null) ranOut = decoding;
-            startSong(after, 0, false);
+            startSong(after, 0, false, false);
         }
     }
 
@@ -1204,6 +1346,7 @@ final class MusicRenderer {
                 long[] step = handle(isolate.evaluateJavaScriptAsync(
                     "musicStep(" + played + ", " + MAX_CHUNKS_PER_STEP + ", " + (output.committedSec() + SPLICE_SLACK_SEC) + ", " + heard + ")").get(), heard);
                 if (ranOut != null && ended && step[1] <= 0) ranOutPlayed();
+                if (nothingLeft != null && ended && step[1] <= 0) throw nothingLeft;
                 // RENDERING COMES FIRST: a step that stopped at its cap has
                 // input left to render, and the output is fed before the
                 // decoder runs further ahead. Decoding after every step
@@ -1234,9 +1377,10 @@ final class MusicRenderer {
         } catch (Exception error) {
             // Where it was thrown, so a failure read off the Debugging section names its line.
             StackTraceElement[] trace = error.getStackTrace();
-            if (running) listener.onFailure(error instanceof NothingToPlay
+            if (running) listener.onFailure(error instanceof NothingToPlay || error instanceof PickNotOpened
                 ? error.getMessage()
-                : "Music renderer stopped: " + error + (trace.length > 0 ? " at " + trace[0] : ""));
+                : "Music renderer stopped: " + error + (trace.length > 0 ? " at " + trace[0] : ""),
+                error instanceof PickNotOpened ? ((PickNotOpened) error).songId : null);
         } finally {
             closeDecoder();
             synchronized (preparedLock) {

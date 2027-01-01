@@ -1,13 +1,16 @@
+import { memoWithStableCallbacks } from '@thockdown/interaction/stableProps'
+import { noteById } from '@thockdown/notes/store/noteById'
 import { encodeTooltip } from '@thockdown/interaction/tooltipContent'
 import { ImageOriginPill } from '../imageLibrary/ImageOriginPill'
 import type { CSSProperties, MouseEvent, RefObject } from 'react'
-import type { NoteSummary } from '../shared/noteLifecycle'
-import { isArchivedNote, isDeletedNote } from '../shared/noteLifecycle'
-import { resolveIdentityLabel } from '../shared/tabLabels'
+import type { NoteSummary } from '@thockdown/notes/store/noteLifecycle'
+import { isArchivedNote, isDeletedNote } from '@thockdown/notes/store/noteLifecycle'
+import { resolveIdentityLabel } from '@thockdown/notes/store/tabLabels'
 import { InlinePillOrInput } from '../shared/InlinePillOrInput'
 import { TEMP_TAB_PIN_HOLD_MS, type UseSectionTabsResult } from './useSectionTabs'
-import type { EscapeMenuModeChrome } from '../escapeMenu/escapeMenuContract'
+import type { EscapeMenuModeChrome } from '@thockdown/interaction/escapeMenu/escapeMenuContract'
 import { EscapeMenuReadouts } from '../escapeMenu/EscapeMenuStatus'
+import { onPressLeave } from '@thockdown/interaction/holdTiming'
 import { armPointerDrag } from '@thockdown/interaction/pointerDrag'
 
 export interface SectionTabBarProps {
@@ -115,7 +118,7 @@ export interface SectionTabBarProps {
  * entirely prop-driven (the hooks it depends on are called in App.tsx and
  * handed down as `tabs`); becoming section-scoped internally is a later step.
  */
-export function SectionTabBar({
+export const SectionTabBar = memoWithStableCallbacks(function SectionTabBar({
   tabs,
   tabbarGridRef,
   isSidebarVisible,
@@ -176,6 +179,7 @@ export function SectionTabBar({
     handleTabPointerDown,
     handleTabPointerUp,
     handleTempTabPointerDown,
+    clearTabHoldTimer,
     clearTempTabHoldTimer,
     handleTabDragStart,
     handleTabDragEnd,
@@ -219,7 +223,11 @@ export function SectionTabBar({
       )}
 
       <div className="section-identity-tab-shell">
-          {isEditingSectionName ? (
+          {modeStatus ? (
+            <span className="tag-pill section-identity-tab escape-menu-identity-tab is-inert" data-tooltip={modeStatus.identity ?? modeStatus.title}>
+              <span className="tag-pill-label">{modeStatus.identity ?? modeStatus.title}</span>
+            </span>
+          ) : isEditingSectionName ? (
             <input
               className="tag-pill section-identity-input"
               value={sectionNameDraft}
@@ -244,18 +252,18 @@ export function SectionTabBar({
             <button
               type="button"
               className={`tag-pill section-identity-tab${isSectionPickerOpen ? ' is-active' : ''}`}
-              onClick={modeStatus || isShowingGuide || shownImageId ? undefined : onIdentityClick}
-              data-secondary-press={modeStatus || isShowingGuide || shownImageId ? 'none' : 'action'}
-              onContextMenu={modeStatus || isShowingGuide || shownImageId ? undefined : onIdentityContextMenu}
+              onClick={isShowingGuide || shownImageId ? undefined : onIdentityClick}
+              data-secondary-press={isShowingGuide || shownImageId ? 'none' : 'action'}
+              onContextMenu={isShowingGuide || shownImageId ? undefined : onIdentityContextMenu}
               data-tooltip={
-                modeStatus || isShowingGuide || shownImageId
+                isShowingGuide || shownImageId
                   ? undefined
                   : isShowingUndockedNote
                   ? encodeTooltip({ intention: 'Pick a collection for this note', gestures: [{ press: 'right', intention: `Return to ${sectionName ?? '···'}` }] })
                   : encodeTooltip({ intention: 'Pick a collection for this slot', gestures: [{ press: 'right', intention: 'Rename this collection' }] })
               }
             >
-              <span className="tag-pill-label">{modeStatus ? modeStatus.title : isShowingGuide ? 'User Guide' : shownImageId ? 'Image' : (isShowingUndockedNote ? '' : (sectionName ?? '···'))}</span>
+              <span className="tag-pill-label">{isShowingGuide ? 'User Guide' : shownImageId ? 'Image' : (isShowingUndockedNote ? '' : (sectionName ?? '···'))}</span>
             </button>
           )}
       </div>
@@ -267,7 +275,6 @@ export function SectionTabBar({
               aria-live="polite"
               ref={tabsStrip.ref}
               onScroll={tabsStrip.onScroll}
-              onWheel={tabsStrip.onWheel}
               onDrop={handleTabsContainerDrop}
             >
               {/* An undocked note shows an empty strip: it is in no collection,
@@ -319,6 +326,7 @@ export function SectionTabBar({
                         onClick={() => onSectionPickerCandidateClick(candidate.id)}
                         data-secondary-press="action"
                         onContextMenu={(event) => onSectionPickerCandidateContextMenu(event, candidate.id)}
+                        // mouse-default: ends the primed state, which a finger's lift must leave in place
                         onMouseLeave={() => onSectionPickerCandidateMouseLeave(candidate.id)}
                         data-tooltip={isDeletionPrimed ? `Confirm deleting "${candidate.name}"` : `Open "${candidate.name}"`}
                       >
@@ -341,7 +349,7 @@ export function SectionTabBar({
                     <span className="fa-solid fa-file" aria-hidden="true" />
                   </div>
                   {tempTabNoteId ? (() => {
-                    const note = notes.find((entry) => entry.id === tempTabNoteId)
+                    const note = noteById(notes, tempTabNoteId)
                     const { text: label, isAssigned } = resolveIdentityLabel(note?.assignedId, note?.leadLine)
                     const isGhost = note ? (isArchivedNote(note) || isDeletedNote(note)) : true
                     const isPrimed = unpinPrimedTabNoteId === tempTabNoteId
@@ -376,10 +384,12 @@ export function SectionTabBar({
                             clearTempTabHoldTimer()
                             handleTabPointerUp(event, tempTabNoteId)
                           }}
-                          onMouseLeave={() => {
-                            handleTabMouseLeave(tempTabNoteId)
+                          onPointerLeave={onPressLeave(() => {
+                            clearTabHoldTimer()
                             clearTempTabHoldTimer()
-                          }}
+                          })}
+                          // mouse-default: ends the primed state, which a finger's lift must leave in place
+                          onMouseLeave={() => handleTabMouseLeave(tempTabNoteId)}
                           data-tooltip={
                             isPrimed
                               ? 'Click again to close, or move cursor away to cancel'
@@ -392,7 +402,7 @@ export function SectionTabBar({
                     )
                   })() : null}
                   {pinnedTabs.map((tab, index) => {
-                    const note = notes.find((entry) => entry.id === tab.noteId)
+                    const note = noteById(notes, tab.noteId)
                     const { text: label, isAssigned } = resolveIdentityLabel(note?.assignedId, note?.leadLine)
                     const isGhost = note ? (isArchivedNote(note) || isDeletedNote(note)) : true
                     const isActive = tab.noteId === tabIdentityNoteId
@@ -424,6 +434,8 @@ export function SectionTabBar({
                           data-secondary-press="action"
                           onContextMenu={handleTabContextMenu}
                           onPointerUp={(event) => handleTabPointerUp(event, tab.noteId)}
+                          onPointerLeave={onPressLeave(clearTabHoldTimer)}
+                          // mouse-default: ends the primed state, which a finger's lift must leave in place
                           onMouseLeave={() => handleTabMouseLeave(tab.noteId)}
                           data-tooltip={
                             isPrimed
@@ -507,4 +519,4 @@ export function SectionTabBar({
       ) : null}
     </section>
   )
-}
+})

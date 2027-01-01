@@ -33,7 +33,7 @@ import { hasLeftHoldGrace } from '@thockdown/interaction/holdTiming'
 import { attachRowFingerPan, createRowWheel } from '../scroll/rowWheel'
 import { buildScrollPlanFromCurrentParams, sampleScrollPlan } from '@thockdown/interaction/ScrollCurvePlan'
 import { readNowPlaying } from '../sound/nowPlaying'
-import { songListTitleText, type MusicSongEntry } from '../shared/audioPlayer'
+import { songListTitleText, type ListedSong } from '../shared/audioPlayer'
 import { dropWideGlyphs } from './cellGlyphs'
 import { playFromPoolList, poolFromPlaying, readPoolQueue, subscribePoolQueue } from '../shared/poolQueue'
 import { middleStripOf, setMiddleHoles } from './middleHoles'
@@ -102,7 +102,7 @@ export function SongList({ layout, area, glyphFont }: { layout: VisualizerLayout
     }
 
     /** The pool in queue order from the playing song on (or from its head, when the playing song is not in it). */
-    let songs: MusicSongEntry[] = []
+    let songs: readonly ListedSong[] = []
     let ring = listRing(songs)
     /** The entry in the top slot. */
     let offset = 0
@@ -112,11 +112,14 @@ export function SongList({ layout, area, glyphFont }: { layout: VisualizerLayout
 
     const draw = () => {
       const currentId = readNowPlaying().song?.id
+      // Which characters fit a box is known for certain only once the font has loaded (cellGlyphs.ts).
+      const isFontLoaded = document.fonts.check(glyphFont)
       for (let slot = 0; slot < slots.length; slot += 1) {
         const cells = slots[slot]
         const song = slot < ring.length ? ring[wrapListIndex(offset + slot, ring.length)] : null
         const isCurrent = song !== null && song.id === currentId
-        const key = song ? `${song.id}:${isCurrent}` : ''
+        const title = song ? songListTitleText(song) : ''
+        const key = song ? `${isCurrent}:${isFontLoaded}:${title}` : ''
         if (key === cells.shown) continue
         cells.shown = key
         if (!song) {
@@ -124,7 +127,7 @@ export function SongList({ layout, area, glyphFont }: { layout: VisualizerLayout
           for (const letter of cells.letters) letter.textContent = ''
           continue
         }
-        const { text, closingColumn } = songListEntry(dropWideGlyphs(songListTitleText(song), glyphFont), area.columns)
+        const { text, closingColumn } = songListEntry(dropWideGlyphs(title, glyphFont), area.columns)
         const chars = Array.from(text)
         cells.open.hidden = false
         cells.close.hidden = false
@@ -173,7 +176,6 @@ export function SongList({ layout, area, glyphFont }: { layout: VisualizerLayout
       songs = poolFromPlaying(songs, readNowPlaying().song?.id, 'mix')
       ring = listRing(songs)
       offset = 0
-      for (const cells of slots) cells.shown = '\u0000'
       draw()
     }
     /** Scroll to the playing song, a whole entry at a time on the reader's scroll curve. */
@@ -228,20 +230,23 @@ export function SongList({ layout, area, glyphFont }: { layout: VisualizerLayout
         offset = topSong ? 0 : wrapListIndex(offset, ring.length)
         if (!hovered && returnHomeTimeout === null) travelHome()
       } else {
-        songs = [...next]
+        songs = next
         ring = listRing(songs)
         const naturalAnchor = preservePosition && anchor ? songs.findIndex((song) => song.id === anchor.id) : -1
         if (naturalAnchor >= 0) offset = naturalAnchor
         else if (offset >= ring.length) offset = Math.max(0, ring.length - 1)
         if (!hovered && returnHomeTimeout === null) travelHome()
       }
-      for (const cells of slots) cells.shown = '\u0000'
       draw()
     }
     const unsubscribe = subscribePoolQueue(onQueue)
     onQueue()
 
-    const onEnter = () => {
+    // A finger enters the list before it lands on it, so what it stopped is
+    // kept for the landing: a tap that stops the way home presses nothing.
+    let fingerStoppedTravel = false
+    const onEnter = (event: PointerEvent) => {
+      fingerStoppedTravel = event.pointerType === 'touch' && travel !== null
       hovered = true
       if (returnHomeTimeout !== null) window.clearTimeout(returnHomeTimeout)
       returnHomeTimeout = null
@@ -294,8 +299,14 @@ export function SongList({ layout, area, glyphFont }: { layout: VisualizerLayout
       rowPx: () => boxPx * 2,
       pagePx: () => hit.clientHeight,
       isBlocked: () => false,
+      stoppedTravel: () => {
+        const stopped = fingerStoppedTravel
+        fingerStoppedTravel = false
+        return stopped
+      },
     })
     hit.addEventListener('pointerenter', onEnter)
+    // hover: ends no press; the list turns home once nothing points at it
     hit.addEventListener('pointerleave', onLeave)
     hit.addEventListener('pointerdown', onPress)
 

@@ -33,6 +33,22 @@ public class CatalogDocumentTest {
         assertEquals("mix", document.selection().getString("playMode"));
     }
 
+    @Test public void aChangeReplacesFieldsAndSongsWhereTheyStand() throws Exception {
+        CatalogDocument before = CatalogDocument.of(CATALOG);
+        CatalogDocument after = before.change(new JSONObject("{fields:{playMode:'folder'},without:['tagFilters'],songs:[{id:1,title:'A',likes:2}]}"));
+        JSONObject stored = new JSONObject(after.text());
+        assertEquals("folder", stored.getString("playMode"));
+        assertFalse(stored.has("tagFilters"));
+        assertEquals("[2,1]", stored.getJSONArray("activeSetIds").toString());
+        assertEquals(2, stored.getJSONArray("songs").getJSONObject(0).getInt("likes"));
+        assertEquals("B", stored.getJSONArray("songs").getJSONObject(1).getString("title"));
+        assertEquals(2, after.songs().get(1).getInt("likes"));
+        assertFalse("the document changed in place", before.songs().get(1).has("likes"));
+
+        CatalogDocument selected = after.change(new JSONObject("{fields:{activeSetIds:[1]},without:[],songs:[]}"));
+        assertSame("the songs were copied", after.songs(), selected.songs());
+    }
+
     @Test public void anUnreadableCatalogNamesNothing() {
         assertTrue(CatalogDocument.of("{broken").songs().isEmpty());
     }

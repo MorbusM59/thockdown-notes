@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Verifies the windowed preview (editorSection/previewWindow.ts) against the
+// Verifies the windowed preview (packages/notes/reader/previewWindow.ts) against the
 // virtualized path it is meant to replace, on the same document, in a real
 // browser.
 //
@@ -87,7 +87,8 @@ const INSTALL_HELPERS = () => {
       let best = null
       for (const node of window.__pw.blocks()) {
         const rect = node.getBoundingClientRect()
-        if (rect.bottom > top) { best = Number(node.getAttribute('data-index')); break }
+        // A pixel of slack: a scroll position is a whole pixel, the text's is not.
+        if (rect.bottom > top + 1) { best = Number(node.getAttribute('data-index')); break }
       }
       return best
     },
@@ -258,13 +259,75 @@ async function main() {
     note(maxSpacer < initial.clientHeight * 14, 'spacer stays bounded throughout the scroll',
       `max ${maxSpacer}px = ${(maxSpacer / initial.clientHeight).toFixed(1)} screenfuls`)
 
+    // The texture is printed on the text: grabbing the thumb after the window
+    // has moved must not slip one against the other.
+    const place = (index) => page.evaluate((index) => {
+      const blocks = window.__pw.blocks()
+      const middle = blocks.find((block) => block.getAttribute('data-index') === index) ?? blocks[Math.floor(blocks.length / 2)]
+      return {
+        texture: parseFloat(getComputedStyle(document.querySelector('.markdown-preview-texture')).maskPosition.split(' ')[1]),
+        index: middle.getAttribute('data-index'), top: middle.getBoundingClientRect().top,
+      }
+    }, index)
+    const thumb = await page.locator('.editor-scrollbar-slot-inner .thockdown-scroll-thumb:not(.is-inactive)').first().boundingBox()
+    const grabbedAt = { x: thumb.x + thumb.width / 2, y: thumb.y + thumb.height / 2 }
+    const still = await place()
+    await page.mouse.move(grabbedAt.x, grabbedAt.y)
+    await page.mouse.down()
+    await page.mouse.move(grabbedAt.x, grabbedAt.y + 1)
+    await page.waitForTimeout(150)
+    const held = await place(still.index)
+    await page.mouse.up()
+    await page.waitForTimeout(150)
+    const slip = Math.round((held.texture - still.texture) - (held.top - still.top))
+    note(held.index === still.index, 'a nudge of the thumb keeps the mounted window', `block ${still.index} -> ${held.index}`)
+    note(Math.abs(slip) <= 1, 'the texture stays on the text while the thumb is held', `slipped ${slip}px`)
+
+    // Frame by frame through a wheel spin on a slow machine, where a window
+    // move commits a frame or more after it was asked for: in no frame may the
+    // text step back, nor the texture move by another distance than the text.
+    // Totals cannot show either, since the next frames scroll on.
+    await cdp.send('Emulation.setCPUThrottlingRate', { rate: Math.max(4, args.throttle) })
+    await page.evaluate(() => {
+      window.__pwFrames = []
+      let last = null
+      const tick = () => {
+        const texture = parseFloat(getComputedStyle(document.querySelector('.markdown-preview-texture')).maskPosition.split(' ')[1])
+        const tops = new Map(window.__pw.blocks().map((block) => [block.getAttribute('data-index'), block.getBoundingClientRect().top]))
+        const shared = last && [...tops.keys()].find((index) => last.tops.has(index))
+        if (shared) window.__pwFrames.push({ first: [...tops.keys()][0], text: tops.get(shared) - last.tops.get(shared), texture: texture - last.texture })
+        last = { texture, tops }
+        if (window.__pwFrames) requestAnimationFrame(tick)
+      }
+      requestAnimationFrame(tick)
+    })
+    const pane = await page.locator('.markdown-preview').first().boundingBox()
+    await page.mouse.move(pane.x + pane.width / 2, pane.y + pane.height / 2)
+    for (let notch = 0; notch < 120; notch += 1) {
+      await page.mouse.wheel(0, 300)
+      await page.waitForTimeout(25)
+    }
+    await page.waitForTimeout(1200)
+    const frames = await page.evaluate(() => {
+      const seen = window.__pwFrames
+      window.__pwFrames = null
+      return seen
+    })
+    await cdp.send('Emulation.setCPUThrottlingRate', { rate: args.throttle })
+    const moves = frames.filter((frame, index) => index > 0 && frame.first !== frames[index - 1].first).length
+    note(moves > 5, 'the spin crosses window moves', `${moves} of them in ${frames.length} frames`)
+    const steppedBack = Math.round(Math.max(...frames.map((frame) => frame.text)))
+    note(steppedBack <= 1, 'the text never steps back during a spin', `worst ${steppedBack}px`)
+    const slipped = Math.round(Math.max(...frames.map((frame) => Math.abs(frame.texture - frame.text))))
+    note(slipped <= 1, 'the texture moves with the text in every frame of a spin', `worst ${slipped}px`)
+
     // 4. reachability: a jump far outside the window lands on the right block
     // 4. reachability, through the reader's own control: a click far down the
     // scrollbar track. That is the bridged-journey path, so it also exercises
     // the window re-anchor happening under the curtain
     // (NonQuantizedSmoothScroll's onBridgeCut).
     const before = await page.evaluate(() => window.__pw.indices())
-    const track = await page.$('.thockdown-scroll-track')
+    const track = await page.$('.editor-scrollbar-slot-inner .thockdown-scroll-track')
     if (!track) {
       console.log('SKIP  far jump -- no scrollbar track found')
     } else {

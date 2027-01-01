@@ -1,18 +1,18 @@
 // verify: reads-temp (scripts/verify.mjs, "what a test reads from disk")
 import { DEFAULT_VISUALIZER } from '@thockdown/look/visualizer'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { mkdtempSync, readdirSync, rmSync } from 'node:fs'
+import { mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { StateService } from './stateService'
 import type { PersistedMenuState } from '../src/shared/appState'
 import { UI_FONT_SCALE_MAX, UI_FONT_SCALE_MIN } from '@thockdown/look/uiTypography'
-import { THOCKQUEST } from '../src/adventure/content'
-import { choose, enterEntryScreen, type DirectorDeps } from '../src/adventure/core/director'
-import { emptySave } from '../src/adventure/model/gameState'
-import { ROOT_STAGE_ID, STAGES } from '../src/adventure/stages'
+import { THOCKQUEST } from '@thockdown/adventure/content'
+import { choose, enterEntryScreen, type DirectorDeps } from '@thockdown/adventure/core/director'
+import { emptySave } from '@thockdown/adventure/model/gameState'
+import { ROOT_STAGE_ID, STAGES } from '@thockdown/adventure/stages'
 import { DEFAULT_SOUNDSCAPE_PREFERENCES, SOUNDSCAPE_FACTORY_PRESETS, cloneSettings } from '@thockdown/soundscape/soundscape'
-import { DEFAULT_KEYSTROKE_SOUND_PREFERENCES, FACTORY_KEYSTROKE_SOUNDS } from '../src/shared/keystrokeSounds'
+import { DEFAULT_KEYSTROKE_SOUND_PREFERENCES, FACTORY_KEYSTROKE_SOUNDS } from '@thockdown/keystrokes/keystrokeSounds'
 import { DEFAULT_SOUNDSTAGE_PREFERENCES, NEUTRAL_SOUNDSTAGE } from '@thockdown/visualizer/shared/soundstages'
 import { DEFAULT_FLASH_SHAPE_PREFERENCES, FACTORY_FLASH_SHAPES, FLASH_MATCHING_DEFAULT } from '@thockdown/visualizer/shared/flashing'
 
@@ -261,7 +261,7 @@ describe('StateService app-state field round-trip', () => {
     expect(loaded.menu?.wheelStepLines).toBe(2.7)
   })
 
-  it('round-trips every other boolean menu toggle touched by the same persistMenuStateNow consolidation (App.tsx/CLAUDE.md)', async () => {
+  it('round-trips every other boolean menu toggle', async () => {
     const writer = new StateService(dataRoot)
     await writer.saveAppState({
       selectedNoteId: null,
@@ -468,7 +468,7 @@ describe('StateService app-state field round-trip', () => {
     await new StateService(dataRoot).saveAppState({ selectedNoteId: null, menu: { ...base, features: { visualizer: false }, visualizer } as unknown as PersistedMenuState })
     const off = (await new StateService(dataRoot).loadAppState()).menu?.visualizer
     for (const mode of ['light', 'dark'] as const) {
-      expect([off?.grid[mode].edge.effect, off?.grid[mode].editorPane.effect, off?.grid[mode].readerPane.effect]).toEqual([0, 0, 0])
+      expect([off?.grid[mode].edge.effect, off?.grid[mode].editorPane.effect, off?.grid[mode].readerText.effect]).toEqual([0, 0, 0])
       expect(off?.grid[mode].edge.fallSec).toBe(visualizer.grid[mode].edge.fallSec)
     }
     expect(off?.edge).toEqual(visualizer.edge)
@@ -567,6 +567,25 @@ describe('StateService app-state field round-trip', () => {
     expect(loaded.menu?.musicActiveSlots).toEqual([1, 6, 7])
   })
 
+  it('persists the play preset slots, empty slots and their numbers included', async () => {
+    const settings = { activeSetIds: [1], filter: { query: '', enabled: false }, playMode: 'mix', stage: 'neutral', scene: 'sea', music: 70, ambience: 40, musicOn: true, sceneOn: false }
+    const writer = new StateService(dataRoot)
+    await writer.saveAppState({
+      selectedNoteId: null,
+      menu: {
+        sidebarMode: 'date',
+        selectedMonths: [],
+        selectedYears: [],
+        searchQuery: '',
+        // Anything a preset does not hold is dropped on the way.
+        soundkeeperPlayPresets: [null, { id: 'p2', settings: { ...settings, junk: 'x'.repeat(100) } }, null, { id: 'p4', settings }] as never,
+      },
+    })
+
+    const loaded = await new StateService(dataRoot).loadAppState()
+    expect(loaded.menu?.soundkeeperPlayPresets).toEqual([null, { id: 'p2', settings }, null, { id: 'p4', settings }, null, null])
+  })
+
   it('clearAppState restores factory preferences while preserving user-created presets', async () => {
     const writer = new StateService(dataRoot)
     const savedSoundscape = {
@@ -657,11 +676,13 @@ describe('StateService app-state field round-trip', () => {
           settings: cloneSettings(SOUNDSCAPE_FACTORY_PRESETS[0].settings),
         }],
       },
+      soundkeeperPlayPresets: [null, { id: 'kept', settings: { activeSetIds: [1], filter: { query: '', enabled: false }, playMode: 'mix', stage: 'neutral', scene: 'sea', music: 70, ambience: 40, musicOn: true, sceneOn: true } }],
     })
 
     const loaded = await new StateService(dataRoot).loadAppState()
     expect(loaded.menu?.soundscapes?.enabled).toBe(false)
     expect(loaded.menu?.soundscapes?.customPresets.map((preset) => preset.id)).toEqual(['unsaved-to-disk'])
+    expect(loaded.menu?.soundkeeperPlayPresets?.map((slot) => slot?.id ?? null)).toEqual([null, 'kept', null, null, null, null])
   })
 })
 
@@ -692,5 +713,35 @@ describe('StateService concurrent writes', () => {
     expect(restored.selectedNoteId).toBe('note-39')
     // Each write lands through a temp file renamed over the target.
     expect(readdirSync(dataRoot).filter((name) => name.includes('tmp'))).toEqual([])
+  })
+
+  const file = () => path.join(dataRoot, 'app-state.json')
+  const stateOf = (selectedNoteId: string) => ({ selectedNoteId, menu: { sidebarMode: 'date' as const, selectedMonths: [], selectedYears: [], searchQuery: '' } })
+
+  it('writes the file only for a state other than the one it holds', async () => {
+    const writer = new StateService(dataRoot)
+    await writer.saveAppState(stateOf('a'))
+    // A write puts a new file in the old one's place.
+    const written = statSync(file()).ino
+    await writer.saveAppState(stateOf('a'))
+    expect(statSync(file()).ino).toBe(written)
+
+    // Another launch knows what the file holds from having read it.
+    const next = new StateService(dataRoot)
+    await next.saveAppState(await next.loadAppState())
+    expect(statSync(file()).ino).toBe(written)
+
+    await Promise.all([next.saveAppState(stateOf('b')), next.saveAppState(stateOf('a')), next.saveAppState(stateOf('a'))])
+    expect((await new StateService(dataRoot).loadAppState()).selectedNoteId).toBe('a')
+  })
+
+  it('writes a state again whose write failed', async () => {
+    const root = path.join(dataRoot, 'root')
+    writeFileSync(root, 'a file where the folder is to be')
+    const writer = new StateService(root)
+    await expect(writer.saveAppState(stateOf('a'))).rejects.toThrow()
+    rmSync(root)
+    await writer.saveAppState(stateOf('a'))
+    expect((await new StateService(root).loadAppState()).selectedNoteId).toBe('a')
   })
 })

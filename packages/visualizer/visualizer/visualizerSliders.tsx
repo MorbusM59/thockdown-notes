@@ -35,6 +35,7 @@ export function fallSliders(id: string, ariaPrefix: string, fall: Fall, defaults
         value={fall.shape}
         trackLabel="shape"
         tooltipLabel={`The shape of ${what}'s fall. Right of center a sharp point that drops at once into a long, low tail, like a ride cymbal; left of center it holds its full weight and then lets go, like a heavy thump`}
+        description="Right: drops at once, then a long tail. Left: holds, then lets go."
         ariaLabel={`${ariaPrefix}: fall shape`}
         defaultValue={defaults.shape}
         formatValue={(value) => value.toFixed(2)}
@@ -102,6 +103,7 @@ export function beatChannelControls<C extends VisualizerChannel>(
       defaults: C,
       set: (patch: Partial<C>) => void,
       group: { iconClass: string, folds: boolean } = { iconClass: 'fa-sliders', folds: false },
+      effectTooltip = `How far ${effect} at a full response. Right of center a hit adds it; left of center it is inverted, resting at that much while music plays and a hit takes it away; the center turns it off`,
     ) {
       const edge = 'spreadPx' in channel ? (channel as unknown as VisualizerEdgeChannel) : null
       const edgeDefaults = defaults as unknown as VisualizerEdgeChannel
@@ -118,7 +120,8 @@ export function beatChannelControls<C extends VisualizerChannel>(
                 step={0.01}
                 value={channel.effect}
                 trackLabel="effect"
-                tooltipLabel={`How far ${effect} at a full response. Right of center a hit adds it; left of center it is inverted, resting at that much while music plays and a hit takes it away; the center turns it off`}
+                tooltipLabel={effectTooltip}
+                description="Right: a hit adds it. Left: a hit takes it away. Middle: off."
                 ariaLabel={`${label}: effect, negative inverts`}
                 defaultValue={defaults.effect}
                 onCommit={(value) => set({ effect: value } as Partial<C>)}

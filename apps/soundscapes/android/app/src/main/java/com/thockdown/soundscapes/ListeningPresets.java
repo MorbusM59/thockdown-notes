@@ -13,6 +13,9 @@ import java.util.UUID;
  * `{ id, settings }`. A list stored before the slots (no holes, any length)
  * reads as its first SLOTS entries in slots 1..N.
  * No active pointer, song, position, timer or rotation belongs to a snapshot.
+ * The desktop keeps its slots by the same rules in TypeScript
+ * (packages/visualizer/soundkeeper/playPresetSlots.ts); both are held to
+ * packages/visualizer/soundkeeper/playPresetCases.json (ListeningPresetsTest).
  */
 final class ListeningPresets {
     static final int SLOTS = 6;
@@ -50,9 +53,14 @@ final class ListeningPresets {
         return new JSONObject().put("activeSetIds", new JSONArray(sets))
             .put("filter", new JSONObject().put("query", filter.optString("query"))
                 .put("enabled", filter.optBoolean("enabled", false)))
-            .put("tagFilters", from.optJSONArray("tagFilters"))
-            .put("libraryChoice", from.optJSONArray("libraryChoice"))
+            .put("tagFilters", saysSomething(from.optJSONArray("tagFilters")))
+            .put("libraryChoice", saysSomething(from.optJSONArray("libraryChoice")))
             .put("playMode", from.optString("playMode", "mix"));
+    }
+
+    /** `list`, or null (left out) when it is empty: an empty tag list or library choice narrows nothing. */
+    private static JSONArray saysSomething(JSONArray list) {
+        return list == null || list.length() == 0 ? null : list;
     }
 
     static JSONObject snapshot(JSONObject catalog, String stage, String scene, int music, int ambience,

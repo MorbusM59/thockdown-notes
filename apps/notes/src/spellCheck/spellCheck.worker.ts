@@ -12,12 +12,13 @@
  * Messages out:
  *   { type: 'checked', generation, misspelled: string[], words: string[] }
  *   { type: 'suggested', generation, targets: Array<[word, target]> }
- *     Sent after 'checked', for the misspelled words of that batch whose typo can
- *     be located: the word it is pinpointed against. That is a dictionary's top
+ *     Sent after 'checked', a few at a time, for the misspelled words of that
+ *     batch whose typo can be located: the word it is pinpointed against. That is a dictionary's top
  *     suggestion when it is one edit away (`isNearMiss`), or the only
  *     suggestion whatever its distance, since with one candidate there is no
  *     doubt which word was meant. Separate because suggesting costs 10-140ms a word where
- *     checking costs microseconds, so the outlines never wait for it.
+ *     checking costs microseconds, so neither the outlines nor
+ *     any message that comes in wait for it.
  *   { type: 'suggestions', generation, word, misspelled, suggestions: string[] }
  *     The answer to { type: 'suggest', generation, word }, asked when the
  *     reader takes a suggestion (Shift+Space): whether the word is misspelled
@@ -123,13 +124,32 @@ function check(message: CheckMessage): void {
     }
   }
   postMessage({ type: 'checked', generation: message.generation, misspelled, words: message.words });
-  if (misspelled.length === 0) return;
+  if (message.generation !== toLocate.generation) toLocate = { generation: message.generation, words: [] };
+  // The latest first: what is on the screen now, before what was scrolled past.
+  toLocate.words.unshift(...misspelled);
+  if (toLocate.words.length > 0 && !isLocating) {
+    isLocating = true;
+    setTimeout(locateSome);
+  }
+}
+
+/** The misspelled words whose typo is still to be located. */
+let toLocate: { generation: number; words: string[] } = { generation: -1, words: [] };
+let isLocating = false;
+/** How long locating goes on before the messages that came in meanwhile are answered. */
+const LOCATE_SLICE_MS = 40;
+
+function locateSome(): void {
   const targets: Array<[string, string]> = [];
-  for (const word of misspelled) {
+  const until = performance.now() + LOCATE_SLICE_MS;
+  while (toLocate.words.length > 0 && performance.now() < until) {
+    const word = toLocate.words.shift()!;
     const { target } = suggestionsFor(word);
     if (target !== undefined) targets.push([word, target]);
   }
-  if (targets.length > 0) postMessage({ type: 'suggested', generation: message.generation, targets });
+  if (targets.length > 0) postMessage({ type: 'suggested', generation: toLocate.generation, targets });
+  isLocating = toLocate.words.length > 0;
+  if (isLocating) setTimeout(locateSome);
 }
 
 function edit(message: EditMessage): void {

@@ -14,8 +14,6 @@ export const EXTERNAL_FILE_EVENTS = {
 
 export const EXTERNAL_FILE_CHANNELS = {
   getPendingFilePaths: 'external-files:get-pending-paths',
-  readFileContent: 'external-files:read-content',
-  writeFileContent: 'external-files:write-content',
   getFileBasename: 'external-files:basename',
   readFileSnapshot: 'external-files:read-snapshot',
   watchNoteFiles: 'external-files:watch-note-files',
@@ -24,8 +22,6 @@ export const EXTERNAL_FILE_CHANNELS = {
 
 export type ExternalFilesApi = {
   getPendingFilePaths(): Promise<string[]>;
-  readFileContent(filePath: string): Promise<string | null>;
-  writeFileContent(filePath: string, content: string): Promise<boolean>;
   getFileBasename(filePath: string): Promise<string>;
   /**
    * The filesystem path of a `File` from a drag-and-drop, or '' when it has

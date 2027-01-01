@@ -10,6 +10,7 @@ import { isFrameTurn, type FrameTurn } from '@thockdown/interaction/screenFrame'
 import { sanitizeVisualizerPresetPreferences, type VisualizerState } from '@thockdown/visualizer/shared/visualizerPresets'
 import { sanitizeBeatSettings, type BeatSettings } from '@thockdown/visualizer/shared/beatSettings'
 import { DEFAULT_VISUALIZER_FONT, sanitizeVisualizerFont, type VisualizerFont } from '@thockdown/visualizer/shared/visualizerFont'
+import { readStored, writeStored } from './storedText'
 
 const VISUALIZER_KEY = 'thockdown:visualizer'
 const VISUALIZER_PRESETS_KEY = 'thockdown:visualizer-presets'
@@ -25,7 +26,7 @@ function sanitizePhoneVisualizerFont(input: unknown): VisualizerFont {
 
 function load<T>(key: string, sanitize: (input: unknown) => T): T {
   try {
-    const raw = localStorage.getItem(key)
+    const raw = readStored(key)
     return sanitize(raw ? JSON.parse(raw) : undefined)
   } catch {
     return sanitize(undefined)
@@ -34,7 +35,7 @@ function load<T>(key: string, sanitize: (input: unknown) => T): T {
 
 function save(key: string, value: unknown): void {
   try {
-    localStorage.setItem(key, JSON.stringify(value))
+    writeStored(key, JSON.stringify(value))
   } catch {
     // Storage refused: the settings last until the app closes.
   }

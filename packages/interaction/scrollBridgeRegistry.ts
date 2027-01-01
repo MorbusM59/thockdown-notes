@@ -35,6 +35,12 @@ export interface ScrollBridge {
    * across the reader's view.
    */
   resizeSweep: (sweepPx: number) => number
+  /**
+   * Lets the curtain go on by itself through its sweep from `startMs`, a
+   * frame's time, until it stops covering: `travelledAt` says how far it is
+   * `aheadMs` later. False where it cannot, and moves only by `advance`.
+   */
+  glide?: (startMs: number, durationMs: number, travelledAt: (aheadMs: number) => number) => boolean
   /** Whether the viewport is fully covered, and so safe to jump underneath. */
   isCovering: (travelledPx: number) => boolean
   end: () => void

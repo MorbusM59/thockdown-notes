@@ -1,12 +1,15 @@
+import { noteById } from '@thockdown/notes/store/noteById'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import type { Dispatch, DragEvent, KeyboardEvent, MouseEvent, MutableRefObject, RefObject, SetStateAction } from 'react'
-import type { NoteSummary } from '../shared/noteLifecycle'
+import type { Dispatch, DragEvent, KeyboardEvent, MouseEvent, RefObject, SetStateAction } from 'react'
+import type { NoteSummary } from '@thockdown/notes/store/noteLifecycle'
 import type { NoteTabEntry } from '../shared/tabs'
-import { PROTECTED_TAGS, normalizeTagName, isProtectedTagName, isExternalTagName } from '../shared/tags'
-import { isAutoAssignedId } from '../shared/assignedIds'
+import { PROTECTED_TAGS, normalizeTagName, isProtectedTagName, isExternalTagName } from '@thockdown/notes/store/tags'
+import { isAutoAssignedId } from '@thockdown/notes/store/assignedIds'
 import { NOTE_DRAG_MIME_TYPE, serializeNoteDragPayload } from '../shared/noteDrag'
 import { useInlinePillEdit } from '../shared/useInlinePillEdit'
 import { useObservedBoxRef, usePillStripScroll, type PillStripScroll } from '../shared/usePillStripScroll'
+import type { TransitionLock } from '../shared/transitionLock'
+import { compareNames } from '@thockdown/visualizer/shared/compareNames'
 import { armHold, HOLD_COMMIT_MS } from '@thockdown/interaction/holdTiming'
 
 /** How long the temp tab must be held down (left mouse button) before it's promoted to a permanent pinned tab. */
@@ -34,12 +37,14 @@ export interface UseSectionTabsOptions {
   persistenceReady: boolean
   /** Switches which note this section is showing. Will become section-scoped itself once sections can diverge; passed straight through for now. */
   activateNote: (noteId: string) => Promise<void>
+  /** Whether the slot is still to show that note (slotNoteRequests.ts), for what follows a wait. */
+  wantsNote: (noteId: string) => boolean
   /** Unloads this section's active note back to its blank, no-note-loaded state -- used whenever the active note's tab closes, instead of auto-selecting a neighboring tab. */
   clearActiveNote: () => Promise<void>
   flushPendingSaveNow: () => Promise<void>
-  refreshNotes: (preferredId?: string | null) => Promise<string | null>
+  refreshNotes: () => Promise<void>
   /** Shared across every note-mutating operation in the app, not owned by this hook -- guards against overlapping note transitions. */
-  noteTransitionLockRef: MutableRefObject<boolean>
+  noteTransitionLockRef: TransitionLock
   scheduleFocusEditorInEditMode: () => void
   /** Patches a note's assignedId in the shared notes list after a `$id` assignment or a lazily-generated default. */
   updateNoteAssignedId: (noteId: string, assignedId: string) => void
@@ -130,6 +135,8 @@ export interface UseSectionTabsResult {
   applyTabsUpdate: (tabs: NoteTabEntry[]) => void
 }
 
+const NO_TAGS: string[] = []
+
 /**
  * Owns the tag bar / tab bar UI that sits above one editor section: tag
  * add/remove/rename/reorder for the section's active note, `$id` assignment,
@@ -146,6 +153,7 @@ export function useSectionTabs(options: UseSectionTabsOptions): UseSectionTabsRe
     notes,
     persistenceReady,
     activateNote,
+    wantsNote,
     clearActiveNote,
     flushPendingSaveNow,
     refreshNotes,
@@ -167,7 +175,7 @@ export function useSectionTabs(options: UseSectionTabsOptions): UseSectionTabsRe
   // loaded) -- see this hook's own doc comment on that option.
   const tagIdentityNoteSummary = useMemo(() => {
     if (!tabIdentityNoteId) return null
-    return notes.find((note) => note.id === tabIdentityNoteId) ?? null
+    return noteById(notes, tabIdentityNoteId) ?? null
   }, [tabIdentityNoteId, notes])
 
   const orderedActiveTags = useMemo(() => tagIdentityNoteSummary?.tags ?? [], [tagIdentityNoteSummary])
@@ -184,7 +192,12 @@ export function useSectionTabs(options: UseSectionTabsOptions): UseSectionTabsRe
     setDeletePrimedTagName(null)
   }, [tabIdentityNoteId, orderedActiveTags])
 
+  const [chapterBarMode, setChapterBarMode] = useState<'tags' | 'tabs'>('tabs')
+  // Counted over every note's tags, and `notes` is a new list after every
+  // save, so only while the tag bar, the one place that shows them, is up.
+  const isTagBarShown = chapterBarMode === 'tags'
   const suggestedTags = useMemo(() => {
+    if (!isTagBarShown) return NO_TAGS
     const usageByName = new Map<string, number>()
 
     for (const note of notes) {
@@ -201,32 +214,34 @@ export function useSectionTabs(options: UseSectionTabsOptions): UseSectionTabsRe
         if (b[1] !== a[1]) {
           return b[1] - a[1]
         }
-        return a[0].localeCompare(b[0], undefined, { sensitivity: 'base' })
+        return compareNames(a[0], b[0])
       })
       .map(([name]) => name)
       .slice(0, 15)
-  }, [notes, orderedActiveTags])
+  }, [isTagBarShown, notes, orderedActiveTags])
 
-  const runActiveNoteTagMutation = useCallback(async (mutate: (noteId: string) => Promise<void>) => {
+  /** `waits`: runs in its turn when another note change is under way, rather than being dropped. */
+  const runActiveNoteTagMutation = useCallback(async (mutate: (noteId: string) => Promise<void>, { waits = false } = {}) => {
     if (!window.thockdownNotes) return
     if (!persistenceReady) return
     if (!tabIdentityNoteId || !activeNoteId) return
-    if (noteTransitionLockRef.current) return
+    if (noteTransitionLockRef.current && !waits) return
 
-    noteTransitionLockRef.current = true
+    await noteTransitionLockRef.acquire()
     setIsTagMutationPending(true)
     try {
       await flushPendingSaveNow()
       await mutate(tabIdentityNoteId)
-      await refreshNotes(activeNoteId)
-      await activateNote(activeNoteId)
+      // A note's tags are read from its summary; its text and what the slot
+      // shows are as they were, so the note is not activated again.
+      await refreshNotes()
     } catch (error) {
       console.error('Failed to mutate active note tags', error)
     } finally {
       setIsTagMutationPending(false)
       noteTransitionLockRef.current = false
     }
-  }, [activeNoteId, tabIdentityNoteId, activateNote, flushPendingSaveNow, noteTransitionLockRef, persistenceReady, refreshNotes])
+  }, [activeNoteId, tabIdentityNoteId, flushPendingSaveNow, noteTransitionLockRef, persistenceReady, refreshNotes])
 
   const handleAddSuggestedTag = useCallback((tagName: string) => {
     if (activeNoteIsExternal || activeNoteIsTimeless) return
@@ -242,7 +257,7 @@ export function useSectionTabs(options: UseSectionTabsOptions): UseSectionTabsRe
   }, [activeNoteIsExternal, activeNoteIsTimeless, orderedActiveTags, runActiveNoteTagMutation])
 
   const handleTagInputEnter = useCallback(() => {
-    if (!activeNoteId || !persistenceReady) return
+    if (!tabIdentityNoteId || !persistenceReady) return
     if (activeNoteIsExternal || activeNoteIsTimeless) return
 
     const rawInput = tagInputValue.trim()
@@ -254,7 +269,8 @@ export function useSectionTabs(options: UseSectionTabsOptions): UseSectionTabsRe
       setTagInputValue('')
       if (!window.thockdownNotes) return
 
-      const noteId = activeNoteId
+      // The bar is the note's, so its id is too, whichever chapter is on show.
+      const noteId = tabIdentityNoteId
       void (async () => {
         try {
           const updated = await window.thockdownNotes!.setNoteAssignedId({ id: noteId, requestedId })
@@ -281,16 +297,17 @@ export function useSectionTabs(options: UseSectionTabsOptions): UseSectionTabsRe
       return
     }
 
+    setTagInputValue('')
     void runActiveNoteTagMutation(async (noteId) => {
       await window.thockdownNotes!.addTagToNote({
         id: noteId,
         tagName: normalized,
-        position: orderedActiveTags.length,
+        // After every tag the note has by then.
+        position: Infinity,
       })
-    })
-    setTagInputValue('')
+    }, { waits: true })
   }, [
-    activeNoteId,
+    tabIdentityNoteId,
     orderedActiveTags,
     persistenceReady,
     runActiveNoteTagMutation,
@@ -419,15 +436,14 @@ export function useSectionTabs(options: UseSectionTabsOptions): UseSectionTabsRe
     try {
       await flushPendingSaveNow()
       await window.thockdownNotes.renameTag({ fromName: normalizedFrom, toName })
-      await refreshNotes(activeNoteId)
-      await activateNote(activeNoteId)
+      await refreshNotes()
     } catch (error) {
       console.error('Failed to rename tag', error)
     } finally {
       setIsTagMutationPending(false)
       noteTransitionLockRef.current = false
     }
-  }, [activeNoteId, activeNoteIsTimeless, activateNote, flushPendingSaveNow, noteTransitionLockRef, refreshNotes])
+  }, [activeNoteId, activeNoteIsTimeless, flushPendingSaveNow, noteTransitionLockRef, refreshNotes])
 
   const tagRenameKeyExists = useCallback((tagName: string) => (
     orderedActiveTags.includes(tagName)
@@ -449,8 +465,6 @@ export function useSectionTabs(options: UseSectionTabsOptions): UseSectionTabsRe
   }, [activeNoteIsTimeless, startRenamingTag])
 
   // ── Tab bar state ──────────────────────────────────────────────────────
-
-  const [chapterBarMode, setChapterBarMode] = useState<'tags' | 'tabs'>('tabs')
 
   useEffect(() => {
     if (initialChapterBarMode) setChapterBarMode(initialChapterBarMode)
@@ -504,10 +518,10 @@ export function useSectionTabs(options: UseSectionTabsOptions): UseSectionTabsRe
       const unchanged = next.length === previous.length && next.every((tab, index) => tab === previous[index])
       return unchanged ? previous : next
     })
-    if (tabIdentityNoteId && !noteIds.has(tabIdentityNoteId)) {
+    if (tabIdentityNoteId && !noteIds.has(tabIdentityNoteId) && activeNoteId && wantsNote(activeNoteId)) {
       void clearActiveNote()
     }
-  }, [persistenceReady, notes, tabIdentityNoteId, clearActiveNote])
+  }, [persistenceReady, notes, tabIdentityNoteId, activeNoteId, clearActiveNote, wantsNote])
 
   const toggleChapterBarMode = useCallback(() => {
     setChapterBarMode((previous) => (previous === 'tags' ? 'tabs' : 'tags'))
@@ -629,10 +643,10 @@ export function useSectionTabs(options: UseSectionTabsOptions): UseSectionTabsRe
     if (!allUpdatedTabs) return
     setPinnedTabs(allUpdatedTabs.filter((tab) => tab.sectionId === sectionId))
 
-    if (wasActiveTab) {
+    if (wasActiveTab && activeNoteId && wantsNote(activeNoteId)) {
       await clearActiveNote()
     }
-  }, [tabIdentityNoteId, sectionId, clearActiveNote])
+  }, [tabIdentityNoteId, activeNoteId, sectionId, clearActiveNote, wantsNote])
 
   // Activates the next note directly rather than blanking first, so the slot
   // goes from the closed note to its successor without an empty frame.
@@ -646,17 +660,18 @@ export function useSectionTabs(options: UseSectionTabsOptions): UseSectionTabsRe
       remaining = allUpdatedTabs.filter((tab) => tab.sectionId === sectionId)
       setPinnedTabs(remaining)
     }
+    if (activeNoteId && !wantsNote(activeNoteId)) return
     const next = remaining.at(-1)
     if (!next) {
       await clearActiveNote()
       return
     }
     // The same resolution a tab click makes: resume the chapter it last showed.
-    const targetNoteId = next.lastActiveChapterNoteId && notes.some((note) => note.id === next.lastActiveChapterNoteId)
+    const targetNoteId = next.lastActiveChapterNoteId && noteById(notes, next.lastActiveChapterNoteId)
       ? next.lastActiveChapterNoteId
       : next.noteId
     await activateNote(targetNoteId)
-  }, [tabIdentityNoteId, pinnedTabs, activeNoteIsPinned, sectionId, clearActiveNote, notes, activateNote])
+  }, [tabIdentityNoteId, activeNoteId, pinnedTabs, activeNoteIsPinned, sectionId, clearActiveNote, notes, activateNote, wantsNote])
 
   // Pins `noteId` to this section if it isn't already, then moves it to the
   // rightmost slot -- idempotent either way, so it's safe to call whether
@@ -737,13 +752,12 @@ export function useSectionTabs(options: UseSectionTabsOptions): UseSectionTabsRe
 
   const handleTabMouseLeave = useCallback((noteId: string) => {
     setUnpinPrimedTabNoteId((previous) => (previous === noteId ? null : previous))
-    clearTabHoldTimer()
-  }, [clearTabHoldTimer])
+  }, [])
 
   const commitTabIdEditValue = useCallback(async (noteId: string, draft: string) => {
     if (!window.thockdownNotes) return
     const trimmed = draft.trim()
-    const note = notes.find((entry) => entry.id === noteId)
+    const note = noteById(notes, noteId)
     if (trimmed === (note?.assignedId ?? '')) return
     // Per-tab, not activeNoteIsTimeless -- a pinned tab being renamed isn't
     // necessarily the active note.
@@ -769,7 +783,7 @@ export function useSectionTabs(options: UseSectionTabsOptions): UseSectionTabsRe
   } = useInlinePillEdit<string>({ commit: commitTabIdEditValue, keyExists: editingTabNoteIdExists })
 
   const startEditingTabId = useCallback((noteId: string) => {
-    const note = notes.find((entry) => entry.id === noteId)
+    const note = noteById(notes, noteId)
     // A provisional id (NOTE-#n) is not something the user chose, so editing
     // starts from empty rather than making them clear it first. A real id is
     // prefilled, since editing one is usually a tweak, not a replacement.
@@ -796,7 +810,7 @@ export function useSectionTabs(options: UseSectionTabsOptions): UseSectionTabsRe
     // A second click on the tab that's already selected does nothing: it
     // neither reloads the note nor moves the sidebar, which never follows
     // the active note.
-    if (noteId === activeNoteId) {
+    if (noteId === activeNoteId && wantsNote(noteId)) {
       return
     }
 
@@ -806,11 +820,11 @@ export function useSectionTabs(options: UseSectionTabsOptions): UseSectionTabsRe
     // effect above for why a locally-cached stale id can otherwise persist
     // between refetches).
     const tab = pinnedTabs.find((entry) => entry.noteId === noteId)
-    const targetNoteId = tab?.lastActiveChapterNoteId && notes.some((note) => note.id === tab.lastActiveChapterNoteId)
+    const targetNoteId = tab?.lastActiveChapterNoteId && noteById(notes, tab.lastActiveChapterNoteId)
       ? tab.lastActiveChapterNoteId
       : noteId
     void activateNote(targetNoteId)
-  }, [unpinPrimedTabNoteId, pinnedTabs, unpinNoteTab, dismissTempTab, activeNoteId, activateNote, notes])
+  }, [unpinPrimedTabNoteId, pinnedTabs, unpinNoteTab, dismissTempTab, activeNoteId, activateNote, notes, wantsNote])
 
   // Holding the left mouse button on the temp tab for TEMP_TAB_PIN_HOLD_MS
   // promotes it to a real, permanent pinned tab.

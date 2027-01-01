@@ -3,9 +3,10 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
+import { findOpenItemSourceAtLine } from '@thockdown/notes/text/openItemsText'
 import { DatabaseService } from './databaseService'
-import { isAutoAssignedChapterId, isAutoAssignedId } from '../src/shared/assignedIds'
-import { NoteLifecycleService } from './noteLifecycleService'
+import { isAutoAssignedChapterId, isAutoAssignedId } from '@thockdown/notes/store/assignedIds'
+import { NoteLifecycleService } from '@thockdown/notes/store/noteLifecycleService'
 
 describe('NoteLifecycleService auto-Open-Items chapter', () => {
   let dataRoot: string
@@ -192,7 +193,12 @@ describe('NoteLifecycleService auto-Open-Items chapter', () => {
     expect(db.getAutoOpenItemsChapterNoteId(parent.id)).toBeNull()
   })
 
-  describe('toggleOpenItemCheckedState', () => {
+  describe('toggleOpenItem', () => {
+    const toggleLine = async (openItemsId: string, line: number) => {
+      const item = findOpenItemSourceAtLine((await lifecycle.loadNote({ id: openItemsId })).text, line)
+      return item === null ? null : lifecycle.toggleOpenItem({ ...item, among: 'all' })
+    }
+
     it("checks the real item off in its own source chapter, without changing the Open Items chapter's own text at all", async () => {
       const parent = await lifecycle.createNote({ initialText: '# The Book' })
       const ch1 = await lifecycle.createChapterNote(parent.id)
@@ -203,15 +209,15 @@ describe('NoteLifecycleService auto-Open-Items chapter', () => {
       const lineIndex = before.text.split('\n').findIndex((line) => line.includes('world-building task'))
       expect(lineIndex).toBeGreaterThanOrEqual(0)
 
-      const toggled = await lifecycle.toggleOpenItemCheckedState(openItemsId, lineIndex)
-      expect(toggled).toBe(true)
+      const toggled = await toggleLine(openItemsId, lineIndex)
+      expect(toggled).toBe(0)
 
       const ch1After = await lifecycle.loadNote({ id: ch1.id })
       expect(ch1After.text).toBe('# Chapter One\n\n- [x] world-building task')
 
       // The whole point: the list on screen doesn't change out from under
-      // the click -- skipAutoChapterHooks kept the checklist-diff hook from
-      // firing, so the item is still listed even though it's now checked.
+      // the click -- only the source is written, so the item is still
+      // listed even though it's now checked.
       const openItemsAfter = await lifecycle.loadNote({ id: openItemsId })
       expect(openItemsAfter.text).toBe(before.text)
     })
@@ -225,12 +231,30 @@ describe('NoteLifecycleService auto-Open-Items chapter', () => {
       const openItemsDoc = await lifecycle.loadNote({ id: openItemsId })
       const lineIndex = openItemsDoc.text.split('\n').findIndex((line) => line.includes('world-building task'))
 
-      await lifecycle.toggleOpenItemCheckedState(openItemsId, lineIndex)
-      await lifecycle.toggleOpenItemCheckedState(openItemsId, lineIndex)
+      await toggleLine(openItemsId, lineIndex)
+      await toggleLine(openItemsId, lineIndex)
 
       const ch1After = await lifecycle.loadNote({ id: ch1.id })
       expect(ch1After.text).toBe('# Chapter One\n\n- [ ] world-building task')
       expect((await lifecycle.loadNote({ id: openItemsId })).text).toBe(openItemsDoc.text)
+    })
+
+    it('is rebuilt when it is opened, and goes when nothing is left open', async () => {
+      const deleted: string[] = []
+      lifecycle = new NoteLifecycleService(db, { onNoteDeleted: (id) => deleted.push(id) })
+      const parent = await lifecycle.createNote({ initialText: '# The Book' })
+      const ch1 = await lifecycle.createChapterNote(parent.id)
+      await lifecycle.saveNote({ id: ch1.id, text: '# Chapter One\n\n- [ ] one\n- [ ] two' })
+      const openItemsId = db.getAutoOpenItemsChapterNoteId(parent.id)!
+      const lineOf = async (item: string) => (await lifecycle.loadNote({ id: openItemsId })).text.split('\n').findIndex((line) => line.includes(item))
+
+      await toggleLine(openItemsId, await lineOf('one'))
+      expect((await lifecycle.loadNote({ id: openItemsId, refreshGenerated: true })).text).not.toContain('one')
+      await toggleLine(openItemsId, await lineOf('two'))
+      await expect(lifecycle.loadNote({ id: openItemsId, refreshGenerated: true })).rejects.toThrow(/does not exist/)
+      // Gone for good, not only refused.
+      expect(db.getNoteRecord(openItemsId)).toBeNull()
+      expect(new Set(deleted)).toEqual(new Set([openItemsId]))
     })
 
     it('serializes two concurrent toggles on the same line so a rapid double-click does not lose the second click', async () => {
@@ -246,11 +270,11 @@ describe('NoteLifecycleService auto-Open-Items chapter', () => {
       // per-line serialization, both would read the same pre-toggle text
       // and both would write "checked", losing the second (uncheck) click.
       const [first, second] = await Promise.all([
-        lifecycle.toggleOpenItemCheckedState(openItemsId, lineIndex),
-        lifecycle.toggleOpenItemCheckedState(openItemsId, lineIndex),
+        toggleLine(openItemsId, lineIndex),
+        toggleLine(openItemsId, lineIndex),
       ])
-      expect(first).toBe(true)
-      expect(second).toBe(true)
+      expect(first).toBe(0)
+      expect(second).toBe(0)
 
       const ch1After = await lifecycle.loadNote({ id: ch1.id })
       expect(ch1After.text).toBe('# Chapter One\n\n- [ ] world-building task')
@@ -265,8 +289,8 @@ describe('NoteLifecycleService auto-Open-Items chapter', () => {
       const before = await lifecycle.loadNote({ id: openItemsId })
 
       // Line 0 is "# Open Items" -- a heading, not a checklist item.
-      const toggled = await lifecycle.toggleOpenItemCheckedState(openItemsId, 0)
-      expect(toggled).toBe(false)
+      const toggled = await toggleLine(openItemsId, 0)
+      expect(toggled).toBeNull()
 
       const ch1After = await lifecycle.loadNote({ id: ch1.id })
       expect(ch1After.text).toBe('# Chapter One\n\n- [ ] world-building task')

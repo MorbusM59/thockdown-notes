@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { createNoteDocumentStore, type NoteDocumentEvent, type NoteDocumentStore } from './noteDocumentStore'
-import type { EditorTextEdit } from '../editor/EditorContract'
+import { applyNonOverlappingChanges, createNoteDocumentStore, type NoteDocumentEvent, type NoteDocumentStore } from './noteDocumentStore'
+import type { EditorTextEdit } from '@thockdown/notes/editor/EditorContract'
 
 /**
  * A deterministic world around the store: timers that fire only when told,
@@ -93,11 +93,11 @@ function attachView(view: View) {
   return (event: NoteDocumentEvent) => {
     view.events.push(event)
     if (event.kind === 'change') {
-      const { previousText, text, edit } = event.change
-      if (edit) {
+      const { previousText, text, edits } = event.change
+      if (edits) {
         // A view applies an edit to what it holds; it must hold what the edit is against.
         expect(view.text).toBe(previousText)
-        view.text = applyEdit(view.text, edit)
+        view.text = applyNonOverlappingChanges(view.text, edits)
         expect(view.text).toBe(text)
       } else {
         view.text = text
@@ -122,7 +122,7 @@ function type(world: ReturnType<typeof createWorld>, view: View, insert: string,
   const edit = { from: position, to: position, insert }
   const previousText = view.text
   view.text = applyEdit(previousText, edit)
-  world.store.publish(view.id, view.noteId!, view.text, { previousText, edit })
+  world.store.publish(view.id, view.noteId!, view.text, { previousText, edits: [edit] })
   world.store.scheduleSave(view.id, world.write(view.noteId!))
 }
 
@@ -164,7 +164,7 @@ describe('noteDocumentStore', () => {
 
     type(world, a, '!', 5)
     expect(a.events).toEqual([])
-    expect(b.events).toEqual([{ kind: 'change', change: { previousText: 'hello', text: 'hello!', edit: { from: 5, to: 5, insert: '!' } } }])
+    expect(b.events).toEqual([{ kind: 'change', change: { previousText: 'hello', text: 'hello!', edits: [{ from: 5, to: 5, insert: '!' }] } }])
   })
 
   it('drops an edit that does not follow on from what the views hold', () => {
@@ -174,8 +174,8 @@ describe('noteDocumentStore', () => {
     a.text = bound(world.store, 'a', world.store.beginLoad('n'), 'one', attachView(a))
     b.text = bound(world.store, 'b', world.store.beginLoad('n'), 'one', attachView(b))
     // A view that claims to have edited a text nobody else holds.
-    world.store.publish('a', 'n', 'two!', { previousText: 'two', edit: { from: 3, to: 3, insert: '!' } })
-    expect(b.events.at(-1)).toEqual({ kind: 'change', change: { previousText: 'one', text: 'two!', edit: null } })
+    world.store.publish('a', 'n', 'two!', { previousText: 'two', edits: [{ from: 3, to: 3, insert: '!' }] })
+    expect(b.events.at(-1)).toEqual({ kind: 'change', change: { previousText: 'one', text: 'two!', edits: null } })
     expect(b.text).toBe('two!')
   })
 
@@ -292,20 +292,6 @@ describe('noteDocumentStore', () => {
     expect(world.dbHistory).toEqual(['x'])
   })
 
-  it('tells the other views a save completed', async () => {
-    const world = createWorld()
-    const a = newView('a')
-    const b = newView('b')
-    a.text = bound(world.store, 'a', world.store.beginLoad('n'), '', attachView(a))
-    b.text = bound(world.store, 'b', world.store.beginLoad('n'), '', attachView(b))
-    a.noteId = 'n'
-    type(world, a, 'x')
-    world.fireTimers()
-    await world.settle()
-    expect(b.events.map((event) => event.kind)).toEqual(['change', 'saved'])
-    expect(a.events).toEqual([])
-  })
-
   it('removes a deleted note: its views are told and nothing pending is written', async () => {
     const world = createWorld()
     const a = newView('a')
@@ -352,7 +338,7 @@ describe('noteDocumentStore', () => {
     b.text = bound(world.store, 'b', world.store.beginLoad('m'), 'beta', attachView(b))
     bound(world.store, 'a', world.store.beginLoad('m'), 'beta', attachView(a))
     b.events.length = 0
-    world.store.publish('a', 'n', 'alphaX', { previousText: 'alpha', edit: { from: 5, to: 5, insert: 'X' } })
+    world.store.publish('a', 'n', 'alphaX', { previousText: 'alpha', edits: [{ from: 5, to: 5, insert: 'X' }] })
     expect(world.store.read('m')).toBe('beta')
     expect(b.events).toEqual([])
   })
@@ -584,21 +570,6 @@ describe('noteDocumentStore', () => {
     expect(store.openNoteIds()).toEqual([])
   })
 
-  it('tells every view of a note about a save whose requester has moved to another note', async () => {
-    const world = createWorld(9)
-    world.db.set('n', 'x')
-    const a = newView('a')
-    const b = newView('b')
-    const opening = Promise.all([open(world, a, 'n'), open(world, b, 'n')])
-    await world.settle()
-    await opening
-    type(world, a, 'y')
-    world.store.unbind('a')
-    world.fireTimers()
-    await world.settle()
-    expect(b.events.some((event) => event.kind === 'saved')).toBe(true)
-  })
-
   it('flushAll resolves only once a write queued behind one in flight has returned', async () => {
     const answers: Array<() => void> = []
     const written: string[] = []
@@ -665,4 +636,48 @@ describe('noteDocumentStore', () => {
     expect(world.store.resave('closed')).toBeNull()
   })
 
+  it('flushSave writes text whose write failed, with the store\'s writer once its view is gone', async () => {
+    const storeWrites: string[] = []
+    const store = createNoteDocumentStore({
+      setTimer: () => 0,
+      clearTimer: () => {},
+      persist: async (_noteId, text) => { storeWrites.push(text) },
+    })
+    const a = newView('a')
+    const b = newView('b')
+    bound(store, 'a', store.beginLoad('n'), 'one', attachView(a))
+    bound(store, 'b', store.beginLoad('n'), 'one', attachView(b))
+    let refuse: () => void = () => {}
+    let viewWrites = 0
+    store.publish('a', 'n', 'one two')
+    store.scheduleSave('a', () => new Promise((_resolve, reject) => {
+      viewWrites += 1
+      refuse = () => reject(new Error('disk full'))
+    }))
+    const failing = store.flushSave('n')
+    await Promise.resolve()
+    store.unbind('a')
+    refuse()
+    await failing
+    expect(storeWrites).toEqual([])
+    await store.flushSave('n')
+    expect(storeWrites).toEqual(['one two'])
+    expect(viewWrites).toBe(1)
+    await store.flushSave('n')
+    expect(storeWrites).toEqual(['one two'])
+  })
+
+  it('tells its listeners once of a view going from one note to another', () => {
+    const store = createNoteDocumentStore()
+    store.bind('a', store.beginLoad('one'), '1', () => {})
+    const told: string[][] = []
+    store.subscribeOpenNotes(() => told.push(store.openNoteIds()))
+    store.bind('a', store.beginLoad('two'), '2', () => {})
+    expect(told).toEqual([['two']])
+    // The same note again opens nothing.
+    store.bind('a', store.beginLoad('two'), '2', () => {})
+    expect(told).toHaveLength(1)
+    store.unbind('a')
+    expect(told).toEqual([['two'], []])
+  })
 })

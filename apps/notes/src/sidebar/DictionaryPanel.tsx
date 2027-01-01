@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { AccordionCount, AccordionDivider, AccordionGroup, AccordionSection } from '@thockdown/interaction/AccordionSection'
 import { DockEntryRow } from '@thockdown/interaction/DockEntryRow'
-import { armHold, HOLD_CONFIRM_MS } from '@thockdown/interaction/holdTiming'
+import { armHold, HOLD_CONFIRM_MS, onPressLeave } from '@thockdown/interaction/holdTiming'
 import { IconPicker } from '@thockdown/interaction/iconPicker/IconPicker'
 import { HoverActions } from '@thockdown/interaction/HoverActions'
 import { DEFAULT_DICTIONARY_ICON, USER_DICTIONARY_ICON, type SpellCheckDictionary } from '../shared/spellCheck'
@@ -144,13 +144,16 @@ export function DictionaryDock() {
   const count = words?.length ?? 0
   const reset = RESET[dictionary.kind]
   const commitDraft = () => {
-    if (draft.trim()) void addDictionaryText(dictionary.id, draft)
-    setDraft('')
+    // What was typed stays in the field until it has been added.
+    void addDictionaryText(dictionary.id, draft).then((added) => {
+      if (added) setDraft((current) => (current === draft ? '' : current))
+    })
   }
   return (
     <div className="options-curve-rows options-music-set-list-dock">
       <DockEntryRow
         className="options-dictionary-dock-row"
+        entryId={dictionary.id}
         name={dictionary.label}
         nameSuffix={`(${count})`}
         takenNames={dictionaries.filter((other) => other.id !== dictionary.id).map((other) => other.label)}
@@ -191,7 +194,7 @@ export function DictionaryDock() {
           }}
           onPointerUp={cancelHold}
           onPointerCancel={cancelHold}
-          onMouseLeave={cancelHold}
+          onPointerLeave={onPressLeave(cancelHold)}
           onContextMenu={(event) => {
             event.preventDefault()
             event.stopPropagation()

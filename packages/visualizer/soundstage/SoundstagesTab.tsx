@@ -1,12 +1,12 @@
 /**
- * The Soundstages tab (both apps' Soundkeeper): the soundstage presets,
+ * The Soundstages section of the desktop's Soundkeeper, and the page a hold on
+ * the phone dashboard's soundstage button opens: the soundstage presets,
  * the preset grid and the active stage's controls (SoundstageControls, its
  * groups as accordions), over the
  * phone's own soundstage list; the active stage's dock (SoundstagesDock) sits
  * below the page, in the frame's dock. The active stage is what the native
  * music plays (MobileSoundscapeApp sends it on every change).
  */
-import type { ReactNode } from 'react'
 import { AccordionGroup } from '@thockdown/interaction/AccordionSection'
 import { OptionsFixedSection } from '@thockdown/interaction/OptionsFixedSection'
 import { PresetDock, PresetGrid, PresetIconPicker } from '@thockdown/interaction/PresetListControls'
@@ -41,7 +41,7 @@ export function SoundstagesTab({ preferences, onChange }: { preferences: Soundst
 }
 
 /** The active soundstage's dock (icon, name, reset, hold to trash or restore), for the frame's dock slot. */
-export function SoundstagesDock({ preferences, onChange, trailing }: { preferences: SoundstagePreferences; onChange: (next: SoundstagePreferences) => void; trailing?: ReactNode }) {
+export function SoundstagesDock({ preferences, onChange }: { preferences: SoundstagePreferences; onChange: (next: SoundstagePreferences) => void }) {
   const changeList = (list: Parameters<typeof withActiveSoundstage>[1]) => onChange(withActiveSoundstage(preferences, list))
-  return <PresetDock kind={SOUNDSTAGE_KIND} list={preferences} onChange={changeList} pickKind="soundstage" resetTo={NEUTRAL_SOUNDSTAGE} trailing={trailing} />
+  return <PresetDock kind={SOUNDSTAGE_KIND} list={preferences} onChange={changeList} pickKind="soundstage" resetTo={NEUTRAL_SOUNDSTAGE} />
 }

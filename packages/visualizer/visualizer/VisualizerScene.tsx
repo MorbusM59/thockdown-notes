@@ -22,10 +22,11 @@
  * them into canvases only when a box actually changed,
  * says when the playhead crosses into another box (the gap itself is state,
  * so React draws it and a re-render cannot leave it stale),
- * and sways the glaze. With the OS asking for reduced motion the glaze holds
- * still, and once the music is stopped and every bar has fallen the loop
- * stops altogether until the music plays again. A hidden window gets no
- * animation frames at all.
+ * and widens the glaze's sway with the bass. Once nothing is heard and every
+ * bar has fallen, a frame only asks whether anything is heard again and where
+ * the playhead is (a seek while paused announces itself nowhere); with the OS
+ * asking for reduced motion the loop then stops altogether until the music
+ * plays again. A hidden window gets no animation frames at all.
  */
 
 import { pointInElement } from '@thockdown/interaction/screenFrame'
@@ -34,7 +35,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, use
 import { musicListening, subscribeMusicPlaying } from '../sound/musicListening'
 import { subscribeMusicMix, subscribeMusicSemitoneScore } from '../sound/musicBeat'
 import { MUSIC_SEMITONE_CONFIRM_SEC } from '../sound/musicSemitoneScore'
-import { readNowPlaying, subscribeNowPlaying } from '../sound/nowPlaying'
+import { readNowPlaying, subscribeNowPlaying, type NowPlaying } from '../sound/nowPlaying'
 import { songAlbumText, songArtistText, songTitleText } from '../shared/audioPlayer'
 import {
   SemitoneActivityFilter,
@@ -233,6 +234,13 @@ function subscribeSolidThump(listener: (thump: SolidThump) => void): () => void 
   })
 }
 
+/** The breath below which the sway's width is its resting one: the last of it moves a layer by well under a pixel. */
+const SETTLED_BREATH = 0.002
+
+function readSong(): NowPlaying['song'] {
+  return readNowPlaying().song
+}
+
 function readThumperRest(): number {
   return readGridWaveSettings().thumperRest
 }
@@ -255,14 +263,15 @@ export function VisualizerScene({ boxPx: readerBoxPx, fontFamily, fontSizePx: re
   const progressArea = useMemo(() => progressBarArea(layout), [layout])
   const progressColumns = progressArea?.columns ?? 0
 
-  const nowPlaying = useSyncExternalStore(subscribeNowPlaying, readNowPlaying)
+  // The song alone: a volume step or a change of the pool draws nothing here.
+  const song = useSyncExternalStore(subscribeNowPlaying, readSong)
   const glyphFont = `${fontSizePx}px ${fontFamily}`
   // The top strip's rows (credits, progress track, title) keep one empty box
   // from each screen edge: they span the columns between, from column 1.
   const rowColumns = Math.max(0, columns - 2 * ROW_INSET_BOXES)
-  const titleText = nowPlaying.song ? fitToRow(dropWideGlyphs(songTitleText(nowPlaying.song), glyphFont), rowColumns) : ''
+  const titleText = song ? fitToRow(dropWideGlyphs(songTitleText(song), glyphFont), rowColumns) : ''
   const title: RowText[] = titleText.length > 0 ? [{ column: ROW_INSET_BOXES, text: titleText }] : []
-  const credits = (nowPlaying.song ? creditsLine(dropWideGlyphs(songArtistText(nowPlaying.song), glyphFont), dropWideGlyphs(songAlbumText(nowPlaying.song), glyphFont), rowColumns) : [])
+  const credits = (song ? creditsLine(dropWideGlyphs(songArtistText(song), glyphFont), dropWideGlyphs(songAlbumText(song), glyphFont), rowColumns) : [])
     .map((run) => ({ ...run, column: run.column + ROW_INSET_BOXES }))
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
@@ -433,8 +442,23 @@ export function VisualizerScene({ boxPx: readerBoxPx, fontFamily, fontSizePx: re
 
     let frame: number | null = null
     let lastMs = NaN
+    // Since when nothing here has moved (`atRest`), or null.
+    let restingSince: number | null = null
+    const atRest = () => !musicListening().isPlaying && !tap?.hearing && meter.isAtRest() && (!semitoneMeter || semitoneMeter.isAtRest())
     const tick = (nowMs: number) => {
       frame = null
+      if (restingSince !== null) {
+        if (atRest()) {
+          moveGap()
+          if (reducedMotion.matches) return
+          frame = requestAnimationFrame(tick)
+          return
+        }
+        // The breath heard silence meanwhile.
+        breath.step(0, (nowMs - restingSince) / 1000)
+        restingSince = null
+        lastMs = NaN
+      }
       const dt = Number.isNaN(lastMs) ? 0 : Math.min(MAX_FRAME_SEC, (nowMs - lastMs) / 1000)
       lastMs = nowMs
       if (tap) {
@@ -473,15 +497,8 @@ export function VisualizerScene({ boxPx: readerBoxPx, fontFamily, fontSizePx: re
       if (semitoneMeter && semitoneTargets) semitoneMeter.step(semitoneTargets, dt)
       draw()
       moveGap()
-      const still = reducedMotion.matches
       setSwayBreath(breathScales(breath.step(tap ? bassPower(levels, bassBands) : 0, dt)).amplitude)
-      // Nothing left to move: nothing is heard, the bars have fallen and the
-      // glaze holds still. Woken again by the music, the song or the motion
-      // setting; a soundscape starting meanwhile is drawn from the next wake.
-      if (still && !musicListening().isPlaying && !tap?.hearing && meter.isAtRest() && (!semitoneMeter || semitoneMeter.isAtRest())) {
-        lastMs = NaN
-        return
-      }
+      if (atRest() && breath.value < SETTLED_BREATH) restingSince = nowMs
       frame = requestAnimationFrame(tick)
     }
     const wake = () => {

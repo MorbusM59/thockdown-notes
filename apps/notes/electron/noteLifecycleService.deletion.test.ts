@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { DatabaseService } from './databaseService'
-import { NoteLifecycleService } from './noteLifecycleService'
+import { NoteLifecycleService } from '@thockdown/notes/store/noteLifecycleService'
 
 // A view of a note in the renderer can outlive the note: its last save may
 // still be on its way when another view deletes it. The service announces
@@ -36,6 +36,16 @@ describe('NoteLifecycleService deletion', () => {
     await lifecycle.deleteNote({ id: note.id })
     await lifecycle.deleteNote({ id: 'never-existed' })
     expect([...deleted].sort()).toEqual([note.id, ...chapterIds].sort())
+  })
+
+  it.each([undefined, '/somewhere/file.md'])('takes a chapter in the trash along with its note, and announces it (external path: %s)', async (externalPath) => {
+    const note = await lifecycle.createNote({ initialText: 'gone soon', externalPath })
+    const chapter = await lifecycle.createChapterNote(note.id)
+    await lifecycle.detachChapter(note.id, chapter.id)
+    await lifecycle.deleteNote({ id: note.id })
+    expect(db.getNoteRecord(chapter.id)).toBeNull()
+    expect(deleted).toContain(chapter.id)
+    expect(new Set(deleted).size).toBe(deleted.length)
   })
 
   it('announces an id it is asked to load and does not have, so a stale reference is let go of', async () => {

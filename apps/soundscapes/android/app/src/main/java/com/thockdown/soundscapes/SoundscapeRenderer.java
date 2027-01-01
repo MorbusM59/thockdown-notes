@@ -113,7 +113,8 @@ final class SoundscapeRenderer {
         visualsSink = sink;
         spectrumBands = bands;
         signals = withSignals;
-        output.setResponsive(bands > 0 || withSignals);
+        // Signals carry the frame they are heard at and are rendered seconds ahead: the ordinary bursts bring them in time.
+        output.setResponsive(bands > 0);
         visualsChanged = true;
         wake();
     }
@@ -183,7 +184,7 @@ final class SoundscapeRenderer {
                     enterWanted = false;
                     isolate.evaluateJavaScriptAsync("soundscapeStep(" + output.playheadFrame() + ", 0)").get();
                     isolate.evaluateJavaScriptAsync("soundscapeEnter()").get();
-                    output.armEntry();
+                    output.armReEntry();
                     PlaybackLog.add("soundscape renderer: entered from silence");
                 }
                 if (visualsChanged) {

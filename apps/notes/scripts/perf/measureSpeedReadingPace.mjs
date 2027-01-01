@@ -41,14 +41,15 @@ function syntheticNote(paragraphs) {
   return blocks.join('\n\n')
 }
 
-const args = { port: 5191, seconds: 12 }
+// Shorter runs hold too few chunks: 12 seconds read 13% fast by chance, 75 read 98%.
+const args = { port: 5191, seconds: 40 }
 for (const raw of process.argv.slice(2)) {
   const [k, v] = raw.replace(/^--/, '').split('=')
   args[k] = Number(v)
 }
 
 const readPanel = (page) => page.evaluate(() => {
-  const span = document.querySelector('.wordcount-panel [data-tooltip^="Speed reading"]')
+  const span = document.querySelector('.wordcount-panel [data-tooltip^="Words per minute"]')
   return span && !span.hidden ? span.textContent.replace(/\s+/g, ' ').trim() : null
 })
 const clockSec = (text) => {

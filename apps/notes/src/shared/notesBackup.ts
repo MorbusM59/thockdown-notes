@@ -1,5 +1,6 @@
-import { buildNextAutoAssignedId, formatIdWithSigil, isAutoAssignedId, resolveLinkedNoteId } from './assignedIds'
-import { buildNextAutoImageId, imageReferenceEditsBy, imageReferencesIn, normalizeImageId, withoutCodeSpans } from './images'
+import { buildNextAutoAssignedId, formatIdWithSigil, isAutoAssignedId, resolveLinkedNoteId } from '@thockdown/notes/store/assignedIds'
+import { applyTextEdits, imageExtensionFor, safeName } from '@thockdown/notes/images/imageFiles'
+import { buildNextAutoImageId, imageReferenceEditsBy, imageReferencesIn, normalizeImageId, withoutCodeSpans } from '@thockdown/notes/images/images'
 import { hierarchyFromTags } from './tagHierarchy'
 
 /**
@@ -21,7 +22,7 @@ import { hierarchyFromTags } from './tagHierarchy'
  * back turns them into `&ID` again. Note links (`$ID§CH#anchor`) are written
  * as they are: they only mean something inside the app.
  *
- * Left out: trashed notes, the User Guide (timeless notes), the generated
+ * Left out: trashed notes, the User Guide, the generated
  * chapters (contents and open items, which the app rebuilds), snapshots, and
  * trashed images no exported note uses.
  *
@@ -30,6 +31,9 @@ import { hierarchyFromTags } from './tagHierarchy'
  * to the one already under its id is skipped, any other collision renames
  * either the incoming item (`-NEW`) or the existing one (`-OLD`), and an id
  * the backup itself holds twice is numbered on every holder (`-1`, `-2`).
+ * An existing name that cannot be renamed (a frozen note's, an image's former
+ * name) always has the incoming item renamed. A note with no id is skipped
+ * when a note with the same text is already there.
  * A provisional id (`$12`, `&12`) carries no meaning anybody chose, so a
  * collision gives it the next free number instead of a suffix. Every link to
  * a renamed id is rewritten with it.
@@ -52,7 +56,10 @@ export interface BackupNoteSource {
   tags: readonly string[]
   createdAtMs: number
   updatedAtMs: number
+  /** Frozen by the reader: written like any note, and frozen again when read back. */
   isTimeless: boolean
+  /** A note of the User Guide, which the app brings itself. */
+  isGuide: boolean
   isGenerated: boolean
 }
 
@@ -61,6 +68,8 @@ export interface BackupChapterSource {
   chapterNoteId: string
   position: number
   chapterId: string | null
+  /** Archived on its own: kept outside its note's chapter list until it is restored. */
+  isArchived: boolean
 }
 
 export interface BackupImageSource {
@@ -74,6 +83,7 @@ export interface BackupImageSource {
 
 export interface ManifestChapter {
   chapterId: string | null
+  archived: boolean
   file: string
   tags: string[]
   createdAt: string
@@ -86,7 +96,8 @@ export interface ManifestNote {
   tags: string[]
   createdAt: string
   updatedAt: string
-  /** In the chapter bar's order. */
+  frozen: boolean
+  /** In the chapter bar's order, an archived one where it was. */
   chapters: ManifestChapter[]
 }
 
@@ -115,38 +126,6 @@ export interface BackupPlan {
   imageFiles: Array<{ imageId: string; file: string }>
 }
 
-const WINDOWS_RESERVED = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\..*)?$/i
-const MAX_NAME_LENGTH = 100
-
-/** A title, tag or id made safe as one file or folder name on every platform. */
-export function safeName(raw: string, fallback: string): string {
-  const cleaned = raw
-    .replace(/[\\/:*?"<>|]/g, '-')
-    // Control characters are not allowed in Windows file names.
-    // eslint-disable-next-line no-control-regex
-    .replace(/[\u0000-\u001f\u007f]/g, '')
-    .replace(/\s+/g, ' ')
-    .trim()
-    .replace(/[. ]+$/, '')
-    .slice(0, MAX_NAME_LENGTH)
-    .trim()
-  const name = cleaned || fallback
-  return WINDOWS_RESERVED.test(name) ? `_${name}` : name
-}
-
-const IMAGE_EXTENSIONS: Record<string, string> = {
-  'image/png': 'png',
-  'image/jpeg': 'jpg',
-  'image/gif': 'gif',
-  'image/webp': 'webp',
-  'image/avif': 'avif',
-  'image/svg+xml': 'svg',
-}
-
-export function imageExtensionFor(mime: string): string {
-  return IMAGE_EXTENSIONS[mime] ?? 'bin'
-}
-
 const isTrashed = (tags: readonly string[]) => tags.includes('deleted')
 const iso = (ms: number) => new Date(ms).toISOString()
 
@@ -164,7 +143,7 @@ export function planBackup(input: {
 }): BackupPlan {
   const byId = new Map(input.notes.map((note) => [note.id, note]))
   const included = (note: BackupNoteSource | undefined): note is BackupNoteSource => (
-    note !== undefined && !note.isTimeless && !note.isGenerated && !isTrashed(note.tags)
+    note !== undefined && !note.isGuide && !note.isGenerated && !isTrashed(note.tags)
   )
 
   const chaptersOf = new Map<string, BackupChapterSource[]>()
@@ -221,6 +200,7 @@ export function planBackup(input: {
       noteFiles.push({ noteId: chapterNote.id, file: chapterFile })
       return {
         chapterId: chapter.chapterId,
+        archived: chapter.isArchived,
         file: chapterFile,
         tags: [...chapterNote.tags],
         createdAt: iso(chapterNote.createdAtMs),
@@ -233,6 +213,7 @@ export function planBackup(input: {
       tags: [...note.tags],
       createdAt: iso(note.createdAtMs),
       updatedAt: iso(note.updatedAtMs),
+      frozen: note.isTimeless,
       chapters,
     })
   }
@@ -260,85 +241,6 @@ export function planBackup(input: {
     noteFiles,
     imageFiles,
   }
-}
-
-// ── Paths ───────────────────────────────────────────────────────────────
-
-const dirOf = (file: string) => file.split('/').slice(0, -1)
-
-/** A path segment as a Markdown link destination may hold it: percent-encoded, parentheses included. */
-function encodeSegment(segment: string): string {
-  return encodeURIComponent(segment).replace(/[()]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`)
-}
-
-/** `target` relative to the folder holding `fromFile`, both backup paths, encoded for a link. */
-export function relativeLink(fromFile: string, target: string): string {
-  const from = dirOf(fromFile)
-  const to = target.split('/')
-  let common = 0
-  while (common < from.length && common < to.length - 1 && from[common] === to[common]) common += 1
-  return [...from.slice(common).map(() => '..'), ...to.slice(common).map(encodeSegment)].join('/')
-}
-
-/** The backup path a link destination in `fromFile` points at, or null when it leaves the backup or is not a path. */
-export function resolveLink(fromFile: string, destination: string): string | null {
-  if (/^[a-z][a-z0-9+.-]*:/i.test(destination) || destination.startsWith('/')) return null
-  const parts = dirOf(fromFile)
-  for (const raw of destination.split('/')) {
-    let segment = raw
-    try {
-      segment = decodeURIComponent(raw)
-    } catch {
-      // A malformed escape is taken as written.
-    }
-    if (segment === '' || segment === '.') continue
-    if (segment === '..') {
-      if (parts.length === 0) return null
-      parts.pop()
-    } else {
-      parts.push(segment)
-    }
-  }
-  return parts.join('/')
-}
-
-function applyEdits(text: string, edits: ReadonlyArray<{ from: number; to: number; insert: string }>): string {
-  if (edits.length === 0) return text
-  const sorted = [...edits].sort((a, b) => a.from - b.from)
-  let next = ''
-  let at = 0
-  for (const edit of sorted) {
-    next += text.slice(at, edit.from) + edit.insert
-    at = edit.to
-  }
-  return next + text.slice(at)
-}
-
-/** A note's text as the backup writes it: every stored image it uses pointed at the image's file. */
-export function exportNoteText(text: string, noteFile: string, imageFileById: ReadonlyMap<string, string>): string {
-  return applyEdits(text, imageReferenceEditsBy(text, (id) => {
-    const target = imageFileById.get(id)
-    return target ? relativeLink(noteFile, target) : null
-  }))
-}
-
-// An image destination that is a path rather than an id: what exportNoteText wrote.
-const IMAGE_PATH_DESTINATION = /(!\[[^\]\n]*\]\([ \t]*<?)([^\s<>()&][^\s<>()]*)/g
-
-/** The inverse of exportNoteText: every image path that names a file of the backup turned back into that image's id. */
-export function importNoteText(text: string, noteFile: string, imageIdByFile: ReadonlyMap<string, string>): string {
-  if (!text.includes('](')) return text
-  const scanned = withoutCodeSpans(text)
-  const edits: Array<{ from: number; to: number; insert: string }> = []
-  IMAGE_PATH_DESTINATION.lastIndex = 0
-  for (let match = IMAGE_PATH_DESTINATION.exec(scanned); match; match = IMAGE_PATH_DESTINATION.exec(scanned)) {
-    const target = resolveLink(noteFile, match[2])
-    const id = target === null ? undefined : imageIdByFile.get(target)
-    if (!id) continue
-    const at = match.index + match[1].length
-    edits.push({ from: at, to: at + match[2].length, insert: id })
-  }
-  return applyEdits(text, edits)
 }
 
 // ── References to renamed ids ───────────────────────────────────────────
@@ -374,7 +276,7 @@ export function referenceRenameEdits(
 }
 
 export function renameReferences(text: string, noteRenames: ReadonlyMap<string, string>, imageRenames: ReadonlyMap<string, string>): string {
-  return applyEdits(text, referenceRenameEdits(text, noteRenames, imageRenames))
+  return applyTextEdits(text, referenceRenameEdits(text, noteRenames, imageRenames))
 }
 
 // ── Id conflicts ────────────────────────────────────────────────────────
@@ -407,13 +309,15 @@ export interface ImportIdResolution {
 
 /**
  * Settles the id every incoming item is stored under. `incoming` is in the
- * backup's order with normalized ids; `existing` holds the ids in use;
+ * backup's order with normalized ids; `existing` holds the ids in use, and
+ * `fixed` those of them that cannot be renamed;
  * `isIdentical(key, id)` says whether the item already under `id` is the same
  * as incoming `key` (same bytes, same text).
  */
 export function resolveImportIds(input: {
   incoming: ReadonlyArray<{ key: string; id: string }>
   existing: ReadonlySet<string>
+  fixed: ReadonlySet<string>
   mode: ImportConflictMode
   namespace: IdNamespace
   isIdentical: (key: string, id: string) => boolean
@@ -457,7 +361,7 @@ export function resolveImportIds(input: {
         result.incoming.set(item.key, { id, skip: true })
         continue
       }
-      if (input.mode === 'rename-incoming') {
+      if (input.mode === 'rename-incoming' || input.fixed.has(id)) {
         id = fresh(id, 'NEW')
       } else {
         result.existingRenames.set(id, fresh(id, 'OLD'))
@@ -492,12 +396,14 @@ export function parseBackupManifest(raw: unknown, now: string): BackupManifest |
       tags: strings(note.tags),
       createdAt,
       updatedAt: isoOr(note.updatedAt, createdAt),
+      frozen: note.frozen === true,
       chapters: (Array.isArray(note.chapters) ? note.chapters : []).flatMap((item) => {
         const chapter = record(item)
         if (!chapter || !isString(chapter.file)) return []
         const chapterCreatedAt = isoOr(chapter.createdAt, now)
         return [{
           chapterId: isString(chapter.chapterId) && chapter.chapterId.trim() ? chapter.chapterId.trim() : null,
+          archived: chapter.archived === true,
           file: chapter.file,
           tags: strings(chapter.tags),
           createdAt: chapterCreatedAt,

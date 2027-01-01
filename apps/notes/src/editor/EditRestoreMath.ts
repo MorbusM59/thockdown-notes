@@ -1,13 +1,13 @@
-import type { PersistedViewportState } from '../shared/appState'
-import type { EditorSelectionState } from './EditorContract'
-import { type PreviewMarkdownBlock } from './PreviewBlockSplit'
-import { resolveSourceLineForAnchorBlockIndex } from './PreviewBlockIndex'
+import type { EditorSelectionState, EditorViewportLines } from '@thockdown/notes/editor/EditorContract'
+import { RESTORE_OFFSET_LINES } from '@thockdown/notes/reader/readerPlace'
+import { type PreviewMarkdownBlock } from '@thockdown/notes/text/PreviewBlockSplit'
+import { resolveSourceLineForAnchorBlockIndex } from '@thockdown/notes/text/PreviewBlockIndex'
 
 export type EditRestoreSnapshot = {
   noteId: string
   collapsedSelection: EditorSelectionState
   fullSelection: EditorSelectionState
-  viewport: PersistedViewportState
+  viewport: EditorViewportLines
   // The logical source line the canonical BLOCK resolves to, when known.
   // `viewport.scrollTopLines` is a naive line-COUNT (source line minus
   // boundary lines) computed without the adapter, which is wrong under
@@ -30,32 +30,11 @@ export type EditViewportTelemetry = {
 }
 
 export const ZERO_EDITOR_SELECTION: EditorSelectionState = { anchor: 0, focus: 0, start: 0, end: 0, isCollapsed: true }
-export const ZERO_PERSISTED_VIEWPORT: PersistedViewportState = { topBoundaryLines: 0, bottomBoundaryLines: 0, scrollTopLines: 0 }
+export const ZERO_VIEWPORT_LINES: EditorViewportLines = { topBoundaryLines: 0, bottomBoundaryLines: 0, scrollTopLines: 0 }
 
 /**
- * The single reference point both panes use to answer "where am I?" and to
- * act on "put me here" -- expressed in line-heights below the top of the
- * pane's own content area (below the top boundary, in edit mode's case).
- *
- * One constant, four operations: each mode *reads* its current position by
- * asking which source line sits at this offset, and *lands* a restore by
- * putting the target line at this same offset. That symmetry is the whole
- * point. When reading and landing disagree -- as they did while edit read at
- * the boundary top but landed one line-height below it, and preview read at
- * the container top but landed one line-height below that -- every mode
- * switch shifts the position by the difference, and a round trip walks. The
- * `+ 1 block` fudge that used to sit in toggleRenderViewMode existed to
- * cancel that walk one block at a time; with the reference point shared,
- * there is nothing left to cancel.
- *
- * The value itself (one line-height, rather than flush at 0) is the
- * user-confirmed convention for every restore -- see docs/editor-contract.md's
- * Viewport Model section.
- */
-export const RESTORE_OFFSET_LINES = 1
-
-/**
- * The two halves of that reference point, as functions.
+ * The reference point both views read and land at (RESTORE_OFFSET_LINES), in
+ * its two halves, as functions.
  *
  * Sharing the constant was supposed to keep reading and landing in step. It
  * did not, because each call site still wrote its own arithmetic around it,
@@ -81,7 +60,7 @@ export function resolveSourceAnchorFromEditState(params: {
   text: string
   lineHeightPx: number
   telemetry?: EditViewportTelemetry | null
-  viewport?: PersistedViewportState | null
+  viewport?: EditorViewportLines | null
   /**
    * Adapter-provided precise line-at-height resolver
    * (EditorAdapter.resolveSourceLineAtHeight) -- preferred whenever
@@ -176,7 +155,7 @@ export function resolveEditSourceAnchorLineFromUiState(
 
 // Converts a pixel scroll position (e.g. from the legacy per-note SQLite
 // scrollTop column) to an integer line count for storage in
-// PersistedViewportState/EditRestoreSnapshot.viewport.
+// EditorViewportLines/EditRestoreSnapshot.viewport.
 export function scrollTopPxToLines(scrollTopPx: number, lineHeightPx: number): number {
   const safeLineHeight = Math.max(1, lineHeightPx)
   return Math.max(0, Math.round(scrollTopPx / safeLineHeight))
@@ -193,7 +172,7 @@ export function buildEditRestoreSnapshotFromUiState(params: {
   noteId: string
   text: string
   uiState: { cursorPos?: unknown; anchorBlockIndex?: unknown } | null | undefined
-  fallbackViewport: PersistedViewportState | null
+  fallbackViewport: EditorViewportLines | null
   overrideCursorPos?: number
   /**
    * Where to land instead of the note's own persisted position -- set when

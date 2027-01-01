@@ -24,15 +24,16 @@ export type SongTags = {
 
 export type NowPlaying = {
   song: MusicSongEntry | null
+  /** Whether `song` was picked and could not be opened, so the music stopped for it. Absent where a song is never left unopened. */
+  songUnopened?: boolean
   /** Back through the history of what played, or forward to the queue's next song (`shared/musicPool.ts`). */
   jumpSong: (direction: -1 | 1) => void
   /**
    * What the pool is drawn from: the active slots, the filter the next pick
    * applies (`matchesPoolFilter`), and the slot counts, a new
-   * object whenever songs were added or removed. A reader of the pool's ORDER
-   * (`getPool`) re-reads it when this or `song` changes, which covers every
-   * write to it: a song finishing, being skipped or (un)favourited always
-   * hands over a new `song`.
+   * object whenever songs were added or removed. Which of these changes the
+   * pool's songs or their ORDER is `shared/poolQueue.ts`'s rule: a song
+   * finishing, being skipped or (un)favourited always hands over a new `song`.
    */
   pool: { active: readonly PlaylistSlot[]; counts: PlaylistCountsResult; filter: MusicPoolFilter; playMode: PlayMode; playOrder: PlayOrder
     /**
@@ -52,21 +53,20 @@ export type NowPlaying = {
     narrowing?: { choice: LibraryChoice | null; tags: readonly PoolTag[]; sources: string } } | null
   /**
    * Narrow the pool to a library choice (a pool list divider's tap), or
-   * widen it back with null; `clearPoolNarrowing` also drops the tags. Absent
+   * widen it back with null. Absent
    * where an app has no library choice, and the dividers stay inert.
    */
   narrowPool?: (choice: LibraryChoice | null) => void
-  clearPoolNarrowing?: () => void
+  /** Drop the library choice and every tag; the sets and the filter stay. Never changes what plays. */
+  clearPoolNarrowing: () => void
   /** Narrow the pool to the songs that also carry `tag` (of its kind). Never starts playback. */
   addPoolTag: (tag: PoolTag) => void
-  /** Drop every tag narrowing the pool, of every kind; the sets, library choice and filter stay. Never changes what plays. */
-  clearPoolTags: () => void
   /** Every song's Thockdown Tags and how to change them; null until the library has been read. */
   songTags: SongTags | null
   /** The user's ordered sets; the first five are quick access in the player. */
   musicSets: readonly MusicSet[]
   /** Play a song of the pool now: it goes to the queue's head, the other songs keeping their places (`shared/musicPool.ts`'s `choose`). */
-  playFromPool: (id: number, entry?: MusicSongEntry) => void
+  playFromPool: (id: number) => void
   /** Change the activated sets (`SetSelection`), as the music bar does. */
   selectSlot: (slot: PlaylistSlot, selection: SetSelection) => void
   /** Create a set at the end of the list; the new set's slot, or null when none could be made. */
@@ -114,8 +114,8 @@ export type NowPlaying = {
   setMusicChannel: (on: boolean) => void
   /** Start the music if its channel is in and it is not playing (a song from the pool). */
   startMusic: () => Promise<void>
-  /** Pause the music if it plays. */
-  pauseMusic: () => void
+  /** Pause the music if it plays, over `fadeSec` (the INSTANT fade unless a scheduled entry says otherwise). */
+  pauseMusic: (fadeSec?: number) => void
 }
 
 /** What an add button picks: songs one by one, or a folder and everything under it. */
@@ -151,7 +151,7 @@ let current: NowPlaying = {
   levels: { volume: 0, reverb: 0, room: 0 },
   setLevel: () => {},
   addPoolTag: () => {},
-  clearPoolTags: () => {},
+  clearPoolNarrowing: () => {},
   songTags: null,
 }
 const listeners = new Set<() => void>()
@@ -160,6 +160,7 @@ const listeners = new Set<() => void>()
 export function publishNowPlaying(next: NowPlaying): void {
   if (
     next.song === current.song
+    && next.songUnopened === current.songUnopened
     && next.jumpSong === current.jumpSong
     && next.pool === current.pool
     && next.musicSets === current.musicSets
@@ -181,7 +182,6 @@ export function publishNowPlaying(next: NowPlaying): void {
     && next.narrowPool === current.narrowPool
     && next.clearPoolNarrowing === current.clearPoolNarrowing
     && next.addPoolTag === current.addPoolTag
-    && next.clearPoolTags === current.clearPoolTags
     && next.songTags === current.songTags
     && next.musicChannel === current.musicChannel
     && next.musicPlaying === current.musicPlaying

@@ -228,7 +228,7 @@ const main = async () => {
     console.log(`measured line height: ${lineHeightPx}px`)
 
     const clickTrack = async (ratio) => {
-      const box = await page.locator('.thockdown-scroll-track').boundingBox()
+      const box = await page.locator('.editor-scrollbar-slot-inner .thockdown-scroll-track').boundingBox()
       await page.mouse.click(box.x + box.width / 2, box.y + box.height * ratio, { delay: 0 })
       await page.waitForTimeout(6000)
     }

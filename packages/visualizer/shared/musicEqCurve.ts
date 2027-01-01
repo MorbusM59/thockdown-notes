@@ -281,8 +281,24 @@ function solveLeastSquares(residual: Float64Array): Float64Array {
 /** How many times the fit corrects for the filters not adding exactly in dB; a fixed count, so the cost is fixed. */
 const FIT_CORRECTIONS = 3
 
-/** The band gains in dB that make the bank follow the curve: all zeros when the EQ is off. */
-export function fitEqBandGains(curve: EqCurve): Float64Array {
+/**
+ * Each curve's fit, kept per curve object: an edit makes a new curve and never
+ * changes one in place, and the phone asks for every stored stage's fit each
+ * time it hands the car its list of stages.
+ */
+const fits = new WeakMap<EqCurve, Float64Array>()
+
+/** The band gains in dB that make the bank follow the curve: all zeros when the EQ is off. Shared between callers, which only read it. */
+export function fitEqBandGains(curve: EqCurve): Readonly<Float64Array> {
+  let gains = fits.get(curve)
+  if (!gains) {
+    gains = fittedBandGains(curve)
+    fits.set(curve, gains)
+  }
+  return gains
+}
+
+function fittedBandGains(curve: EqCurve): Float64Array {
   const gains = new Float64Array(EQ_BAND_COUNT)
   if (isEqFlat(curve)) return gains
   const target = eqCurveGainsDb(curve)

@@ -261,7 +261,7 @@ export interface SoundscapeFireChannelSettings extends SoundscapeChannelBaseSett
   sizzle: number;
   /** The sizzle's level (soundscapePartGain). */
   sizzleLevel: number;
-  /** The sizzle's pitch, 0 low (2 kHz) to 1 high (8 kHz). */
+  /** The sizzle's pitch, 0 low (4 kHz) to 1 high (8 kHz). */
   sizzleTone: number;
   /** How far the roar swings as the flames move, 0 a steady burn to 1 surging and faltering. */
   flicker: number;
@@ -1152,21 +1152,11 @@ export function applySoundscapePreset(preferences: SoundscapePreferences, preset
   };
 }
 
-/**
- * The soundscapes stepping goes through, from the desktop player's
- * soundscape button and the mobile app's media controls alike: every factory
- * soundscape and then the user's own, in the order the settings panel shows
- * them.
- */
-export function soundscapeCycle(preferences: Pick<SoundscapePreferences, 'customPresets' | 'factoryEdits'>): readonly SoundscapePreset[] {
-  return soundscapePresets(preferences);
-}
-
-/** The soundscape after the active one in soundscapeCycle, wrapping at the end. */
+/** The soundscape after the active one, in the listener's order, wrapping at the end: what the player's soundscape button steps to. */
 export function nextSoundscapePreset(preferences: SoundscapePreferences): SoundscapePreset {
-  const cycle = soundscapeCycle(preferences);
-  const current = cycle.findIndex((preset) => preset.id === preferences.activePresetId);
-  return cycle[(current + 1) % cycle.length];
+  const presets = orderedSoundscapePresets(preferences);
+  const current = presets.findIndex((preset) => preset.id === preferences.activePresetId);
+  return presets[(current + 1) % presets.length];
 }
 
 /** Whether a soundscape has any layer that could be heard (solo respected). */

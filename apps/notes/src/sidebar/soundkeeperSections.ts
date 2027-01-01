@@ -1,5 +1,5 @@
 import { SOUNDKEEPER_TABS, type SoundkeeperTab } from '@thockdown/visualizer/soundkeeper/soundkeeperTabs'
-import type { SectionSelectorEntry } from './SectionSelector'
+import type { SectionSelectorEntry } from '@thockdown/interaction/SectionSelector'
 
 /**
  * The Soundkeeper view's section selector: the Soundkeeper app's tabs, in its

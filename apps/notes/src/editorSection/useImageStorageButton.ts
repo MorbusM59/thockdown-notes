@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type MutableRefObject } from 'react'
-import type { EditorAdapter } from '../editor/EditorContract'
-import type { DocumentImage } from '../editor/DocumentImages'
-import { requestDocumentImages } from '../editor/documentFactsClient'
+import type { EditorAdapter } from '@thockdown/notes/editor/EditorContract'
+import type { DocumentImage } from '@thockdown/notes/text/DocumentImages'
+import { requestDocumentImages } from '@thockdown/notes/text/documentFactsClient'
 import {
   imageSourcesToStore,
   imageStorageState,
@@ -11,8 +11,8 @@ import {
   storedImageIds,
   type ImageStorageState,
 } from '../editor/ImageStorageRewrite'
-import { describeImageFailure } from '../shared/images'
-import { resolveStoredImages, storeImageSources } from '../shared/storedImages'
+import { describeImageFailure } from '@thockdown/notes/images/images'
+import { resolveStoredImages, storeImageSources } from '@thockdown/notes/images/storedImages'
 import { SAVE_DEBOUNCE_MS } from './noteDocumentStore'
 
 // THE IMAGE BUTTON's state and its two actions (SectionEditorArea draws it).
@@ -67,7 +67,7 @@ export function useImageStorageButton({
     const text = readEditorText()
     const asking = ++askedForRef.current
     if (!activeNoteId || !text.includes('![')) {
-      setFacts({ noteId: activeNoteId, images: [] })
+      setFacts((shown) => (shown.noteId === activeNoteId && shown.images.length === 0 ? shown : { noteId: activeNoteId, images: [] }))
       return
     }
     const answer = () => {

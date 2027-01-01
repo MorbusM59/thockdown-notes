@@ -247,6 +247,36 @@
   color:           var(--color-text-40);
 }
 
+/* The ACTIVE slider's track reads its value in place of its name
+   (CompactScrollbarSlider), in its own case (dB, Hz) and in a stronger ink. */
+.utility-setting-scrollbar-track-label.is-value {
+  text-transform: none;
+  color:          var(--color-text-80);
+}
+
+.utility-setting-scrollbar-value {
+  position: relative;
+  /* As tall as the line, so the mark's own line centres on the value's. */
+  display:  inline-block;
+}
+
+/* Above or below the default: a mark beside the value, on the side it lies. */
+.utility-setting-scrollbar-value > .fa-solid {
+  position:    absolute;
+  top:         0;
+  line-height: inherit;
+}
+
+.utility-setting-scrollbar-value > .fa-caret-left {
+  right:        100%;
+  margin-right: var(--spacing-small);
+}
+
+.utility-setting-scrollbar-value > .fa-caret-right {
+  left:        100%;
+  margin-left: var(--spacing-small);
+}
+
 .utility-setting-scrollbar-track-label,
 .options-surface-texture-seed .options-seed-btn {
   font-size: min(calc(10px * var(--ui-font-scale)), var(--ui-text-room, 100vh));
@@ -264,7 +294,7 @@
   z-index:       1;
 }
 
-/* The hold-to-reset halo (CompactScrollbarSlider): a copy of the thumb's
+/* The hold's halo (CompactScrollbarSlider): a copy of the thumb's
    shape in its own border colour and shadow, invisible at rest. Only its
    transform and opacity are animated, so the compositor draws the motion. */
 .utility-setting-scrollbar-halo {
@@ -470,6 +500,12 @@
   transform: rotate(90deg);
 }
 
+/* Its box is higher than wide, so turned it reached past the section and gave
+   whatever scrolls the section a sideways scroll of a few pixels. */
+.sidebar-options-accordion > .sidebar-options-section-heading {
+  overflow-x: clip;
+}
+
 /* FontControls.tsx: a picker of fonts, each shown as "Aa" in itself, above a row of sliders. */
 .typography-grid {
   display: grid;
@@ -610,12 +646,20 @@
   transition: none;
 }
 
+/* A chip's fill is painted by layers (::before/::after) lying inside its 1px
+   border. A layer's edge has to follow the border's INNER curve, whose radius
+   is the button's less the border's width; with the button's own radius
+   (`inherit`) the layer curves away from the border and the panel shows
+   through at each corner. The button clips at its outer edge rather than its
+   inner one: clipping at the inner curve would anti-alias the layer's edge a
+   second time there and leave a fainter version of the same gap. */
 .options-element-grid .options-chip,
 .options-color-target,
 .options-color-picker-current {
-  position:   relative;
-  background: transparent;
-  overflow:   hidden;
+  position:             relative;
+  background:           transparent;
+  overflow:             clip;
+  overflow-clip-margin: 1px; /* the border's width */
 }
 
 .options-color-target::before,
@@ -627,7 +671,7 @@
   content:        '';
   position:       absolute;
   inset:          0;
-  border-radius:  inherit;
+  border-radius:  max(0px, calc(var(--border-radius-regular) - 1px));
   pointer-events: none;
   z-index:        0;
 }
@@ -1458,8 +1502,9 @@
    its jump underneath.
 
    Clipped by a viewport-sized host, so a bridge eighteen thousand pixels long
-   costs the same as a short one. Moved by the band's own top offset rather
-   than by a transform: a transform promotes it onto its own compositing
+   costs the same as a short one. Moved by the band's own top offset, unless
+   the pane says it takes a composited one (curtainBand.ts), rather than by a
+   transform: a transform promotes it onto its own compositing
    layer, and a composited layer under the edge-fade mask is what rendered the
    edit pane black at some border radii, twice -- see .thockdown-block-caret's
    own note on the same trap. */
@@ -1484,4 +1529,56 @@
   left:              0;
   right:             0;
   background-repeat: repeat-y;
+}
+
+/* The composited band: the strip that moves, and the window that cuts it to the band's edges. */
+.scroll-bridge-window {
+  position: absolute;
+  inset:    0;
+}
+
+.scroll-bridge-band.is-composited {
+  top:         0;
+  will-change: transform;
+}
+
+/* A menu mode's text markup (escapeMenu/NarrationSpans.tsx): what its runs
+   are. What colour they take is the app's, from the surface they sit on. */
+.escape-menu-narration-text {
+  white-space: pre-wrap;
+}
+
+.escape-menu-narration-strong {
+  font-weight: 600;
+}
+
+.escape-menu-narration-em {
+  font-style: italic;
+}
+
+/* A glyph takes the text's line, never a taller one of its own: its box is
+   exactly one line, laid on the line from its top, with the ink in the
+   middle. Nothing here is measured from the letters (`vertical-align: middle`
+   is, by the font's x-height), so it is centred in every interface font at
+   every text size. */
+.escape-menu-narration-text > .escape-menu-narration-icon {
+  height: 1lh;
+  line-height: inherit;
+  vertical-align: top;
+}
+
+/* A preview's five pills read outward from the middle one, which stays in the
+   middle: the two either side of it are as wide as the wider, where there is
+   room, and never narrower than what they hold. */
+.escape-menu-mirrored.escape-menu-mirrored {
+  display: grid;
+  grid-template-columns: auto minmax(max-content, 1fr) auto minmax(max-content, 1fr) auto;
+  width: max-content;
+  max-width: 100%;
+  margin-inline: auto;
+}
+
+.escape-menu-mirrored > * {
+  justify-content: center;
+  text-align: center;
 }

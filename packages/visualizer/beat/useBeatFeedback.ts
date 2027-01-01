@@ -16,8 +16,9 @@
  *   (`.editor-beat-edge`, shown and promoted under `html[data-beat-edge]`).
  * - `--beat-pane`, the opacity of the editor pane (the box outlines' copy, `.editor-beat-pane.has-grid`
  *   in the edit view and over the visualizer scene; shown and promoted under `html[data-beat-pane]`).
- * - `--beat-wash`, the opacity of the reader pane (a flat wash where there is no grid,
- *   `.editor-beat-wash.is-shown` over each pane's texture; under `html[data-beat-wash]`).
+ * - `--beat-reader-text`, how much of its opacity a hit adds to the active reader's text
+ *   (`.reader-text-layer`, under `html[data-beat-reader-text]`, reader.css); a layout
+ *   with its text at full opacity already subscribes nothing.
  *
  * Outside the visualizer mode they follow the grid beat (`VisualizerSettings.grid`);
  * inside it, the mode's own edge and pane.
@@ -33,9 +34,9 @@
 
 import { setGridWaveSettings } from '@thockdown/visualizer/visualizer/gridWaveTurn'
 import { useEffect, useRef } from 'react'
-import type { VisualizerChannel, VisualizerColors, VisualizerSettings } from '@thockdown/look/visualizer'
+import { blockOpacity, type VisualizerChannel, type VisualizerColors, type VisualizerSettings } from '@thockdown/look/visualizer'
 import type { BeatSettings } from '../shared/beatSettings'
-import { musicListening } from '@thockdown/visualizer/sound/musicListening'
+import { musicListening, subscribeMusicPlaying } from '@thockdown/visualizer/sound/musicListening'
 import { setBeatVisualDelaySec, setBeatResponseHeadroomDb, setVisualizerTrackers, subscribeMusicClock, subscribeMusicMix, type FlashClock, type MusicClockSubscription } from '@thockdown/visualizer/sound/musicBeat'
 import { useOutputDevice } from '../sound/outputDevice'
 import { setSpectrumFall, setSpectrumStripRows } from '@thockdown/visualizer/visualizer/spectrumBands'
@@ -43,7 +44,13 @@ import { setSpectrumIncludesSoundscape } from '@thockdown/visualizer/visualizer/
 import { setLiveStyle } from '../shared/liveStyle'
 import { setCaretBeatHeld } from '../shared/caretBlink'
 
-type BlockName = 'edge' | 'pane' | 'wash'
+type BlockName = 'edge' | 'pane' | 'reader-text'
+
+/** A share shown, quantized to the 1/255 an 8-bit color channel resolves: every step that can change a pixel, and nothing finer. Null removes the variable, which is the block off. */
+function shownShare(share: number): string | null {
+  const steps = Math.round(share * 255)
+  return steps <= 0 ? null : (steps / 255).toFixed(4)
+}
 
 type BlockSettings = VisualizerChannel
 
@@ -73,18 +80,21 @@ function useBeatBlock<T extends BlockSettings>(name: BlockName, channel: T, subs
     const variable = `--beat-${name}`
     const root = document.documentElement
     const attribute = `data-beat-${name}`
-    const subscription = subscribeTo(channelRef.current, (response) => {
-      const { effect } = channelRef.current
-      const value = !musicListening().isPlaying ? 0 : effect < 0 ? -effect * (1 - response) : effect * response
-      // Quantized to the 1/255 an 8-bit colour channel resolves: every step
-      // that can change a pixel is written, and nothing finer (setLiveStyle
-      // skips a value equal to the last).
-      const steps = Math.round(value * 255)
-      setLiveStyle(variable, steps <= 0 ? null : (steps / 255).toFixed(4))
-    }, (present) => root.toggleAttribute(attribute, present))
+    const show = (response: number) => {
+      // setLiveStyle skips a value equal to the last.
+      setLiveStyle(variable, shownShare(musicListening().isPlaying ? blockOpacity(channelRef.current.effect, response) : 0))
+    }
+    const subscription = subscribeTo(channelRef.current, show, (present) => root.toggleAttribute(attribute, present))
     subscriptionRef.current = subscription
+    // An inverted block, which rests shown, has to be put back when the music
+    // stops: a stop between hits leaves the response at 0, so nothing is
+    // published.
+    const unsubscribePlaying = subscribeMusicPlaying((playing) => {
+      if (!playing) show(0)
+    })
     return () => {
       subscriptionRef.current = null
+      unsubscribePlaying()
       subscription.unsubscribe()
       setLiveStyle(variable, null)
       root.removeAttribute(attribute)
@@ -96,7 +106,7 @@ function useBeatBlock<T extends BlockSettings>(name: BlockName, channel: T, subs
   }, [channel])
 }
 
-/** A block that shows nothing: the reader pane while the visualizer mode is up, where there is no reader view. */
+/** A block that shows nothing: the reader's text where it is not drawn (the visualizer mode) or has nothing to gain. */
 const OFF_CHANNEL: VisualizerChannel = { effect: 0, mix: { thump: 0, pierce: 0, tick: 0 }, shape: 0, fallSec: 1 }
 
 /**
@@ -129,7 +139,7 @@ function useFlashBeat(flash: FlashClock | null): void {
   }, [flash])
 }
 
-export function useBeatFeedback(settings: BeatSettings, visualizer: VisualizerSettings, colors: VisualizerColors, flash: FlashClock | null, isVisualizerMode: boolean, uiMode: 'light' | 'dark'): void {
+export function useBeatFeedback(settings: BeatSettings, visualizer: VisualizerSettings, colors: VisualizerColors, flash: FlashClock | null, isVisualizerMode: boolean, uiMode: 'light' | 'dark', readerTextLifts: boolean): void {
   // Set before the blocks subscribe (effects run in order), so the first
   // analysis already listens to the trackers.
   const { trackers } = visualizer
@@ -146,13 +156,13 @@ export function useBeatFeedback(settings: BeatSettings, visualizer: VisualizerSe
   // analysis, and only while it is on.
   const shownEdge = isVisualizerMode ? visualizer.edge : grid.edge
   const shownPane = isVisualizerMode ? visualizer.pane[uiMode] : grid.editorPane
-  const shownWash = isVisualizerMode ? OFF_CHANNEL : grid.readerPane
+  const shownText = isVisualizerMode || !readerTextLifts ? OFF_CHANNEL : grid.readerText
   useBeatBlock('edge', shownEdge, subscribeMix)
   useBeatBlock('pane', shownPane, subscribeMix)
-  useBeatBlock('wash', shownWash, subscribeMix)
+  useBeatBlock('reader-text', shownText, subscribeMix)
   // Whether anything here reads the beat: the output device (whose delay
   // places it) is followed only then.
-  const reading = isVisualizerMode || flash !== null || shownEdge.effect !== 0 || shownPane.effect !== 0 || shownWash.effect !== 0
+  const reading = isVisualizerMode || flash !== null || shownEdge.effect !== 0 || shownPane.effect !== 0 || shownText.effect !== 0
   const edgeSpreadPx = shownEdge.spreadPx
   const edgeBlurPx = shownEdge.blurPx
   const { edge: edgeColor, pane: paneColor, wave: waveColor, pulse: pulseColor, accent: accentColor, letterbox: letterboxColor } = colors

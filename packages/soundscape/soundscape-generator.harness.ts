@@ -32,7 +32,7 @@ export function createProcessor(
     noiseGains: loops ? { brown: 1, pink: 1, white: 1 } : noise.gains,
   }, GENERATOR_EXPORTS);
   const configure = (next: SoundscapeChannelSettings[], nextWeather = weather, level = 1) => {
-    generator.configure({ type: 'configure', channels: next.map(toGeneratorChannel), weather: nextWeather, level });
+    generator.configure({ type: 'configure', channels: next.map((channel) => toGeneratorChannel(channel, 0)), weather: nextWeather, level });
   };
   configure(channels);
   return {

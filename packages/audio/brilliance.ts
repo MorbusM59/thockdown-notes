@@ -145,6 +145,9 @@ export interface StereoBiquadSnapshot {
   readonly state: readonly [Float64Array, Float64Array];
 }
 
+/** How near a filter's output is to its input when nothing is left ringing: -180 dB, far below a 24-bit sample's last step. */
+const SETTLED = 1e-9;
+
 /** One stereo biquad (direct form I), for the Android mixes (the soundscape's and the music's). */
 export class StereoBiquad {
   private c: BiquadCoefficients = { b0: 1, b1: 0, b2: 0, a1: 0, a2: 0 };
@@ -169,6 +172,13 @@ export class StereoBiquad {
   process(channel: 0 | 1, data: Float32Array): void {
     const { b0, b1, b2, a1, a2 } = this.c;
     const s = this.state[channel];
+    // A band at 0 dB returns its input once a gain it had before has rung out: only its memory moves on.
+    if (b0 === 1 && b1 === a1 && b2 === a2 && data.length >= 2
+      && Math.abs(s[0] - s[2]) < SETTLED && Math.abs(s[1] - s[3]) < SETTLED) {
+      s[0] = s[2] = data[data.length - 1];
+      s[1] = s[3] = data[data.length - 2];
+      return;
+    }
     let [x1, x2, y1, y2] = s;
     for (let index = 0; index < data.length; index += 1) {
       const x = data[index];

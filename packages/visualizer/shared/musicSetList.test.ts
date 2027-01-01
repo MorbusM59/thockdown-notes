@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { songPathParts, type MusicSongEntry } from '@thockdown/visualizer/shared/audioPlayer'
-import { groupMusicSetList, sanitizeMusicSetListGrouping } from './musicSetList'
+import { groupMusicSetList, musicSetSongs, sanitizeMusicSetListGrouping } from './musicSetList'
 
 let nextId = 1
 function song(filePath: string, tags: Partial<Pick<MusicSongEntry, 'title' | 'artist' | 'album'>> = {}): MusicSongEntry {
@@ -16,7 +16,7 @@ const songs = [
 
 describe('groupMusicSetList', () => {
   it('groups by folder, names the last level, divides by file type, sorts titles', () => {
-    const groups = groupMusicSetList(songs, 'folder', '')
+    const groups = groupMusicSetList(musicSetSongs(songs), 'folder', '')
     // The key is the whole folder, its levels joined by `/` whatever the platform's separator.
     expect(groups.map((g) => [g.label, g.key])).toEqual([['Rock', 'C:/other/Rock'], ['rock', 'music/rock']])
     expect(groups[1].dividers.map((d) => [d.label, d.songs.map((s) => s.filePath)])).toEqual([
@@ -26,19 +26,19 @@ describe('groupMusicSetList', () => {
   })
 
   it('groups by artist and divides by album, missing tags reading as the visualizer reads them', () => {
-    const groups = groupMusicSetList(songs, 'artist', '')
+    const groups = groupMusicSetList(musicSetSongs(songs), 'artist', '')
     expect(groups.map((g) => g.label)).toEqual(['Amy', 'no artist', 'Zed'])
     expect(groups[2].dividers.map((d) => d.label)).toEqual(['One', 'Two'])
     expect(groups[0].dividers[0].label).toBe('no album')
   })
 
   it('filters with the pool filter syntax', () => {
-    expect(groupMusicSetList(songs, 'artist', '$zed').map((g) => g.label)).toEqual(['Zed'])
+    expect(groupMusicSetList(musicSetSongs(songs), 'artist', '$zed').map((g) => g.label)).toEqual(['Zed'])
   })
 
   it('matches the file path unless a prefix narrows the search to a tag', () => {
-    expect(groupMusicSetList(songs, 'folder', 'other').map((g) => g.label)).toEqual(['Rock'])
-    expect(groupMusicSetList(songs, 'folder', '#other')).toEqual([])
+    expect(groupMusicSetList(musicSetSongs(songs), 'folder', 'other').map((g) => g.label)).toEqual(['Rock'])
+    expect(groupMusicSetList(musicSetSongs(songs), 'folder', '#other')).toEqual([])
   })
 
   it('sanitizes the grouping', () => {
@@ -64,7 +64,7 @@ describe('a phone song (a content URI)', () => {
   })
   it('groups by the folder the song is in', () => {
     const song = { id: 1, filePath: uri, setIds: [], due: 0, likes: 0, title: '', artist: '', album: '', durationSec: 0 }
-    const groups = groupMusicSetList([song], 'folder', '')
+    const groups = groupMusicSetList(musicSetSongs([song]), 'folder', '')
     expect(groups.map((group) => group.label)).toEqual(['Deep'])
   })
 })

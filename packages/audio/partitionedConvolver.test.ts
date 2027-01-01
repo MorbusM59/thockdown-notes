@@ -86,6 +86,31 @@ describe('partitioned convolver', { timeout: 30_000 }, () => {
     });
   }
 
+  it('after input nobody heard (absorb), in stretches of any length and across a crossfade, carries on as if it had been', () => {
+    const random = seeded(11);
+    const blocks = 40;
+    const impulses = [3 * TAIL_BLOCK, TAIL_BLOCK + 999].map((length) => Float32Array.from({ length }, () => random() * 0.01));
+    const input = Float32Array.from({ length: blocks * BLOCK }, random);
+    const heard = new PartitionedConvolver(4 * TAIL_BLOCK);
+    const partly = new PartitionedConvolver(4 * TAIL_BLOCK);
+    const [expected, got] = [new Float32Array(BLOCK), new Float32Array(BLOCK)];
+    for (let b = 0; b < blocks; b += 1) {
+      if (b === 0 || b === 21) for (const convolver of [heard, partly]) convolver.setImpulse(impulses[b === 0 ? 0 : 1], 5 * BLOCK);
+      const block = input.subarray(b * BLOCK, (b + 1) * BLOCK);
+      heard.process(block, expected);
+      // Unheard: the first window and a half, two single blocks, and into the crossfade.
+      if (b < 13 || b === 15 || b === 17 || (b >= 19 && b < 23)) partly.absorb(block);
+      else {
+        // Rewound and heard again on the way, as the render-ahead's splice does.
+        const kept = partly.snapshot();
+        partly.process(block, got);
+        partly.restore(kept);
+        partly.process(block, got);
+        expect(worst(got, expected), `block ${b}`).toBe(0);
+      }
+    }
+  });
+
   it('after a crossfade to a new response, equals convolution of the whole history with it', () => {
     const random = seeded(11);
     const first = Float32Array.from({ length: TAIL_BLOCK + 3000 }, () => random() * 0.1);

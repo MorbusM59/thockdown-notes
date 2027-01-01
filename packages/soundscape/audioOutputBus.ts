@@ -163,10 +163,6 @@ export async function resumeOutput(): Promise<void> {
   fadeParam(halt.gain, 1, FADE_SHORT_SEC, context.currentTime, { from: 0 });
 }
 
-export function isOutputHalted(): boolean {
-  return halted;
-}
-
 /** Fade the app-wide master gain to `gain` (0..1) over `seconds`, on the fade curve (`fadeParam`). */
 export function setOutputMaster(gain: number, seconds: number): void {
   outputContext();

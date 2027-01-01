@@ -34,11 +34,11 @@ export type SoundscapeTransport = (mode: 'playing' | 'paused') => void
 
 /**
  * The soundscape as the transport reaches it from outside a transport button:
- * whether it is heard, its regular mode's setter and its channel switch. Each
+ * whether it is heard and its regular mode's setter. Each
  * app installs its own while it is mounted (`installMixSoundscape`); none
  * means no soundscape.
  */
-export type MixSoundscape = { heard: boolean; set: SoundscapeTransport; setChannel: (on: boolean) => void }
+export type MixSoundscape = { heard: boolean; set: SoundscapeTransport }
 
 let soundscapePort: MixSoundscape | null = null
 
@@ -46,35 +46,11 @@ export function installMixSoundscape(next: MixSoundscape | null): void {
   soundscapePort = next
 }
 
-/** The Soundkeeper tab something was picked to play in (`playFrom`). */
-export type MixSource = 'dashboard' | 'songs' | 'soundscapes'
-
-/**
- * Something PICKED to play now, by the tab it was picked in
- * (docs/soundkeeper-session.md, rules N1-N3); called just before the pick
- * itself plays, after any change of soundscape preset was made:
- * - DASHBOARD (the pool list, and the visualizer's song list, which shows the
- *   same pool): regular playback. A pick is navigation of what plays, like next
- *   and previous, so from silence it starts the mix as play does, the
- *   soundscape with it; while anything is heard only the song changes.
- * - SONGS: the music alone. The music channel goes in and the soundscape's out.
- * - SOUNDSCAPES: the soundscape alone. The soundscape channel goes in, the
- *   music's out, and the soundscape plays.
- */
-export function playFrom(source: MixSource): void {
-  const music = readNowPlaying()
-  const heard = mixHeard(music.musicPlaying, soundscapePort?.heard ?? false)
-  ports.log(() => `playFrom ${source} (heard ${heard})`)
-  if (source === 'dashboard') {
-    if (!heard) soundscapePort?.set('playing')
-  } else if (source === 'songs') {
-    music.setMusicChannel(true)
-    soundscapePort?.setChannel(false)
-  } else {
-    music.setMusicChannel(false)
-    soundscapePort?.setChannel(true)
-    soundscapePort?.set('playing')
-  }
+/** A dashboard pool pick starts the mix from silence. Editor previews never enter the mix. */
+export function playFromDashboard(): void {
+  const heard = mixHeard(readNowPlaying().musicPlaying, soundscapePort?.heard ?? false)
+  ports.log(() => `playFrom dashboard (heard ${heard})`)
+  if (!heard) soundscapePort?.set('playing')
 }
 
 /** Whether the transport has anything to pause: the listener's music, or a soundscape heard (theirs or the schedule's). */

@@ -1,5 +1,5 @@
 import { OPTIONS_SECTIONS, type OptionsSectionId } from '../shared/optionsSections'
-import { SectionSelector } from './SectionSelector'
+import { SectionSelector } from '@thockdown/interaction/SectionSelector'
 
 /**
  * The section selector under the feature bar at the top of Options: five

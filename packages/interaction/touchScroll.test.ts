@@ -18,6 +18,11 @@ describe('who owns a touch leaving the tap radius', () => {
       expect(touchOwner(dx, dy, false, 'handle')).toBe('control');
     }
   });
+  it('a box that scrolls sideways keeps a sideways move alone', () => {
+    expect(touchOwner(20, 19, false, 'sideways')).toBe('control');
+    expect(touchOwner(19, 20, false, 'sideways')).toBe('scroll');
+    expect(touchOwner(0, -20, false, 'sideways')).toBe('scroll');
+  });
   it('anything else is a swipe, whatever its direction', () => {
     expect(touchOwner(0, 20, false, 'none')).toBe('scroll');
     expect(touchOwner(20, 0, false, 'none')).toBe('scroll');

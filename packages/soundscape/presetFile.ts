@@ -54,6 +54,18 @@ export function buildObjectDiff(value: unknown, baseValue: unknown): unknown | u
   return Object.keys(result).length > 0 ? result : undefined;
 }
 
+/**
+ * `baseValue` with a diff from `buildObjectDiff` applied: objects merge key by
+ * key at every depth, anything else is replaced whole.
+ */
+export function applyObjectDiff(baseValue: unknown, diff: unknown): unknown {
+  const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
+  if (!isObject(baseValue) || !isObject(diff)) return diff;
+  const result: Record<string, unknown> = { ...baseValue };
+  for (const [key, nested] of Object.entries(diff)) result[key] = applyObjectDiff(baseValue[key], nested);
+  return result;
+}
+
 /** One line of a preset file, from its id, its base's name and its override fragments. */
 export function formatPresetLine(id: number, baseToken: string, parts: readonly string[]): string {
   const diff = parts.length > 0 ? `, ${parts.join(', ')}` : '';

@@ -1,0 +1,253 @@
+/* THE THUMB KEYBOARD (ThumbKeyboard.tsx). Its layout is in percent of the
+   board's width, which `cqw` is here for heights too. */
+.thumb-keyboard {
+  container-type: inline-size;
+}
+
+.thumb-keyboard-board {
+  position:            relative;
+  isolation:           isolate;
+  touch-action:        none;
+  user-select:         none;
+  -webkit-user-select: none;
+}
+
+/* In two halves (the phone on its side) it stands at the foot of its room, and
+   takes touches where the halves are. */
+.thumb-keyboard.is-split {
+  display:         flex;
+  flex-direction:  column;
+  justify-content: flex-end;
+}
+
+.thumb-keyboard.is-split > .thumb-keyboard-board {
+  flex:           0 0 auto;
+  pointer-events: none;
+}
+
+.thumb-keyboard-half {
+  position:       absolute;
+  inset-block:    0;
+  touch-action:   none;
+  pointer-events: auto;
+}
+
+/* The board takes the touches (ThumbKeyboard.tsx's `landingOf`). */
+.thumb-keyboard .thumb-key {
+  position:        absolute;
+  display:         grid;
+  place-items:     center;
+  min-width:       0;
+  padding:         0;
+  border-radius:   var(--border-radius-regular);
+  color:           var(--color-text-80);
+  font-weight:     600;
+  line-height:     1;
+  transition:      none;
+  pointer-events:  none;
+}
+
+/* The frame round the key bar's keys, drawn as a section row's (sidebarFrame.css), behind them. */
+.thumb-key-bar {
+  position:       absolute;
+  z-index:        -1;
+  box-sizing:     border-box;
+  background:     #FFFFFF66;
+  border:         1px solid var(--btn-border-default);
+  border-radius:  var(--border-radius-small);
+  box-shadow:     var(--box-shadow-regular-light);
+  pointer-events: none;
+}
+
+/* A key with nothing to do where the keyboard types now. */
+.thumb-keyboard .thumb-key.is-idle {
+  opacity: 0.35;
+}
+
+/* What a character of the key bar looks like on its button. */
+.mobile-bar-key-face {
+  font-size:   calc(18px * var(--ui-font-scale));
+  font-weight: 600;
+  line-height: 1;
+}
+
+.mobile-bar-hint {
+  min-height: 2.6em;
+  margin:     0;
+  font-size:  calc(12px * var(--ui-font-scale));
+  line-height: 1.3;
+  text-align: center;
+}
+
+/* As large as its key, for a second character in a corner of it. */
+.thumb-key-face {
+  position:    absolute;
+  inset:       0;
+  display:     grid;
+  place-items: center;
+}
+
+.thumb-key-second {
+  position:  absolute;
+  top:       6%;
+  right:     10%;
+  font-size: 0.7em;
+}
+
+/* The accents a thumb slides over, clear of the thumb above its key. */
+.thumb-key-offer {
+  position:       absolute;
+  z-index:        1;
+  display:        flex;
+  border:         var(--backdrop-surface-border);
+  border-radius:  var(--border-radius-regular);
+  background:
+    linear-gradient(var(--palette-parchment-lightest), var(--palette-parchment-lightest)),
+    var(--background-color-root);
+  color:          var(--color-text-base);
+  font-weight:    600;
+  line-height:    1;
+  pointer-events: none;
+}
+
+.thumb-key-offer > * {
+  display:       grid;
+  place-items:   center;
+  border-radius: inherit;
+}
+
+.thumb-key-offer > .is-picked {
+  box-shadow: inset 0 0 0 2px var(--color-text-base);
+}
+
+/* How near its middle a key takes a touch, drawn while that is being set. */
+.thumb-key-touch {
+  position:       absolute;
+  box-sizing:     border-box;
+  border:         2px dotted var(--color-text-base);
+  border-radius:  100vmax;
+  pointer-events: none;
+}
+
+/* Where a thumb landed (tapMarks.ts); placed by its middle. */
+.thumb-tap-mark {
+  position:       absolute;
+  box-sizing:     border-box;
+  width:          10px;
+  height:         10px;
+  margin:         -5px 0 0 -5px;
+  border:         1px solid var(--color-typing-trail);
+  border-radius:  50%;
+  box-shadow:     0 0 8px 2px color-mix(in srgb, var(--color-typing-trail) 55%, transparent);
+  pointer-events: none;
+}
+
+.thumb-tap-mark.is-miss {
+  box-shadow: none;
+}
+
+.thumb-key-touch.is-missed {
+  border: 1px dotted var(--color-typing-trail);
+}
+
+/* In the dock the keyboard takes the whole width of the screen and its bottom,
+   out over the dock's and the shell's own spacing. */
+.mobile-keyboard-dock {
+  margin: 0 calc(-1 * var(--spacing-regular)) calc(-1 * var(--spacing-regular));
+}
+
+.mobile-keyboard-dock > :not(.thumb-keyboard) {
+  margin-inline: var(--spacing-regular);
+  margin-bottom: var(--spacing-regular);
+}
+
+.mobile-keyboard-dock > .options-music-add-notice {
+  width: calc(100% - 2 * var(--spacing-regular));
+}
+
+/* For a text field, below the dock or over the visualizer's foot. */
+.mobile-field-keyboard > .sidebar-section-row { margin-inline: var(--spacing-regular); }
+
+.mobile-field-keyboard.is-over-dock {
+  flex:   0 0 auto;
+  margin: var(--spacing-regular) calc(-1 * var(--spacing-regular)) calc(-1 * var(--spacing-regular)) 0;
+}
+
+.mobile-field-keyboard.is-over-visualizer {
+  position:       fixed;
+  inset:          auto 0 0;
+  z-index:        51;
+  padding-bottom: env(safe-area-inset-bottom);
+  background:
+    linear-gradient(var(--palette-parchment-lightest), var(--palette-parchment-lightest)),
+    var(--background-color-root);
+}
+
+/* As large as upright where the visualizer is turned on its side. */
+.mobile-field-keyboard > .thumb-keyboard {
+  max-width:     100vmin;
+  margin-inline: auto;
+}
+
+/* The bar over the visualizer, outside the page whose bars it is like. */
+.mobile-app-shell .mobile-field-keyboard.is-over-visualizer > .sidebar-section-row > .options-loadout-grid {
+  flex:                  1 1 auto;
+  grid-template-columns: repeat(var(--section-row-cells), minmax(0, 1fr));
+  grid-auto-rows:        var(--section-row-height);
+}
+
+.mobile-app-shell .mobile-field-keyboard.is-over-visualizer .options-loadout-btn {
+  width:        100%;
+  min-width:    0;
+  aspect-ratio: auto;
+}
+
+/* There the height is the phone's width: the bar would leave the field none, so
+   its one button stands beside the keys. */
+:is(.is-frame-turned-90, .is-frame-turned-270) .mobile-field-keyboard > .sidebar-section-row {
+  position: absolute;
+  top:      var(--spacing-regular);
+  right:    calc(50% + 50vmin);
+  width:    calc(100vmin / 7);
+}
+
+:is(.is-frame-turned-90, .is-frame-turned-270) .mobile-app-shell .mobile-field-keyboard > .sidebar-section-row > .options-loadout-grid {
+  grid-template-columns: 1fr;
+  grid-auto-rows:        calc(100vmin / 10);
+}
+
+:is(.is-frame-turned-90, .is-frame-turned-270) .mobile-field-keyboard > .sidebar-section-row > .options-loadout-grid > :not(:first-child) {
+  display: none;
+}
+
+/* A few choices to a row of six cells, each with its name. */
+.mobile-app-shell .options-loadout-grid.mobile-named-choices > * {
+  display:         flex;
+  align-items:     center;
+  justify-content: center;
+  gap:             var(--spacing-large);
+  grid-column:     span 2;
+  aspect-ratio:    2;
+}
+
+.mobile-app-shell .options-loadout-grid.mobile-named-choices > :first-child:nth-last-child(2),
+.mobile-app-shell .options-loadout-grid.mobile-named-choices > :first-child:nth-last-child(2) ~ * {
+  grid-column:  span 3;
+  aspect-ratio: 3;
+}
+
+.mobile-choice-name {
+  font-size: calc(11px * var(--ui-font-scale));
+}
+
+/* The rows to type in, framed like the page above them; the note's opaque ground, as the Editor's. */
+.mobile-typing-strip {
+  position:      relative;
+  box-sizing:    content-box;
+  overflow:      clip;
+  border:        var(--backdrop-surface-border);
+  border-radius: var(--border-radius-regular);
+  background:
+    linear-gradient(var(--palette-parchment-lightest), var(--palette-parchment-lightest)),
+    var(--background-color-root);
+}

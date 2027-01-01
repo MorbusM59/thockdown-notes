@@ -6,10 +6,10 @@
  *
  * The scrollbar is a slot rather than a component because the platforms draw
  * it differently (the desktop's canonical scroll rail, the phone's page
- * scrollbar); a wheel over the slot is the app's to hand to its scroller.
+ * scrollbar).
  * Styles: sidebarFrame.css.
  */
-import type { ReactNode, Ref, WheelEvent } from 'react'
+import type { ReactNode, Ref } from 'react'
 
 export interface SidebarFrameProps {
   /** The panel scrolls itself (a scrollbar beside it); otherwise its content does (a tree or a list with its own scroller). */
@@ -20,11 +20,10 @@ export interface SidebarFrameProps {
   dock?: ReactNode
   /** In the scrollbar slot. */
   scrollbar?: ReactNode
-  onScrollbarWheel?: (event: WheelEvent<HTMLElement>) => void
   children: ReactNode
 }
 
-export function SidebarFrame({ panelMode, contentRef, textureRef, dock, scrollbar, onScrollbarWheel, children }: SidebarFrameProps) {
+export function SidebarFrame({ panelMode, contentRef, textureRef, dock, scrollbar, children }: SidebarFrameProps) {
   return (
     <div className="sidebar-frame-stack">
       <div className={`sidebar-scroll-frame${panelMode ? '' : ' is-tree-mode'}`}>
@@ -36,7 +35,7 @@ export function SidebarFrame({ panelMode, contentRef, textureRef, dock, scrollba
             </div>
           </div>
         </div>
-        <aside className="sidebar-scrollbar-slot" aria-hidden="true" onWheel={onScrollbarWheel}>
+        <aside className="sidebar-scrollbar-slot" aria-hidden="true">
           <div className="sidebar-scrollbar-slot-inner">{scrollbar}</div>
         </aside>
       </div>

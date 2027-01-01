@@ -8,14 +8,17 @@ import path from 'node:path'
 import { createReadStream, existsSync, promises as fsPromises } from 'node:fs'
 import { Readable } from 'node:stream'
 import { moveLegacyDevData } from './legacyDevDataMove'
-import { NoteLifecycleService } from './noteLifecycleService'
+import { NoteLifecycleService } from '@thockdown/notes/store/noteLifecycleService'
 import { ExternalFileWatcher } from './externalFileWatcher'
-import { writeFileDurably } from './durableWrite'
+import { freeFilePath } from './freeFilePath'
+import { httpByteRange } from './httpByteRange'
+import { OpenFileQueue } from './openFileQueue'
+import { readTextFile } from './textFile'
 import { createQuitRoutine, createRequestTracker, within } from './quitRoutine'
 import { FILE_SYNC_CHANNELS, type FileSyncApi } from '../src/shared/fileSync'
 import { BACKUP_MANIFEST_NAME } from '../src/shared/notesBackup'
 import { readBackup, writeBackup } from './notesBackupIo'
-import { NOTE_LIFECYCLE_CHANNELS, NOTE_LIFECYCLE_EVENTS, type NoteLifecycleApi, type NoteLifecycleEvents } from '../src/shared/noteLifecycle'
+import { NOTE_LIFECYCLE_CHANNELS, NOTE_LIFECYCLE_EVENTS, type NoteLifecycleApi, type NoteLifecycleEvents } from '@thockdown/notes/store/noteLifecycle'
 import { APP_STATE_CHANNELS, type AppStateApi, type WindowState } from '../src/shared/appState'
 import { StateService } from './stateService'
 import { DatabaseService } from './databaseService'
@@ -25,7 +28,7 @@ import { TEXTURE_CHANNELS, type TextureCacheApi } from '../src/shared/textures'
 import { SPELL_CHECK_CHANNELS, type SpellCheckApi } from '../src/shared/spellCheck'
 import { DICTIONARY_FILE_EXTENSIONS, SpellCheckDictionaries } from './spellCheckDictionaries'
 import { LOADOUT_CHANNELS, type UiLoadoutApi } from '@thockdown/look/loadouts'
-import { AUDIO_PLAYER_CHANNELS, type AudioPlayerApi, AUDIO_EXTENSIONS } from '@thockdown/visualizer/shared/audioPlayer'
+import { AUDIO_PLAYER_CHANNELS, AUDIO_PLAYER_EVENTS, type AudioPlayerApi, type AudioPlayerEvents, AUDIO_EXTENSIONS } from '@thockdown/visualizer/shared/audioPlayer'
 import type { MusicPoolQuery, PlaylistSlot } from '@thockdown/visualizer/shared/audioPlayer'
 import { NOTE_TABS_CHANNELS, type NoteTabsApi } from '../src/shared/tabs'
 import { doubleSizeFits } from './doubleSizeFits'
@@ -33,15 +36,16 @@ import { eventEmitter, registerInvokeHandlers, registerSendHandlers } from '@tho
 import { MEDIA_KEYS_RELEASE_MS, WINDOW_CONTROL_INVOKE_CHANNELS, WINDOW_CONTROL_SEND_CHANNELS, WINDOW_EVENT_CHANNELS, type WindowControlsApi, type WindowEvents } from '../src/shared/windowControls'
 import { computeWindowControlsWidthPx, DEFAULT_SPACING_REGULAR_PX } from '../src/shared/windowChromeMetrics'
 import { EDITOR_SECTIONS_CHANNELS, type EditorSectionsApi } from '../src/shared/sections'
-import { CHAPTER_CHANNELS, type ChaptersApi } from '../src/shared/chapters'
-import { REVIEW_FLAG_CHANNELS, type ReviewFlagsApi } from '../src/shared/reviewFlags'
-import { IMAGE_CHANNELS, IMAGE_SCHEME, imageTagsFromFolders, type ImageImportRequest, type ImageSourceRequest, type ImageSourceResult, type ImagesApi, type ResolvedImage } from '../src/shared/images'
+import { CHAPTER_CHANNELS, CHAPTER_EVENTS, type ChapterEvents, type ChaptersApi } from '@thockdown/notes/store/chapters'
+import { REVIEW_FLAG_CHANNELS, type ReviewFlagsApi } from '@thockdown/notes/editor/reviewFlags'
+import { IMAGE_CHANNELS, IMAGE_SCHEME, imageTagsFromFolders, type ImageImportRequest, type ImageSourceRequest, type ImageSourceResult, type ImagesApi, type ResolvedImage } from '@thockdown/notes/images/images'
 import { fetchImageSource } from './imageFetch'
 import { EXPORT_CHANNELS, type ExportApi } from '../src/shared/exportApi'
-import type { ReviewFlagWrite, ReviewFlagRemap } from '../src/shared/reviewFlags'
+import type { ReviewFlagWrite, ReviewFlagRemap } from '@thockdown/notes/editor/reviewFlags'
 import { ensureHelpGuide } from './help/helpGuideNote'
 import { installedUserDataPath } from './installedUserData'
-import { installNetworkIsolation, openExternalIfAllowed, setRemoteImagesAllowed } from './networkIsolation'
+import { areRemoteImagesAllowed, installNetworkIsolation, openExternalIfAllowed, setRemoteImagesAllowed } from './networkIsolation'
+import { isOtherComputerPath } from '@thockdown/notes/images/localImages'
 import { indexMusicPaths } from './musicIndexing'
 import { imageFilesIn } from './imageDrop'
 
@@ -79,13 +83,14 @@ function onMixHeard(heard: boolean) {
   mediaKeysHeld = true
   for (const [accelerator, key] of MEDIA_KEYS) {
     globalShortcut.register(accelerator, () => {
-      const target = BrowserWindow.getAllWindows()[0]
-      if (target && !target.isDestroyed()) emitWindowEvent(target.webContents, 'mediaKey', key)
+      if (win && !win.isDestroyed()) emitWindowEvent(win.webContents, 'mediaKey', key)
     })
   }
 }
 const emitExternalFileEvent = eventEmitter<ExternalFileEvents>(EXTERNAL_FILE_EVENTS)
 const emitNoteEvent = eventEmitter<NoteLifecycleEvents>(NOTE_LIFECYCLE_EVENTS)
+const emitChapterEvent = eventEmitter<ChapterEvents>(CHAPTER_EVENTS)
+const emitAudioPlayerEvent = eventEmitter<AudioPlayerEvents>(AUDIO_PLAYER_EVENTS)
 
 // Defense in depth: if something throws outside of a path we've explicitly
 // wrapped (e.g. during startup, before a window exists to show an in-app
@@ -140,7 +145,6 @@ process.env.APP_ROOT = path.join(__dirname, '..')
 
 // 🚧 Use ['ENV_NAME'] avoid vite:define plugin - Vite@2.x
 export const VITE_DEV_SERVER_URL = process.env['VITE_DEV_SERVER_URL']
-export const MAIN_DIST = path.join(process.env.APP_ROOT, 'dist-electron')
 export const RENDERER_DIST = path.join(process.env.APP_ROOT, 'dist')
 
 process.env.VITE_PUBLIC = VITE_DEV_SERVER_URL ? path.join(process.env.APP_ROOT, 'public') : RENDERER_DIST
@@ -219,7 +223,7 @@ const quitRoutine = createQuitRoutine({
 const externalFileWatcher = new ExternalFileWatcher((noteId) => {
   if (win && !win.isDestroyed()) emitExternalFileEvent(win.webContents, 'noteFileChanged', noteId);
 });
-let pendingExternalFilePaths: string[] = [];
+const openFileQueue = new OpenFileQueue();
 let windowIsUtilityCollapsed = false;
 let utilityCollapseRestoreState: WindowState | null = null;
 // The ordinary window's state from just before immersive mode took it full
@@ -490,7 +494,10 @@ if (app.isPackaged && !isPortableBuild) {
 
 const gotSingleInstanceLock = app.requestSingleInstanceLock();
 if (!gotSingleInstanceLock) {
-  app.quit();
+  // The instance that holds the lock has been handed this one's command line.
+  // Exits here and now: `app.quit()` lets start-up carry on beside it, which
+  // opened, backed up and migrated the database the other one is using.
+  app.exit(0);
 }
 
 // Register the thockdown-music:// protocol BEFORE app.ready so Electron treats it
@@ -507,7 +514,7 @@ if (!gotSingleInstanceLock) {
 // element asks for the file in CORS mode (MusicPlayerService's crossOrigin).
 //
 // thockdown-image:// serves stored images from the database by the SHA-256
-// of their bytes (`thockdown-image://stored/<hash>`; src/shared/images.ts).
+// of their bytes (`thockdown-image://stored/<hash>`; packages/notes/images/images.ts).
 // Unlike the music scheme it does NOT bypass the page's CSP: the policy's
 // img-src names it (contentSecurityPolicy.ts), so the policy stays the gate.
 // The bytes behind a hash never change, so a response may be cached forever.
@@ -516,13 +523,16 @@ protocol.registerSchemesAsPrivileged([
   { scheme: 'thockdown-music', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true, bypassCSP: true, corsEnabled: true } },
 ]);
 
-function normalizeExternalFilePath(value: string): string {
-  const trimmed = value.trim().replace(/^"|"$/g, '');
-  const normalized = path.normalize(trimmed);
-  if (path.isAbsolute(normalized)) {
-    return normalized;
+function normalizeExternalFilePath(value: string, workingDirectory = process.cwd()): string {
+  // What a Linux file manager passes for a file it opens.
+  if (/^file:/i.test(value)) {
+    try {
+      return fileURLToPath(value);
+    } catch {
+      return '';
+    }
   }
-  return path.resolve(process.cwd(), normalized);
+  return path.resolve(workingDirectory, value.trim().replace(/^"|"$/g, ''));
 }
 
 async function readExternalFileSnapshot(normalizedPath: string): Promise<{ content: string; modifiedAtMs: number } | null> {
@@ -531,7 +541,7 @@ async function readExternalFileSnapshot(normalizedPath: string): Promise<{ conte
     // describes a file at least as new as the bytes returned, so the
     // mismatch is detectable. The other order can report an mtime older
     // than the content, which reads as "unchanged" and is not.
-    const content = await fsPromises.readFile(normalizedPath, 'utf8');
+    const content = await readTextFile(normalizedPath);
     const stat = await fsPromises.stat(normalizedPath);
     return { content, modifiedAtMs: stat.mtimeMs };
   } catch {
@@ -545,21 +555,11 @@ function isOpenableExternalFile(filePath: string): boolean {
   return OPENABLE_EXTENSIONS.has(ext) && existsSync(normalizedPath);
 }
 
-function extractOpenablePaths(argv: string[]): string[] {
+/** The openable files a command line names, relative ones against the folder it was typed in. */
+function extractOpenablePaths(argv: string[], workingDirectory: string): string[] {
   return argv
-    .map((value) => normalizeExternalFilePath(value))
-    .filter((value) => value.length > 0)
-    .filter((value) => path.isAbsolute(value))
+    .map((value) => normalizeExternalFilePath(value, workingDirectory))
     .filter((value) => isOpenableExternalFile(value));
-}
-
-function enqueueExternalFilePaths(filePaths: string[]): void {
-  const seen = new Set(pendingExternalFilePaths);
-  for (const filePath of filePaths) {
-    if (seen.has(filePath)) continue;
-    seen.add(filePath);
-    pendingExternalFilePaths.push(filePath);
-  }
 }
 
 async function importNotesFromPaths(filePaths: string[]): Promise<{ imported: number; createdNoteIds: string[]; errors: string[] }> {
@@ -573,7 +573,12 @@ async function importNotesFromPaths(filePaths: string[]): Promise<{ imported: nu
   for (const filePath of filePaths) {
     try {
       const normalizedPath = normalizeExternalFilePath(filePath)
-      const content = await fsPromises.readFile(normalizedPath, 'utf8')
+      // The dialog offers .json for a backup's manifest, and only that one is read.
+      if (!OPENABLE_EXTENSIONS.has(path.extname(normalizedPath).toLowerCase())) {
+        errors.push(`${path.basename(normalizedPath)} is neither a note nor a backup's ${BACKUP_MANIFEST_NAME}`)
+        continue
+      }
+      const content = await readTextFile(normalizedPath)
       const note = await noteLifecycleService.createNote({ initialText: content, initialTags: ['import'] })
       createdNoteIds.push(note.id)
     } catch (error) {
@@ -582,35 +587,6 @@ async function importNotesFromPaths(filePaths: string[]): Promise<{ imported: nu
   }
 
   return { imported: createdNoteIds.length, createdNoteIds, errors }
-}
-
-async function importNotesFromFolder(folderPath: string): Promise<{ imported: number; createdNoteIds: string[]; errors: string[] }> {
-  try {
-    const entries = await fsPromises.readdir(folderPath, { withFileTypes: true })
-    const filePaths = entries
-      .filter((entry) => entry.isFile())
-      .map((entry) => path.join(folderPath, entry.name))
-      .filter((candidate) => ['.md', '.txt'].includes(path.extname(candidate).toLowerCase()))
-
-    return importNotesFromPaths(filePaths)
-  } catch (error) {
-    return {
-      imported: 0,
-      createdNoteIds: [],
-      errors: [String(error instanceof Error ? error.message : error)],
-    }
-  }
-}
-
-function flushPendingExternalPathsToRenderer(): void {
-  if (!win || win.isDestroyed()) return;
-  if (pendingExternalFilePaths.length === 0) return;
-
-  const paths = [...pendingExternalFilePaths];
-  pendingExternalFilePaths = [];
-  for (const filePath of paths) {
-    emitExternalFileEvent(win.webContents, 'opened', filePath);
-  }
 }
 
 function resolveDataRoot(): string {
@@ -648,7 +624,9 @@ function devDataRoot(): string {
   return dataDir
 }
 
-async function createHiddenExportWindow(htmlContent: string): Promise<BrowserWindow> {
+/** A hidden window showing `htmlContent`, its fonts loaded, for `work`; gone, with its temporary file, however that ends. */
+async function withExportWindow<T>(htmlContent: string, work: (exportWindow: BrowserWindow) => Promise<T>): Promise<T> {
+  const tempFolder = await fsPromises.mkdtemp(path.join(app.getPath('temp'), 'thockdown-notes-export-'))
   const exportWindow = new BrowserWindow({
     show: false,
     autoHideMenuBar: true,
@@ -658,46 +636,21 @@ async function createHiddenExportWindow(htmlContent: string): Promise<BrowserWin
       backgroundThrottling: false,
     },
   })
-
-  const tempHtmlPath = path.join(app.getPath('temp'), `thockdown-notes-export-${Date.now()}.html`)
-  await fsPromises.writeFile(tempHtmlPath, htmlContent, 'utf8')
-
-  await new Promise<void>((resolve, reject) => {
-    const timeout = setTimeout(() => {
-      reject(new Error('Export page load timeout'))
-    }, 15000)
-
-    const cleanup = () => {
-      clearTimeout(timeout)
-      exportWindow.webContents.removeAllListeners('did-finish-load')
-      exportWindow.webContents.removeAllListeners('did-fail-load')
-    }
-
-    exportWindow.webContents.once('did-finish-load', async () => {
-      cleanup()
-      try {
-        await exportWindow!.webContents.executeJavaScript('document.fonts.ready')
-      } catch {
-        // Continue even if fonts.ready is unavailable or fails.
-      }
-      resolve()
+  try {
+    const htmlPath = path.join(tempFolder, 'export.html')
+    await fsPromises.writeFile(htmlPath, htmlContent, 'utf8')
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const timeout = new Promise<never>((_resolve, reject) => {
+      timer = setTimeout(() => reject(new Error('Export page load timeout')), 15_000)
     })
-    exportWindow.webContents.once('did-fail-load', (_event, errorCode, errorDescription) => {
-      cleanup()
-      reject(new Error(`Export page failed to load: ${errorCode} ${errorDescription}`))
-    })
-
-    exportWindow.loadFile(tempHtmlPath).catch((error) => {
-      cleanup()
-      reject(error)
-    })
-  })
-
-  exportWindow.once('closed', () => {
-    fsPromises.unlink(tempHtmlPath).catch(() => {})
-  })
-
-  return exportWindow
+    await Promise.race([exportWindow.loadFile(htmlPath), timeout]).finally(() => clearTimeout(timer))
+    // Continue even if fonts.ready is unavailable or fails.
+    await exportWindow.webContents.executeJavaScript('document.fonts.ready.then(() => true)').catch(() => {})
+    return await work(exportWindow)
+  } finally {
+    if (!exportWindow.isDestroyed()) exportWindow.destroy()
+    await fsPromises.rm(tempFolder, { recursive: true, force: true }).catch(() => {})
+  }
 }
 
 function registerIpcHandlers() {
@@ -716,24 +669,23 @@ function registerIpcHandlers() {
   }
 
   registerInvokeHandlers<NoteLifecycleApi, IpcMainInvokeEvent>(NOTE_LIFECYCLE_CHANNELS, {
-    listNotes: async () => noteLifecycleService!.listNotes(),
+    listNotes: async (_event, input) => noteLifecycleService!.listNotes(input),
     loadNote: async (_event, input) => noteLifecycleService!.loadNote(input),
     createNote: async (_event, input) => noteLifecycleService!.createNote(input),
     saveNote: async (_event, input) => noteLifecycleService!.saveNote(input),
     deleteNote: async (_event, input) => noteLifecycleService!.deleteNote(input),
-    getNoteTags: async (_event, input) => noteLifecycleService!.getNoteTags(input),
     addTagToNote: async (_event, input) => noteLifecycleService!.addTagToNote(input),
     removeTagFromNote: async (_event, input) => noteLifecycleService!.removeTagFromNote(input),
     reorderNoteTags: async (_event, input) => noteLifecycleService!.reorderNoteTags(input),
     renameTag: async (_event, input) => noteLifecycleService!.renameTag(input),
-    listTags: async () => noteLifecycleService!.listTags(),
     saveNoteUiState: async (_event, input) => noteLifecycleService!.saveNoteUiState(input),
     getNoteUiState: async (_event, input) => noteLifecycleService!.getNoteUiState(input),
     updateExternalNoteState: async (_event, input) => noteLifecycleService!.updateExternalNoteState(input),
     saveNoteSnapshot: async (_event, input) => noteLifecycleService!.saveNoteSnapshot(input),
-    getNoteSnapshots: async (_event, input) => noteLifecycleService!.getNoteSnapshots(input),
+    listNoteSnapshots: async (_event, input) => noteLifecycleService!.listNoteSnapshots(input),
+    readNoteSnapshot: async (_event, input) => noteLifecycleService!.readNoteSnapshot(input),
     getFromDiskBaseline: async (_event, input) => noteLifecycleService!.getFromDiskBaseline(input),
-    deleteNoteSnapshot: async (_event, input) => noteLifecycleService!.deleteNoteSnapshot(input),
+    deleteNoteSnapshots: async (_event, input) => noteLifecycleService!.deleteNoteSnapshots(input),
     saveSnapshotAnchor: async (_event, input) => noteLifecycleService!.saveSnapshotAnchor(input),
     getSnapshotAnchor: async (_event, input) => noteLifecycleService!.getSnapshotAnchor(input),
     branchNoteFromSnapshot: async (_event, input) => noteLifecycleService!.branchNoteFromSnapshot(input),
@@ -746,11 +698,9 @@ function registerIpcHandlers() {
   registerInvokeHandlers<AppStateApi, IpcMainInvokeEvent>(APP_STATE_CHANNELS, {
     loadAppState: async () => stateService!.loadAppState(),
     saveAppState: async (_event, payload) => {
-      await stateService!.saveAppState(payload)
-      // The request filter follows the setting as SAVED, read back through
-      // the same sanitizer the next launch will read it through.
-      const saved = await stateService!.loadAppState().catch(() => null)
-      setRemoteImagesAllowed(saved?.menu?.allowRemoteImages === true)
+      const saved = await stateService!.saveAppState(payload)
+      // The request filter follows the setting as SAVED.
+      setRemoteImagesAllowed(saved.menu?.allowRemoteImages === true)
     },
     clearAppState: async (_event, currentMenu) => {
       databaseService?.resetToFactoryDefaults();
@@ -790,30 +740,7 @@ function registerIpcHandlers() {
           }, databaseService!, noteLifecycleService!)
         }
 
-        let imported = 0
-        const createdNoteIds: string[] = []
-        const errors: string[] = []
-
-        for (const selectedPath of result.filePaths) {
-          try {
-            const stats = await fsPromises.stat(selectedPath)
-            if (stats.isDirectory()) {
-              const folderResult = await importNotesFromFolder(selectedPath)
-              imported += folderResult.imported
-              createdNoteIds.push(...folderResult.createdNoteIds)
-              if (folderResult.errors) errors.push(...folderResult.errors)
-            } else if (stats.isFile()) {
-              const fileResult = await importNotesFromPaths([selectedPath])
-              imported += fileResult.imported
-              createdNoteIds.push(...fileResult.createdNoteIds)
-              if (fileResult.errors) errors.push(...fileResult.errors)
-            }
-          } catch (error) {
-            errors.push(String(error instanceof Error ? error.message : error))
-          }
-        }
-
-        return { imported, createdNoteIds, errors }
+        return await importNotesFromPaths(result.filePaths)
       } catch (error) {
         return { imported: 0, createdNoteIds: [], errors: [String(error instanceof Error ? error.message : error)] }
       }
@@ -1078,49 +1005,28 @@ function registerIpcHandlers() {
   }, handleTracked)
 
   registerInvokeHandlers<ExternalFilesApi, IpcMainInvokeEvent>(EXTERNAL_FILE_CHANNELS, {
-    getPendingFilePaths: async () => {
-      const paths = [...pendingExternalFilePaths];
-      pendingExternalFilePaths = [];
-      return paths;
-    },
-    readFileContent: async (_event, filePath: unknown) => {
-      if (typeof filePath !== 'string' || !isOpenableExternalFile(filePath)) return null;
-      const normalizedPath = normalizeExternalFilePath(filePath);
-      try {
-        return await fsPromises.readFile(normalizedPath, 'utf8');
-      } catch {
-        return null;
-      }
-    },
+    // Asked once the page is listening for the ones that follow.
+    getPendingFilePaths: async (event) => openFileQueue.attach((filePath) => {
+      if (!event.sender.isDestroyed()) emitExternalFileEvent(event.sender, 'opened', filePath);
+    }),
     readFileSnapshot: async (_event, filePath: unknown) => {
       if (typeof filePath !== 'string' || !isOpenableExternalFile(filePath)) return null;
       return readExternalFileSnapshot(normalizeExternalFilePath(filePath));
     },
     readNoteFile: async (_event, noteId: unknown) => {
       if (typeof noteId !== 'string' || !databaseService) return null;
-      const record = databaseService.getNoteRecord(noteId);
-      if (!record?.isTemp || !record.externalPath || !isOpenableExternalFile(record.externalPath)) return null;
-      return readExternalFileSnapshot(normalizeExternalFilePath(record.externalPath));
-    },
-    writeFileContent: async (_event, filePath: unknown, content: unknown) => {
-      if (typeof filePath !== 'string' || typeof content !== 'string') return false;
-      if (!isOpenableExternalFile(filePath)) return false;
-      const normalizedPath = normalizeExternalFilePath(filePath);
-      try {
-        await writeFileDurably(normalizedPath, content);
-        return true;
-      } catch {
-        return false;
-      }
+      const externalPath = databaseService.getExternalPathOfNote(noteId);
+      if (!externalPath || !isOpenableExternalFile(externalPath)) return null;
+      return readExternalFileSnapshot(normalizeExternalFilePath(externalPath));
     },
     watchNoteFiles: async (_event, noteIds: unknown) => {
       if (!Array.isArray(noteIds) || !databaseService) return;
       const entries: Array<{ noteId: string; filePath: string }> = [];
       for (const noteId of noteIds) {
         if (typeof noteId !== 'string') continue;
-        const record = databaseService.getNoteRecord(noteId);
-        if (!record?.isTemp || !record.externalPath || !isOpenableExternalFile(record.externalPath)) continue;
-        entries.push({ noteId, filePath: normalizeExternalFilePath(record.externalPath) });
+        const externalPath = databaseService.getExternalPathOfNote(noteId);
+        if (!externalPath || !isOpenableExternalFile(externalPath)) continue;
+        entries.push({ noteId, filePath: normalizeExternalFilePath(externalPath) });
       }
       externalFileWatcher.setWatched(entries);
     },
@@ -1154,52 +1060,25 @@ function registerIpcHandlers() {
       }
     },
     exportPdf: async (_event, folderPath: string, fileName: string, htmlContent?: string) => {
-      let exportWindow: BrowserWindow | null = null
       try {
         if (!folderPath || !fileName || typeof htmlContent !== 'string') {
           return { ok: false, error: 'Invalid export arguments' }
         }
         await fsPromises.mkdir(folderPath, { recursive: true })
 
-        const base = sanitizeExportFileName(fileName)
-        let outPath = path.join(folderPath, base)
-        const exists = await fsPromises.stat(outPath).then(() => true).catch(() => false)
-        if (exists) {
-          const now = new Date()
-          const hh = String(now.getHours()).padStart(2, '0')
-          const mm = String(now.getMinutes()).padStart(2, '0')
-          const timeSuffix = ` (${hh}-${mm})`
-          const ext = path.extname(base)
-          const nameOnly = base.substring(0, base.length - ext.length)
-          let candidate = `${nameOnly}${timeSuffix}${ext}`
-          let candidatePath = path.join(folderPath, candidate)
-          let counter = 1
-          while (await fsPromises.stat(candidatePath).then(() => true).catch(() => false)) {
-            counter += 1
-            candidate = `${nameOnly}${timeSuffix} v${counter}${ext}`
-            candidatePath = path.join(folderPath, candidate)
-          }
-          outPath = candidatePath
-        }
-
-        exportWindow = await createHiddenExportWindow(htmlContent)
+        const outPath = await freeFilePath(folderPath, sanitizeExportFileName(fileName))
 
         const pdfOpts: PrintToPDFOptions = {
           printBackground: true,
           pageSize: 'A4',
         }
-
-        const data = await exportWindow.webContents.printToPDF(pdfOpts)
-        await fsPromises.writeFile(outPath, data)
+        const data = await withExportWindow(htmlContent, (exportWindow) => exportWindow.webContents.printToPDF(pdfOpts))
+        await fsPromises.writeFile(outPath, data, { flag: 'wx' })
 
         return { ok: true, path: outPath }
       } catch (error) {
         console.warn('[main] export-pdf failed', error)
         return { ok: false, error: error instanceof Error ? error.message : String(error) }
-      } finally {
-        if (exportWindow && !exportWindow.isDestroyed()) {
-          exportWindow.destroy()
-        }
       }
     },
     // The Markdown backup (src/shared/notesBackup.ts, electron/notesBackupIo.ts).
@@ -1232,8 +1111,8 @@ function registerIpcHandlers() {
           return { ok: false, error: 'Invalid export arguments' }
         }
         await fsPromises.mkdir(folderPath, { recursive: true })
-        const outPath = path.join(folderPath, sanitizeExportFileName(fileName))
-        await fsPromises.writeFile(outPath, markdownText, 'utf8')
+        const outPath = await freeFilePath(folderPath, sanitizeExportFileName(fileName))
+        await fsPromises.writeFile(outPath, markdownText, { encoding: 'utf8', flag: 'wx' })
         return { ok: true, path: outPath }
       } catch (error) {
         console.warn('[main] export-md failed', error)
@@ -1259,7 +1138,8 @@ function registerIpcHandlers() {
       }
       const { filePaths, canceled } = owner ? await dialog.showOpenDialog(owner, options) : await dialog.showOpenDialog(options)
       if (canceled || filePaths.length === 0) return []
-      return spellCheckDictionaries.install(filePaths)
+      const installed = await spellCheckDictionaries.install(filePaths)
+      return installed.length > 0 ? installed : null
     },
     renameDictionary: async (_event, id, label) => spellCheckDictionaries.rename(id, label),
     setDictionaryIcon: async (_event, id, icon) => spellCheckDictionaries.setIcon(id, icon),
@@ -1273,9 +1153,6 @@ function registerIpcHandlers() {
     saveCachedTexture: async (_event, request, payload) => {
       databaseService!.saveTextureCache(request, payload);
     },
-    purgeCachedTextures: async (_event, request) => {
-      return databaseService!.purgeTextureCache(request);
-    },
   }, handleTracked);
 
   registerInvokeHandlers<UiLoadoutApi, IpcMainInvokeEvent>(LOADOUT_CHANNELS, {
@@ -1285,7 +1162,7 @@ function registerIpcHandlers() {
     setActive: async (_event, id) => {
       return databaseService!.setActiveUiLoadout(id);
     },
-    editActive: async (_event, mode, loadout) => databaseService!.editActiveUiLoadout(mode, loadout),
+    edit: async (_event, id, loadout) => databaseService!.editUiLoadout(id, loadout),
     create: async (_event, mode) => databaseService!.createUiLoadout(mode),
     deleteCustom: async (_event, id) => databaseService!.deleteCustomUiLoadout(id),
     restoreFactory: async (_event, id) => databaseService!.restoreFactoryUiLoadout(id),
@@ -1396,7 +1273,7 @@ function registerIpcHandlers() {
     },
     addSongs: async (_event, slot: PlaylistSlot, filePaths: string[]) => {
       const indexedFiles = await indexMusicPaths(filePaths)
-      return databaseService!.addMusicSongs(slot, indexedFiles)
+      databaseService!.addMusicSongs(slot, indexedFiles)
     },
     getSongTags: async () => databaseService!.getMusicSongTags(),
     setSongTags: async (_event, id: number, tags: string[]) => databaseService!.setMusicSongTags(id, tags),
@@ -1415,6 +1292,7 @@ function registerIpcHandlers() {
     getPool: async (_event, query: MusicPoolQuery) => {
       return databaseService!.getMusicPool(query);
     },
+    poolIsEmpty: async (_event, query: MusicPoolQuery) => databaseService!.isMusicPoolEmpty(query),
     chooseSong: async (_event, query: MusicPoolQuery, currentId: number | null, id: number) => {
       return databaseService!.chooseMusicSong(query, currentId, id);
     },
@@ -1472,10 +1350,14 @@ function registerIpcHandlers() {
     },
   }, handleTracked);
 
+  databaseService.watchChapterLists((change) => {
+    if (win && !win.isDestroyed()) emitChapterEvent(win.webContents, 'changed', change)
+  })
   registerInvokeHandlers<ChaptersApi, IpcMainInvokeEvent>(CHAPTER_CHANNELS, {
     listChapters: async (_event, parentNoteId: string) => {
       return databaseService!.listChaptersForNote(parentNoteId);
     },
+    listAllChapters: async () => databaseService!.listAllChapters(),
     createChapter: async (_event, parentNoteId: string) => {
       const created = await noteLifecycleService!.createChapterNote(parentNoteId);
       const chapters = databaseService!.listChaptersForNote(parentNoteId);
@@ -1505,14 +1387,8 @@ function registerIpcHandlers() {
     createAutoTocChapter: async (_event, parentNoteId: string) => {
       return noteLifecycleService!.createAutoTocChapter(parentNoteId);
     },
-    regenerateAutoTocChapter: async (_event, parentNoteId: string) => {
-      return noteLifecycleService!.regenerateAutoTocChapter(parentNoteId);
-    },
-    regenerateAllOpenItems: async (_event, parentNoteId: string) => {
-      return noteLifecycleService!.regenerateAllOpenItems(parentNoteId);
-    },
-    toggleOpenItem: async (_event, openItemsChapterNoteId: string, openItemsLineIndex: number) => {
-      return noteLifecycleService!.toggleOpenItemCheckedState(openItemsChapterNoteId, openItemsLineIndex);
+    toggleOpenItem: async (_event, item) => {
+      return noteLifecycleService!.toggleOpenItem(item);
     },
   }, handleTracked);
 
@@ -1534,8 +1410,9 @@ function registerIpcHandlers() {
     renameImage: async (_event, request: { id: string; newId: string; openNoteIds: string[] }) => databaseService!.renameImage(request),
     importImagePaths: async (_event, paths: string[]) => {
       let imported = 0;
-      let failed = 0;
-      for (const { filePath, folders } of await imageFilesIn(paths)) {
+      const { found, unreadable } = await imageFilesIn(paths);
+      let failed = unreadable;
+      for (const { filePath, folders } of found) {
         const fetched = await fetchImageSource(filePath);
         const result = fetched.ok ? databaseService!.importImage({ bytes: fetched.bytes, origin: filePath }) : fetched;
         if (!result.ok) {
@@ -1543,8 +1420,6 @@ function registerIpcHandlers() {
           continue;
         }
         imported += 1;
-        // A drop is also the way back for an image that was trashed.
-        databaseService!.setImageTrashed(result.id, false);
         // Folder tags name a NEW image; one already stored keeps the tags the reader gave it.
         const tags = imageTagsFromFolders(folders);
         if (tags.length > 0 && databaseService!.imageTagNames(result.id).length === 0) databaseService!.setImageTags(result.id, tags);
@@ -1896,6 +1771,7 @@ async function createWindow() {
   screen.on('display-removed', reconcileOnDisplayChange);
   win.on('moved', reconcileOnDisplayChange);
   win.on('closed', () => {
+    openFileQueue.detach()
     screen.off('display-metrics-changed', reconcileOnDisplayChange);
     screen.off('display-added', reconcileOnDisplayChange);
     screen.off('display-removed', reconcileOnDisplayChange);
@@ -1929,6 +1805,7 @@ async function createWindow() {
   const crashTimes: number[] = []
   win.webContents.on('render-process-gone', (_event, details) => {
     console.error('[main] the window\'s page stopped', details)
+    openFileQueue.detach()
     if (details.reason === 'clean-exit' || quitRoutine.isQuitting()) return
     const now = Date.now()
     while (crashTimes.length > 0 && now - crashTimes[0] > 60_000) crashTimes.shift()
@@ -1967,6 +1844,8 @@ async function createWindow() {
   // it, and the setZoomFactor call writes the value back into Chromium's store,
   // which therefore cannot disagree with the setting again.
   win.webContents.on('did-navigate', () => {
+    // A new page, which is not listening for files to open yet.
+    openFileQueue.detach()
     win?.webContents.setZoomFactor(currentDoubleSizeMode ? 2 : 1)
   })
 
@@ -1978,24 +1857,21 @@ async function createWindow() {
   }
 }
 
-app.on('second-instance', (_event, argv) => {
-  const paths = extractOpenablePaths(argv);
-  enqueueExternalFilePaths(paths);
+app.on('second-instance', (_event, argv, workingDirectory) => {
+  openFileQueue.open(extractOpenablePaths(argv, workingDirectory));
 
   if (win && !win.isDestroyed()) {
     if (win.isMinimized()) {
       win.restore();
     }
     win.focus();
-    flushPendingExternalPathsToRenderer();
   }
 });
 
 app.on('open-file', (event, filePath) => {
   event.preventDefault();
   if (!isOpenableExternalFile(filePath)) return;
-  enqueueExternalFilePaths([filePath]);
-  flushPendingExternalPathsToRenderer();
+  openFileQueue.open([filePath]);
 });
 
 // Quit when all windows are closed, except on macOS. There, it's common
@@ -2018,7 +1894,7 @@ app.on('activate', () => {
 
 app.whenReady().then(async () => {
   installNetworkIsolation(VITE_DEV_SERVER_URL)
-  enqueueExternalFilePaths(extractOpenablePaths(process.argv));
+  openFileQueue.open(extractOpenablePaths(process.argv, process.cwd()));
   if (!databaseService) {
     databaseService = new DatabaseService(resolveDataRoot())
   }
@@ -2042,7 +1918,11 @@ app.whenReady().then(async () => {
   const unreadTags = databaseService.songsWithUnreadTags()
   if (unreadTags.length > 0) {
     void indexMusicPaths(unreadTags)
-      .then((files) => databaseService?.storeReadTags(files))
+      .then((files) => {
+        databaseService?.storeReadTags(files)
+        // The window may have read the pool already, and reads it again only when told of a change.
+        if (files.some((file) => !file.unread) && win && !win.isDestroyed()) emitAudioPlayerEvent(win.webContents, 'tagsRead', null)
+      })
       .catch((error: unknown) => console.error('[music] reading tags failed', error))
   }
 
@@ -2075,29 +1955,26 @@ app.whenReady().then(async () => {
       const stat = await fsPromises.stat(nativePath);
       const totalSize = stat.size;
 
-      const rangeHeader = request.headers.get('Range');
-      if (rangeHeader) {
-        // Parse "bytes=start-end" (end may be omitted)
-        const match = rangeHeader.match(/bytes=(\d*)-(\d*)/);
-        if (match) {
-          const start = match[1] ? parseInt(match[1], 10) : 0;
-          const end   = Math.min(match[2] ? parseInt(match[2], 10) : totalSize - 1, totalSize - 1);
-          const chunkSize = end - start + 1;
-          // Streamed, never read whole: Chromium asks for an open range
-          // ("bytes=0-") on every load and seek, which for an hour-long mix
-          // is the whole file held in memory per request.
-          const body = Readable.toWeb(createReadStream(nativePath, { start, end })) as ReadableStream;
-          return new Response(body, {
-            status: 206,
-            headers: {
-              'Content-Type': mime,
-              'Content-Range': `bytes ${start}-${end}/${totalSize}`,
-              'Content-Length': String(chunkSize),
-              'Accept-Ranges': 'bytes',
-              ...CORS_HEADERS,
-            },
-          });
-        }
+      const range = httpByteRange(request.headers.get('Range'), totalSize);
+      if (range === 'unsatisfiable') {
+        return new Response(null, { status: 416, headers: { 'Content-Range': `bytes */${totalSize}`, ...CORS_HEADERS } });
+      }
+      if (range) {
+        const { start, end } = range;
+        // Streamed, never read whole: Chromium asks for an open range
+        // ("bytes=0-") on every load and seek, which for an hour-long mix
+        // is the whole file held in memory per request.
+        const body = Readable.toWeb(createReadStream(nativePath, { start, end })) as ReadableStream;
+        return new Response(body, {
+          status: 206,
+          headers: {
+            'Content-Type': mime,
+            'Content-Range': `bytes ${start}-${end}/${totalSize}`,
+            'Content-Length': String(end - start + 1),
+            'Accept-Ranges': 'bytes',
+            ...CORS_HEADERS,
+          },
+        });
       }
 
       // Full-file response (initial load or no Range header).
@@ -2116,7 +1993,7 @@ app.whenReady().then(async () => {
     }
   });
 
-  // An image file a note names by its path (src/shared/localImages.ts):
+  // An image file a note names by its path (packages/notes/images/localImages.ts):
   // `thockdown-image://file/<the whole path, URI-encoded>`. Image types only,
   // so the scheme cannot be used to read any other file from disk.
   const LOCAL_IMAGE_MIME: Record<string, string> = {
@@ -2127,6 +2004,8 @@ app.whenReady().then(async () => {
     const filePath = decodeURIComponent(url.pathname.slice(1));
     const mime = LOCAL_IMAGE_MIME[path.extname(filePath).slice(1).toLowerCase()];
     if (!mime || !path.isAbsolute(filePath)) return new Response(null, { status: 403 });
+    // Reading it would contact the computer it names: a remote image like any other.
+    if (isOtherComputerPath(filePath) && !areRemoteImagesAllowed()) return new Response(null, { status: 403 });
     try {
       const data = await fsPromises.readFile(filePath);
       return new Response(new Uint8Array(data), { headers: { 'Content-Type': mime, 'X-Content-Type-Options': 'nosniff' } });
@@ -2149,6 +2028,7 @@ app.whenReady().then(async () => {
   Menu.setApplicationMenu(null)
   await createWindow()
   startupComplete = true
+  void databaseService.backUpAfterLaunch()
 }).catch((error) => {
   console.error('[main] fatal startup failure', error)
   dialog.showErrorBox(
@@ -2168,9 +2048,14 @@ app.on('before-quit', (event) => {
 app.whenReady().then(() => {
   app.on('will-quit', releaseMediaKeys)
   // Linux and macOS: the system is shutting down.
-  powerMonitor.on('shutdown', () => {
+  const onSystemShutdown = (event: { preventDefault: () => void }) => {
+    // Asks the system to wait for the app to finish; without it the routine
+    // is cut off wherever it has got to.
+    event.preventDefault()
     void quitRoutine.quit('the system is shutting down')
-  })
+  }
+  // Electron documents the event and passes it; its types leave it out.
+  powerMonitor.on('shutdown', onSystemShutdown as () => void)
 })
 
 // A second signal while quitting means "now": no waiting on the routine.

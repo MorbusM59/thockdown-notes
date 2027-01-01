@@ -1,22 +1,11 @@
 import { useEffect, useRef } from 'react'
 import {
-  EDITOR_FONT_SIZE_MAX_PX,
-  EDITOR_FONT_SIZE_MIN_PX,
-  EDITOR_FONT_SIZE_STEP_PX,
   EDITOR_GLYPH_PADDING_MAX_PX,
   EDITOR_GLYPH_PADDING_MIN_PX,
   EDITOR_GLYPH_PADDING_STEP_PX,
-  EDITOR_LINE_HEIGHT_MULTIPLIER_MAX,
-  EDITOR_LINE_HEIGHT_MULTIPLIER_MIN,
-  EDITOR_LINE_HEIGHT_MULTIPLIER_STEP,
-  VIEW_LETTER_SPACING_MAX_EM,
-  VIEW_LETTER_SPACING_MIN_EM,
-  VIEW_LETTER_SPACING_STEP_EM,
-  roundEditorFontSizePx,
   roundEditorGlyphPaddingPx,
-  roundLineHeightMultiplier,
-  roundViewLetterSpacingEm,
-} from '../editor/EditorTypography'
+} from '@thockdown/notes/editor/EditorTypography'
+import { READER_LETTER_SPACING_EM, TEXT_LINE_HEIGHT, TEXT_SIZE_PX, type TextMeasure } from '@thockdown/notes/reader/readerFont'
 import { createWheelNotchState, resolveWheelEventUnits } from '@thockdown/interaction/wheelNotch'
 
 /**
@@ -30,8 +19,8 @@ import { createWheelNotchState, resolveWheelEventUnits } from '@thockdown/intera
  * be showing the two different panes; the wheel event's target is the element
  * the pointer is over, so reading the pane from the target is correct by
  * construction. A text surface declares itself with
- * `data-typography-surface="edit" | "render"` (the edit view's scroller, the
- * render view's scroller); anything else in the slot (bars, gutter strips,
+ * `data-typography-surface="edit" | "render"` (the edit view's scroller and
+ * the scroll cage's handles lying over it, the render view's scroller); anything else in the slot (bars, gutter strips,
  * the scrollbar) carries no declaration and the gesture does nothing there.
  *
  * Horizontal spacing is a different setting in each pane because the panes
@@ -47,44 +36,18 @@ export type TypographyAxis = 'size' | 'spacing' | 'height'
 
 export const TYPOGRAPHY_SURFACE_ATTRIBUTE = 'data-typography-surface'
 
-interface AxisRule {
-  step: number
-  min: number
-  max: number
-  round: (value: number) => number
-}
-
-const SIZE: AxisRule = {
-  step: EDITOR_FONT_SIZE_STEP_PX, min: EDITOR_FONT_SIZE_MIN_PX, max: EDITOR_FONT_SIZE_MAX_PX, round: roundEditorFontSizePx,
-}
-const HEIGHT: AxisRule = {
-  step: EDITOR_LINE_HEIGHT_MULTIPLIER_STEP,
-  min: EDITOR_LINE_HEIGHT_MULTIPLIER_MIN,
-  max: EDITOR_LINE_HEIGHT_MULTIPLIER_MAX,
-  round: roundLineHeightMultiplier,
-}
+type AxisRule = Pick<TextMeasure, 'step' | 'fit'>
 
 const RULES: Record<TypographySurface, Record<TypographyAxis, AxisRule>> = {
   edit: {
-    size: SIZE,
+    size: TEXT_SIZE_PX,
     spacing: {
       step: EDITOR_GLYPH_PADDING_STEP_PX,
-      min: EDITOR_GLYPH_PADDING_MIN_PX,
-      max: EDITOR_GLYPH_PADDING_MAX_PX,
-      round: roundEditorGlyphPaddingPx,
+      fit: (value) => Math.min(EDITOR_GLYPH_PADDING_MAX_PX, Math.max(EDITOR_GLYPH_PADDING_MIN_PX, roundEditorGlyphPaddingPx(value))),
     },
-    height: HEIGHT,
+    height: TEXT_LINE_HEIGHT,
   },
-  render: {
-    size: SIZE,
-    spacing: {
-      step: VIEW_LETTER_SPACING_STEP_EM,
-      min: VIEW_LETTER_SPACING_MIN_EM,
-      max: VIEW_LETTER_SPACING_MAX_EM,
-      round: roundViewLetterSpacingEm,
-    },
-    height: HEIGHT,
-  },
+  render: { size: TEXT_SIZE_PX, spacing: READER_LETTER_SPACING_EM, height: TEXT_LINE_HEIGHT },
 }
 
 /** `steps` signed, positive is larger. Rounds onto the slider's grid and clamps to its range. */
@@ -95,7 +58,7 @@ export function stepTypographyValue(
   steps: number,
 ): number {
   const rule = RULES[surface][axis]
-  return Math.min(rule.max, Math.max(rule.min, rule.round(value + steps * rule.step)))
+  return rule.fit(value + steps * rule.step)
 }
 
 /** Which axis a modifier combination names, or null when it names none of them. */

@@ -111,3 +111,26 @@ describe('brilliance', () => {
     expect(sineLevelDb('highshelf', 8000, 0, 5, 100)).toBeCloseTo(0, 1);
   });
 });
+
+describe('a stereo biquad at 0 dB', () => {
+  it('returns its input, rings out the gain it had, and takes a new gain with its memory current', () => {
+    const at = (gain: number) => biquadCoefficients('peaking', 80, 1.4, gain, 48000);
+    const filter = new StereoBiquad();
+    // The filter's own recurrence, never skipped.
+    let [x1, x2, y1, y2] = [0, 0, 0, 0];
+    let worst = 0;
+    for (let block = 0; block < 60; block += 1) {
+      const c = at(block < 5 || block >= 50 ? 9 : 0);
+      filter.set(c);
+      const data = Float32Array.from({ length: 2048 }, (_, i) => Math.sin((block * 2048 + i) * 0.011) * 0.7);
+      const expected = data.map((x) => {
+        const y = (c.b0 * x) + (c.b1 * x1) + (c.b2 * x2) - (c.a1 * y1) - (c.a2 * y2);
+        x2 = x1; x1 = x; y2 = y1; y1 = y;
+        return y;
+      });
+      filter.process(0, data);
+      data.forEach((y, i) => { worst = Math.max(worst, Math.abs(y - expected[i])); });
+    }
+    expect(worst).toBeLessThan(1e-7);
+  });
+});

@@ -1,4 +1,4 @@
-import { normalizeTagName } from './tags'
+import { normalizeTagName } from '@thockdown/notes/store/tags'
 
 export type ProtectedTagDestination = 'archived' | 'deleted'
 

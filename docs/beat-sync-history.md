@@ -11,6 +11,8 @@ The path runs from a decoded sample to the frame Joe sees. A change to any of th
 - **The phone's clock**: `apps/soundscapes/src/nativeClock.ts` and `nativeMusic*`, and natively `MusicRenderer.java`'s reported frame and the output's timestamps (`heardNanos`, `sentNanos`).
 - **What the analysis reads**: `MusicFileServer.java`'s ranges, through the WebView.
 
+**Mediabunny is pinned to exactly 1.62.1** (`apps/notes/package.json`). From 1.64.0 it reads the LAME tag itself and starts an mp3's timestamps before zero by the encoder and decoder delay, which `musicDecodeStream.ts` already subtracts (`mp3EncoderDelay.ts`): with both, every tagged mp3's beats would be off by that delay, about 25 ms. Updating it means taking our own shift out in the same change, a sync-path change with the checklist below.
+
 ## Incidents
 
 Each entry gives what changed, what Joe saw, the root cause, the fix, and the lesson.
@@ -174,3 +176,8 @@ Each entry gives what changed, what Joe saw, the root cause, the fix, and the le
 - **Seeks are exact by test, not by trust:** reading from frame s equals the whole-file decode from s. ASF (WMA) packet timestamps are the packet's, not its first sample's, and landed tens of samples off, so a WMA seek decodes from the start and counts (about 0.4 s for five minutes on a desktop CPU; more on a phone). The decoder is reopened at every seek, because a flush left DSD's filter state in place.
 - **Tests:** `apps/soundscapes/android/ffmpeg/testSongFallback.sh` on the host, and `FallbackDecodeTest` on the emulator (each format's seeks against its whole decode, and the WAV fetched by range through a real WebView against the played samples). APE and Musepack have no encoder in FFmpeg and are covered by neither: their seeks rest on their demuxers' timestamps, like the formats that passed.
 - **Could repeat:** 2026-11-29 (the player elsewhere than the analysis). Ruled out by construction here, since both read one decoder, and by the tests against an independent whole decode.
+
+### 2026-12-24 · The heard frame is counted past the head's 32 bits
+- **Change:** `AudioOutput.head()` extends the track's 32-bit playback head to a full count, reset where the track is flushed or replaced, and `heardNanos` reads the track, its base and its timestamp under the output's lock in one step, the timestamp's frame extended the same way.
+- **Timeline:** unchanged for the first 24 h 51 min of a track: the count is then the head's own. Past it, the heard frame carries on where it jumped back by 2^32 before.
+- **Tests:** `AudioOutputClockTest` (the wrap, the sign bit, a reading slightly behind the last); `MusicReportClockTest` on the emulator covers the reported frame as before.

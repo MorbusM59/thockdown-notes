@@ -49,7 +49,7 @@ do once Phase 1/2 have stopped changing the code out from under it.
 ## RESOLVED: editor rendered black at small border radii
 
 **Status: fixed.** `.edit-container` now carries `will-change: transform` (see
-its comment in `apps/notes/src/styles/components/markdown.css`, which is the durable
+its comment in `packages/notes/editor/editor.css` (`.edit-container`), which is the durable
 record -- this section is the story of how it was found).
 
 ### The symptom
@@ -264,7 +264,7 @@ with outline and halo on to confirm neither re-promotes the caret, visual A/B at
 ## Previous Session Update (transition orchestration hardening)
 
 - Added a dedicated deterministic transition state machine at
-  `apps/notes/src/editor/ScrollTransitionController.ts` and integrated it into
+  `packages/notes/editor/ScrollTransitionController.ts` and integrated it into
   `CM6Editor.tsx` as the single authority for:
   - Programmatic-vs-user scroll provenance.
   - Temporary interaction blocking during restore/settle windows.
@@ -347,7 +347,7 @@ exist in this codebase; don't conflate them:
   (word → sentence → line → block) on repeated right-clicks in the same spot. Lexical
   implementation: `apps/notes/src/plugins/ContractBridgePlugin.tsx:286-397` (`handleContextMenu`, bound to
   `contextmenu` on the root element, line 387), using `resolveScopeRange`/`SelectionScope` from
-  `apps/notes/src/editor/ContractBridgeRangeUtils.ts`, a `rightClickCycleRef` to track repeat-clicks-in-place
+  `packages/notes/editor/ContractBridgeRangeUtils.ts`, a `rightClickCycleRef` to track repeat-clicks-in-place
   (`resolveNextScope`, lines 279-284), and `applySelectionStateToDom` to commit the result.
   Companion `handleMouseDown`/`handleDoubleClick` (lines 368-385) suppress the browser's native
   double/triple-click expansion, since this mechanic is meant to be the only way mouse-driven
@@ -452,7 +452,7 @@ selection-through-changes mapping something meaningful to map an existing caret 
 (`lastHydratedNoteIdRef.current !== noteId`): only that path still does the full replace + cursor
 reset. The same-note path now dispatches a minimal, common-prefix/suffix-trimmed change (extracted
 to a pure, fuzz-tested function, `computeMinimalTextReplacement` in
-`apps/notes/src/editor/MinimalTextDiff.ts`) with **no explicit `selection` field**, letting CM6's own
+`packages/notes/editor/MinimalTextDiff.ts`) with **no explicit `selection` field**, letting CM6's own
 selection-through-changes mapping preserve the caret automatically — confirmed this actually works
 via a direct live check (dispatch a non-overlapping targeted change, confirm the existing caret
 maps to the correct shifted position, not 0).
@@ -608,6 +608,12 @@ specific symptom shouldn't reproduce in CM6, unlike the (already-resolved, unrel
 
 ### Bug 7 — 1px horizontal shift at a soft-wrap boundary ("wrap-boundary caret assoc") — FIXED (mechanism verified, pixel-level symptom not reproducible in this sandbox; largely superseded by Bug 8 below, which found the real cause of the user-visible symptom)
 
+> **Superseded 2026-12-24.** The follow-up dispatch described below is deleted. It never set a side
+> (a bare range given as a transaction's selection loses its `assoc`), and stopped running at all
+> when `@codemirror/state` began to put a typed caret at `-1` instead of `0`. The side is now set in
+> the edit's own transaction: `packages/notes/editor/caretSideAfterEdit.ts`, checked by
+> `verifyCM6WrapBoundaryAssoc.mjs` through what Home and End do. The rest of this section is history.
+
 **User report**: typing a character (specifically a space) that fills a line all the way to its
 last box and causes it to wrap shifts the edit-mode viewport's text one pixel to the left,
 "looks like horizontal scrolling." The shift reverts if you break into the new line, arrow-left to
@@ -643,7 +649,7 @@ This also independently confirms the user's own proposed fix direction: `assoc: 
 vocabulary literally *means* "associated with the character after" (downstream/new-line) — the same
 "always downstream at a wrap boundary" policy `CaretRect.ts`'s `resolveCollapsedCaretRect` already
 applies to this app's own caret-overlay rendering (see its doc comment, `resolveCollapsedCaretRect`
-in `apps/notes/src/editor/CaretRect.ts`), just not previously applied to CM6's *real* native selection, which
+in `packages/notes/editor/CaretRect.ts`), just not previously applied to CM6's *real* native selection, which
 is what native browser auto-scroll-into-view behavior actually reacts to. Confirmed this app never
 intentionally needs horizontal scroll at all (`CM6Editor.tsx`'s own `EditorView.theme` comment on
 `.cm-scroller { scrollbarWidth: 'none', overflowX: 'hidden' }`: "this app draws its own scrollbar
@@ -986,7 +992,7 @@ whole doc, not just this one bug.
 the actual "different beast" the user flagged, distinct from any restore-time issue) is fixed:
 CM6's same-note hydration path no longer force-resets the caret to 0, matching the Lexical
 reference implementation's `SKIP_SELECTION_FOCUS_TAG` discipline; the diffing logic was extracted
-to a pure, fuzz-tested function (`apps/notes/src/editor/MinimalTextDiff.ts`) rather than left inline and
+to a pure, fuzz-tested function (`packages/notes/editor/MinimalTextDiff.ts`) rather than left inline and
 only reachable via a live-browser hook. Verified: `npx tsc --noEmit`, `npm run lint`, `npm test`
 258/258 (+7 new), full `apps/notes/scripts/perf/verifyCM6*.mjs` suite 22/22, plus live checks of both the
 genuine-note-switch path (unaffected) and the selection-mapping mechanism the fix depends on
@@ -1142,8 +1148,8 @@ real-user-vs-synthetic input-lag gap tracked in `docs/large-document-performance
 `docs/document-scale-performance-philosophy.md` — three bugs, all fixed. Relevant here specifically
 because two of the three live in shared infrastructure, not `CM6Editor.tsx`:** the
 `parseStructuralRanges`/`splitMarkdownIntoPreviewBlocksIncremental` trailing-blank-line defect
-(`apps/notes/src/editor/PreviewBlockSplit.ts`) and the footer word-count establish/track rebuild
-(`apps/notes/src/editor/WordCount.ts`) both feed `usePreviewMarkdownRendering.tsx`/`EditorSection.tsx`, which
+(`packages/notes/text/PreviewBlockSplit.ts`) and the footer word-count establish/track rebuild
+(`packages/notes/text/WordCount.ts`) both feed `usePreviewMarkdownRendering.tsx`/`EditorSection.tsx`, which
 per this doc's own Phase 3 notes are genuinely shared between the Lexical and CM6 paths (both
 editors route through `EditorSection.tsx` identically). So both fixes benefit the Lexical rollback
 path too, for free, not just CM6 — worth knowing before assuming the rollback path is stuck with
@@ -1909,7 +1915,7 @@ behavior at all.
 magnitudes, exact same signs as the unpatched baseline and as attempts 4 and 7**, none of which share
 this attempt's mechanism (immediate post-hoc dispatch; competing-scrollIntoView suppression;
 pre-emptive pre-dispatch widening are three structurally distinct interventions). Reverted in full
-(`git checkout -- apps/notes/src/components/CM6Editor.tsx`); working tree confirmed clean.
+(`git checkout -- packages/notes/editor/CM6Editor.tsx`); working tree confirmed clean.
 
 **This is the most informative negative result of the investigation so far.** Four dispatch-layer
 interventions -- act after, suppress the competing intent, act before, and (attempts 5/6) act after
@@ -2057,7 +2063,7 @@ it's "extend whatever margin already makes the 3-row case invisible to also cove
 which is a smaller, more targeted question than either of the two candidate directions from the previous
 round was framed as. Concretely worth checking next: what specifically makes the existing reconcile
 absorb -78px but not -156px+ -- e.g. whether `scrollToQuantizedSmooth`'s immediate-write-vs-animated-
-curve threshold (see `apps/notes/src/scroll/QuantizedSmoothScroll.ts`, `distanceRows <= 1` triggers an immediate
+curve threshold (see `packages/interaction/QuantizedSmoothScroll.ts`, `distanceRows <= 1` triggers an immediate
 write; this case is exactly the boundary CM6's jump can now blow past) or `resolveCagedScrollTarget`'s
 own boundary clamping is where the absorbed/leaked cases diverge.
 
@@ -2159,8 +2165,8 @@ measurement (not code-reading) at both 100K and 1.2M chars across all four docum
 wrap-sensitivity round, an A/B (`git stash`) proving the corrected metric is sound by finding real
 baseline anomalies it would otherwise have missed, byte-exact cursor-movement verification, full
 `npm test` (277/277 passed), `npx tsc --noEmit` and `npm run lint` clean. Production change is isolated
-to `reconcileCagedScroll` in `apps/notes/src/components/CM6Editor.tsx`; `resolveCagedScrollTarget`
-(`apps/notes/src/editor/CageMath.ts`) and `scrollToQuantizedSmooth` (`apps/notes/src/scroll/QuantizedSmoothScroll.ts`) are
+to `reconcileCagedScroll` in `packages/notes/editor/CM6Editor.tsx`; `resolveCagedScrollTarget`
+(`packages/notes/editor/CageMath.ts`) and `scrollToQuantizedSmooth` (`packages/interaction/QuantizedSmoothScroll.ts`) are
 unchanged -- the fix reuses them as-is.
 
 ### What's next for lead #4
@@ -2252,7 +2258,7 @@ better now that the underlying cause is better understood, but a *differently* b
 row-counting for a capped number of consecutive presses, then a forced fresh-geometry re-anchor) has not
 been tried and is the leading candidate for the next attempt.
 
-**Reverted in full** -- `apps/notes/src/components/CM6Editor.tsx` and `apps/notes/src/editor/CageMath.ts` returned to the last
+**Reverted in full** -- `packages/notes/editor/CM6Editor.tsx` and `packages/notes/editor/CageMath.ts` returned to the last
 committed state (the async-follow-up-only fix from the previous round, which stays shipped). Per this
 investigation's binary standard, an attempt that satisfies one ground-truth metric but not the other is
 not a 0-anomaly result and does not ship partially.
@@ -2573,7 +2579,7 @@ scroll-position bug** -- a genuinely different defect from lead #4 above, despit
 `range.getClientRects()`, and each `.cm-line` div's own bounding rect, read directly in-browser): after 2
 Enters, `range.getBoundingClientRect()` for the collapsed caret is degenerate (`{0,0,0,0}`) and
 `getClientRects()` is empty -- normal for a collapsed caret on a trailing blank line -- so
-`readSelectionRect` (`apps/notes/src/editor/CaretRect.ts`) falls all the way to its last-resort `'anchor-fallback'`
+`readSelectionRect` (`packages/notes/editor/CaretRect.ts`) falls all the way to its last-resort `'anchor-fallback'`
 path: the anchor node's own `getBoundingClientRect()`. Confirmed directly that this fallback rect is
 **already correct** -- CM6 renders every blank line, including trailing ones, as its own independently-
 positioned `.cm-line` div (no collapsing between consecutive empty lines the way the original Lexical
@@ -2659,7 +2665,7 @@ competing ones (this file's own long-standing fragility around exactly that clas
   `updateSelectionHighlight`'s existing resync cadence (scroll/doc/viewport/resize), so there's a single
   source of truth for "when do overlays need to resync," not a second parallel schedule.
 - Persistence: a new `review_flags` SQLite table (FK'd to `notes(id) ON DELETE CASCADE`), full IPC
-  round-trip (`apps/notes/src/shared/reviewFlags.ts`, `databaseService.ts`, `main.ts`/`preload.ts`, dev-mode browser
+  round-trip (`packages/notes/editor/reviewFlags.ts`, `databaseService.ts`, `main.ts`/`preload.ts`, dev-mode browser
   mock bridge). Flags are anchored to a live document *position*, remapped exactly via CM6's own
   `ChangeSet.mapPos` on every transaction (the same mechanism CM6 uses internally to reposition its own
   marks/decorations/selections across an edit) -- not a heuristic, and not hash-based; a lightweight
@@ -2794,7 +2800,7 @@ option (computed in `EditorSection.tsx` as `activeHeadlineRule`, mirroring
 `useHeadlineLevelGuard.ts`'s own `chapterOnly ? CHAPTER_HEADLINE_LEVEL_RULE :
 NOTE_HEADLINE_LEVEL_RULE` exemption logic verbatim so the two can't drift). Both title detection
 (`findOwnTitleLineIndex`, new) and TOC-block level (`noteHasTableOfContents`,
-`buildTableOfContentsInsertion`, `removeTableOfContentsAndAnchors`) now key off that rule's
+`buildTableOfContentsInsertion`, `removeTableOfContentsAndAnchors`; since moved to `editor/noteTableOfContents.ts`) now key off that rule's
 `firstLineLevel`/`minOtherLevel` instead of hardcoded 1/2 -- `null` (external notes, and the
 auto-TOC/auto-Open-Items synthetic chapters, which never reach this toolbar) falls back to the
 exact pre-fix behavior (title = first heading of any level, block always `##`), so regular notes
@@ -2846,7 +2852,7 @@ scroll until an async `getNoteUiState` round-trip resolves, several frames after
 already on screen -- and react-virtual then adds its own corrections as each block's real measured
 height replaces the 56px estimate.
 
-**The fix**: `apps/notes/src/editorSection/previewSettleGate.ts`, a framework-free controller that holds the
+**The fix**: `packages/notes/reader/previewSettleGate.ts`, a framework-free controller that holds the
 preview `visibility: hidden` (still laid out, so measurement and `scrollIntoView` behave normally)
 from the moment a note switch opens a *settle generation* until two conditions both hold: the
 restore has reported its scroll write applied for that same generation, and the container's

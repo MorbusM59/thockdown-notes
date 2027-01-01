@@ -33,18 +33,17 @@ section says so.
   factory default (Stormy Night); with that gone, the first soundscape listed.
 
 ## Navigation by tab (Joe 2026-12-11)
-Something PICKED to play now is played by the tab it was picked in (`mixTransport.ts`'s `playFrom`,
-called by both apps; `mixTransport.test.ts`).
 - **N1** DASHBOARD (its pool list, and the visualizer's song list of the same pool) is regular
   playback: a pick is navigation like next and previous. From silence it starts the mix as play does
   (P1), the soundscape with it; while anything is heard only the song changes.
-- **N2** SONGS is the music alone: the music channel switches in and the soundscape's out.
-- **N3** SOUNDSCAPES is the soundscape alone: the soundscape channel switches in, the music's out,
-  and the soundscape plays.
+- **N2** SONGS previews the tapped library file independently of the pool, channel switches
+  and transport. Another tap replaces the preview. Leaving Songs restores regular playback.
+- **N3** SOUNDSCAPES previews the soundscape being edited. Edits are saved. Leaving the editor
+  returns to the original playback selection and play state.
 - **N4** A soundscape picked from Android Auto's list switches the soundscape channel in and plays
   it as regular playback (P7).
 
-## Play presets (phone and car; not on the desktop yet)
+## Play presets (phone, car and desktop)
 - **L1** A preset applied WITHOUT play (a tap on the phone) sets the channels, volumes, soundstage,
   library and soundscape together. A different soundscape while PLAYING is changed as in P7; while
   PAUSED, regular mode becomes STOPPED (handing back to the schedule, P5) and the next play opens
@@ -81,5 +80,11 @@ called by both apps; `mixTransport.test.ts`).
 
 ## Where the desktop differs (2026-12-21)
 The desktop follows S3, T2, T6 and P7 since 2026-12-21 (Joe chose the phone's rules for all three).
-- **P8, N4, L1, L2** Do not apply: the desktop always has a soundscape selected, has no car, and has
-  no play presets yet.
+- **P8, N4, L2** Do not apply: the desktop always has a soundscape selected and has no car.
+- **L1** holds; the desktop keeps its own six slots (`playPresetSlots.ts`, the same rules and shared
+  cases as `ListeningPresets.java`). With no regular STOPPED on the desktop, a different soundscape
+  while paused is simply selected, and the next play opens it. A recall also unmutes the music
+  (the phone has no mute). During a scheduled run it changes the listener's own settings, heard
+  once the run ends (R2).
+- **R2** The desktop plays one entry at a time. During a run the sets, filter and tags shown are the
+  listener's own, as on the phone, and changing them is heard once the run ends.

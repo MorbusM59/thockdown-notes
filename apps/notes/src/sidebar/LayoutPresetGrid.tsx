@@ -1,5 +1,6 @@
 import type { MouseEvent, PointerEvent, ReactNode } from 'react'
 
+import { onPressLeave } from '@thockdown/interaction/holdTiming'
 import { PresetChipGrid } from '@thockdown/interaction/PresetListControls'
 import { idKind, LOADOUT_MAX_CUSTOM_SLOTS, type UiLoadoutEntry } from '@thockdown/look/loadouts'
 
@@ -58,7 +59,7 @@ export function LayoutPresetGrid({
         onPointerDown: (event: PointerEvent<HTMLButtonElement>) => onCustomPointerDown(event, entry.id),
         onPointerUp: onCustomHoldCancel,
         onPointerCancel: onCustomHoldCancel,
-        onPointerLeave: onCustomHoldCancel,
+        onPointerLeave: onPressLeave(onCustomHoldCancel),
         'data-secondary-press': 'action',
         onContextMenu: onCustomContextMenu,
       } : { onContextMenu: onCustomContextMenu })}

@@ -1,17 +1,19 @@
 # The adventure platform — design contract
 
+[ThockQuest icon catalog](thockquest-icons.md)
+
 The game reached by right-clicking the User Guide window control. This
 document is the source of truth for HOW THE GAME IS BUILT;
-`apps/notes/src/escapeMenu/escapeMenuContract.ts` is the source of truth for how it
+`packages/interaction/escapeMenu/escapeMenuContract.ts` is the source of truth for how it
 reaches the screen. Read both before changing either.
 
 Two things are deliberately separated here, and conflating them is what went
 wrong with the first attempt:
 
-- The **platform** (`apps/notes/src/adventure/`) is a director and a set of stages. It
+- The **platform** (`packages/adventure/`) is a director and a set of stages. It
   knows about screens, choices, stacks, saves and effects. It contains no
   rules.
-- The **game** is Thockquest (`apps/notes/src/adventure/content/thockquest.ts`), which
+- The **game** is Thockquest (`packages/adventure/content/thockquest.ts`), which
   is data. A second game would be a second content file, not a second
   engine.
 
@@ -129,12 +131,14 @@ round's story where the round itself is.
 
 An entry's markup is small and is not Markdown (`escapeMenu/narrationMarkup.ts`):
 bold for the action, italic for the outcome, both for a figure, and
-`[fa-solid fa-burst|hit]` where one glyph says what a sentence would. **A
+`[tq-icon tq-combat-landed-blow|hit]` where one glyph says what a sentence would. **A
 glyph carries its own word** — the parser will not open an icon without the
 pipe — because a table here mapping icons to nouns is the same
 hand-maintained drift the icon contract test exists to remove. An empty word
-(`[fa-solid fa-left-long|]`) is a DECISION that the glyph adds nothing to
-say, not an omission.
+(`[tq-icon tq-controls-back|]`) is a DECISION that the glyph adds nothing to
+say, not an omission. An entry may hold SEVERAL PILLS (`joinPills`, read back with
+`narrationPills`), each with its own words and its own detail: a combat action
+is one entry and a pill for each thing that came of it (entry 116).
 
 The chapter bar carries narration and nothing else. It led with a second
 pill naming the run (`Thockquest — Level IV, A remote island`) and that pill
@@ -143,6 +147,20 @@ and the counter already says how far into it you are. **The REGION's name is
 therefore not shown anywhere right now** — the counter has the level, and
 where you are has no surface. Worth a decision when region actually means
 something mechanically; not worth reinstating a pill for.
+
+On the desktop the narration has a row of its own at every width, with the
+player's and the enemy's vitals under it sharing the width, all of them across
+the whole slot: the gauges' rail ends above them. A slot too narrow for both stacks narration, enemy, player
+(`apps/notes/src/escapeMenu/chapterBarRows.ts`).
+
+The outside-to-inside order on each side is health, armor, actions and ordinary
+damage before armor. During combat the lower strip mirrors each actor's icon,
+Hit, Crit and Dodge. Hit is accuracy after the separate dodge check, and Crit
+is conditional on a hit. Both sides use the current action's profile and run
+tuning, without simulating moves. The center shows player tactics followed by
+enemy tactics. Hover a mark to identify its owner and rule. Combo shows its
+current bonus, Poison the next tick, Mark and Setup their stored damage,
+and Counter and Thorns their rates.
 
 Both rows below the editor are laid out on the TAG BAR's anatomy, one
 position at a time. The chapter bar takes its head from it exactly: the
@@ -180,6 +198,45 @@ layout convenience: a reader's eye goes up for "how am I doing" and down for
 "what is going on", the same way it does for a note's tabs and its chapters.
 `apps/notes/src/escapeMenu/EscapeMenuStatus.tsx` renders each half into the bar it
 belongs to.
+
+## The phone's host
+
+The game is a package (`@thockdown/adventure`) that imports from no app; what
+it speaks to a host in, the menu-mode contract and its text markup, is
+`packages/interaction/escapeMenu/`. The phone app (`apps/soundscapes`) plays
+the SAME game as the desktop: `MobileQuest.tsx`
+draws the `EscapeMenuMode` that `useAdventureEscapeMenu` returns, which is
+what the desktop's ring draws, and knows no rule of its own. A hold of
+Soundkeeper's info button, the last in the section bar, opens it.
+
+- **The dock is the dashboard's dock.** Every control of `QuestDock.tsx` is
+  placed by `packages/visualizer/soundkeeper/dockGrid.ts`, the one table the
+  dashboard's dock is placed by, and drawn with its pieces
+  (`dockPieces.tsx`), fold-outs included. `dockLayout.test.ts` compares the
+  two docks' boxes in every state they share. Two places differ: the top row has
+  two buttons between its bars where the dashboard has one, and play is as wide
+  as the dashboard's previous, play and next together. A place the game has no use for yet is
+  drawn as a disabled button with the reserved icon (`fa-ban`), so what is
+  free is visible. The placements are provisional: the author revises them.
+- **Two controls take a choice.** The left corner button weighs them: a drag
+  away from it steps through the choices from the one being weighed, a drag
+  back returns, always as far as the first (`packages/interaction/stepDrag.ts`,
+  the timer fields' first step and the app's one step distance), and a tap
+  takes the one shown. Play takes it on a tap and PLAYS ON while held, to the
+  auto play limit; where the limit lets nothing play on, the hold shows the
+  limits instead.
+- **The page is the app's standard sections**, standing on the bottom of the
+  pane: the narration first, told in order (the ring's bar reads it newest
+  first), a fight's log one divider an entry; the choices last, by the dock.
+- **The scrollbar's place shows the level** (`QuestTrack.tsx`), from
+  `packages/adventure/levelTrack.ts`: the road at the bottom, the outpost and
+  ten encounters, the boss at the top, the thumb under the current one.
+- **The save is the phone's own** (`localStorage`, `thockdown:mobile-thockquest`),
+  through the same `sanitizeGameSave`; one it cannot read is a fresh start,
+  as on the desktop.
+- **Not on the phone**: the settings of the desktop's ThockQuest section
+  other than the auto play limit (difficulty, luckiness, auto play speed,
+  true mode, verbose descriptions).
 
 ## Director and stages
 
@@ -294,8 +351,9 @@ options appearing, rather than as a number you are asked to trust.
 ### Determinism
 
 A game is replayable from its seed plus the ordered list of choices taken,
-which is what makes a defect *reportable* rather than merely describable. The
-director owns the clock; no stage ever sees one. Tested as a property
+which is what makes a defect *reportable* rather than merely describable.
+Starting a game puts the dice on the game's own seed and they go on from
+there. The director owns the clock; no stage ever sees one. Tested as a property
 (`core/director.test.ts`), including a separate test that `present` is pure —
 the replay test alone does not catch a roll in `present`, because a screen is
 not part of the save. (Verified by injecting one: it passes replay and fails
@@ -303,7 +361,7 @@ the purity test.)
 
 ## The ring is the game, so it cannot outlive it
 
-A mode may declare `onDismiss` (`apps/notes/src/escapeMenu/escapeMenuContract.ts`). The
+A mode may declare `onDismiss` (`packages/interaction/escapeMenu/escapeMenuContract.ts`). The
 adventure wires it to leaving, because lowering the ring — Escape, or a cell
 that does not keep the menu open — otherwise left the slot occupied by an
 empty editor with the window control still lit: a view whose effects the
@@ -346,6 +404,10 @@ currently written as one JSON document through the app-state path
 Moving it into `apps/notes/electron/databaseService.ts` is then an insert loop per array
 rather than a redesign. The one deliberate exception is the director's stack,
 which holds opaque stage state and is a blob wherever it lives.
+
+**A run that is over goes when the next one starts**, with its holdings and
+outcomes: nothing leads back into it and `profile` keeps its totals. A run
+given up for the new one is retired by that start and goes with the one after.
 
 **Outcomes gain rows, not columns.** New content introduces a new `outcome`
 kind and touches no schema; a column per content addition would make content
@@ -600,14 +662,15 @@ permanent cell.
 **TRACKING REPLACED HUNTING AND EXPLORING** (`model/encounterOffers.ts`,
 `stages/hunt.ts`): every monster species belongs to one of six ENCOUNTER
 POOLS (`ENCOUNTER_POOL_IDS` in `model/vectors.ts`), the hub offers as many
-tracks as the profile's encounter choices, and following one records the
+tracks as the profile's encounter choices, each previewing what its
+monsters tend to have more and less of (entry 116; never what boss it leads
+to), and following one records the
 pool on the run (`trackedPools`, cleared per level) and draws the hunt from
 that pool alone. The level's mini bosses and boss come from the pool tracked
 MOST, ties broken at random — so what a player hunts decides what they
 face. `validateContent` fails on a monster with no pool and on a pool with
 no monster, since either is a track that leads nowhere. Exploring left the
-hub with it; `stages/underConstruction.ts` is unregistered and parked in
-`docs/pending-review-and-removal.md`.
+hub with it.
 
 **Not built, on purpose**: charisma actions, special attacks and
 spells. (Special encounters were on this list and are now REMOVED rather than
@@ -680,9 +743,7 @@ These block a playable game and want answers rather than guesses.
    the tooltip and the accessible name instead.
 2. **Readouts have no icons — ANSWERED.** `EscapeMenuReadout.icon` is
    required, and the tab bar draws an icon and a value with the name in the
-   tooltip. The six stats use `STAT_ICONS`; charisma is `fa-masks-theater`
-   and agility `fa-feather-pointed` (the design's `fa-lips` is Font Awesome
-   PRO and does not exist in the free set shipped here). Fame and stat points
+   tooltip. The six stats use the illuminated initials in `STAT_ICONS`. Fame and stat points
    take the crown and the star from the rail's own gauges, so one quantity
    never wears two glyphs on one chrome. Gold and motes left the bar entirely
    for the stats row, beside the strip they buy.
@@ -838,13 +899,13 @@ The third was real, and is answered:
     strip is 492 CSS px, about sixty characters. Checked in CONCISE style
     (verbose explains every effect and is accepted to scroll). Stats are
     named by icon in concise style and the detail separator is narrow, per the
-    director. `adventure/choiceWidth.contract.test.ts` checks the CONTENT
+    director. `escapeMenu/choiceWidth.contract.test.ts` checks the CONTENT
     directly (every build, playable species and class, region, and every
     item/trait template rolled under fixed seeds) rather than played runs, so
     a change to which monsters or rewards appear cannot move it. No class
     or species overflows: a class pill names its moves (glyph and name) with
-    the clauses in the tooltip, and a species pill shows three effects and
-    counts the rest, which are in the tooltip. Item and trait rolls carry
+    the clauses in the tooltip, and a species preview shows every benefit followed by every
+    penalty. Stat-point previews show all changes. Item and trait rolls carry
     ceilings that may only come down.
     Monster offers, the first spoils screen (it opens with the kill) and
     combat previews (a fully stacked Prepare is the known wide one) are
@@ -1145,13 +1206,7 @@ placed at 5, 9 and 10 and the level advancing after ten.
     −1 is −4 before class. Nothing says a monster's stats have a floor (see
     46) and nothing yet says they have a ceiling either.
 
-59. **`fa-swords` shipped as an empty box** before a test caught it — it is
-    Font Awesome PRO, like `fa-lips` before it. A Pro icon does not fail
-    loudly; it renders as a blank square that reads as a rendering fault.
-    `content/icons.contract.test.ts` now parses both the content and the
-    STAGE SOURCES (where the broken one was written inline) against the free
-    set that actually ships. Nothing is open here — it is recorded because it
-    is the second time.
+59. **Icon coverage.** `content/icons.contract.test.ts` checks the [icon catalog](thockquest-icons.md), assets, CSS masks, content, descriptions and stage references together.
 
 60. **Narration spans had to become ONE flex item.** `.tag-pill` is
     `inline-flex`, so a span per formatted run made every run a flex ITEM,
@@ -1159,8 +1214,8 @@ placed at 5, 9 and 10 and the level advancing after ten.
     which ate the gap between the bold action and the italic outcome.
 
 61. **A round SAYS itself in glyphs, and only for as long as it lasts.**
-    Every action prepends one pill — `[who] [what] [how much] [to whom]`
-    (`stages/combatLog.ts`) — and the next round opens by cutting the strip
+    Every action prepends one entry (`stages/combatLog.ts`; its shape is
+    entry 116's) — and the next round opens by cutting the strip
     back to a single status pill: actions and hit points for both sides,
     mirrored around the clash arrows. So the bar holds exactly the round being
     fought, newest first, and never a history no bar could carry. The damage
@@ -1343,9 +1398,8 @@ placed at 5, 9 and 10 and the level advancing after ten.
     long time unchallenged.
 
 73. **THE KILL IS THE LAST LINE OF THE FIGHT, and it is shown on the SPOILS
-    screen** -- `[you] [cross] [damage] [it]`, in the same four-part shape
-    every other combat pill has, behind that screen's own opening line. The
-    round's log is spent at the boundary (see 61), so the one thing worth
+    screen** -- the action that did it, closed on a cross (entry 116), in place of
+    that screen's own opening line. The round's log is spent at the boundary (see 61), so the one thing worth
     carrying across it travels as the loot stage's input rather than as
     narration the next stage would overwrite.
 
@@ -1944,16 +1998,18 @@ placed at 5, 9 and 10 and the level advancing after ten.
     record keeps what the run began with either way, which is what lets true
     mode mean anything and what a future permanent unlock would read.
 
-    **Both numbers are mixed into the run's seed** (`seedFrom(createSeed(now),
-    "<progression>:<successAdjust>")`), so two runs begun at different
-    settings are different runs and not the same one played differently.
+    **Both numbers are mixed into the run's seed** (the clock, then the
+    save's dice, then `"<progression>:<successAdjust>"`, each hashed in by
+    `seedFrom`), so two runs begun at different settings are different runs
+    and not the same one played differently.
     Two tests were recomputing `createSeed(1)` to predict a catalogue and had
     to be pointed at `activeGame(save).seed` instead — the same defect class
     as an instrument that restates a formula.
 
-    **Turning true mode ON wipes an active run past level one** (`withTrueMode`
-    clears the run, the holdings, the outcomes and the stack), because a run
-    cannot be half-locked. That is guarded by a press and HOLD at
+    **Turning true mode ON wipes every run still active** (`withTrueMode`
+    clears the runs, their holdings and outcomes, and the stack), because a
+    run cannot be half-locked. Where one of them is past level one
+    (`trueModeCostsProgress`) that is guarded by a press and HOLD at
     `HOLD_COMMIT_MS`, the app's "I know this is not undoable" threshold, and
     the tooltip says which of the two a press will be before it is made.
     Turning it OFF costs nothing and is a plain click. `SAVE_VERSION` went to
@@ -1971,6 +2027,13 @@ placed at 5, 9 and 10 and the level advancing after ten.
     whose press and release the panel can see the whole of, and taking it
     over means `preventDefault` on the keydown — which is also what stops the
     native click arriving on release and pressing one extra cell.
+
+    **A TAP IS ONE PRESS AT EVERY SPEED** (Joe, 2026-12-27). The first
+    advance after the reader's own press waits `HOLD_CONFIRM_MS` (250ms) or
+    the auto speed, whichever is longer (`packages/interaction/heldRepeat.ts`),
+    and the auto speed applies from there. The phone's play button needs no
+    such wait: its auto play begins only once the press has been held that
+    long, and a shorter press is a tap.
 
     **THE RING KNOWS NOTHING ABOUT ROUNDS OR LEVELS.** A mode hands it an
     `EscapeMenuAutoAdvance` — an interval and an opaque `boundaryKey` — and
@@ -2018,7 +2081,7 @@ placed at 5, 9 and 10 and the level advancing after ten.
     | `+2 Armor to every item after each fight` | `+2 Mending` |
     | `5 Armor, worn down as it absorbs` | `5 Armor` |
     | `-15% Dodge (of your dodges)` | `-15% Dodge` |
-    | `+40% Accuracy (of your misses) on your last action of a round` | `+40% Final Accuracy` |
+    | `+40% Accuracy (of misses) on the last action of a round` | `+40% Final Accuracy` |
     | `+10% Damage per item (3 held: +30%)` | `+30% Damage` |
     | a move's `flavour`, which is a sentence | dropped |
 
@@ -2096,7 +2159,7 @@ placed at 5, 9 and 10 and the level advancing after ten.
 96. **"--" IS GONE FROM EVERYTHING A READER SEES**, and
     `shared/userFacingText.contract.test.ts` keeps it that way. It asks
     whether a string is reader-facing from its POSITION — anything in
-    `apps/notes/src/adventure/`, anything in `apps/notes/electron/help/`, or a string landing in a
+    `packages/adventure/`, anything in `apps/notes/electron/help/`, or a string landing in a
     `data-tooltip`/`aria-label`/`title`/`placeholder` — rather than from a
     list of files somebody has to keep joining, the same argument as
     `focusOwnership.ts`'s predicate replacing its allowlist. Parsed with the
@@ -2319,8 +2382,9 @@ placed at 5, 9 and 10 and the level advancing after ten.
 
      **TWO PASSES inside `situationFor`, and the first is not waste**: the
      fight tracks a monster's wear as DAMAGE TAKEN, and turning that into hit
-     points left needs the maximum the STATS derive — before any conditional
-     has moved it. Otherwise an effect that raises hit points while maimed
+     points left needs the maximum before any CONDITIONAL has moved it (the
+     permanent percentages, the level and the pack are in it: the fraction is
+     the one the player reads). Otherwise an effect that raises hit points while maimed
      lifts the character out of the band that switched it on. `resolveProfile`
      already keeps exactly that discipline for the player; this is the same
      rule applied to the side that could not state it, because the caller has
@@ -2490,6 +2554,13 @@ placed at 5, 9 and 10 and the level advancing after ten.
      answers ANY defensive action, which is what makes it a build rather than
      a class feature. It is an attack, so it feeds Combo and Poison.
 
+     **POISON IS A STEADY TICK** (the author's ruling, 2026-12-24): every blow
+     that lands leaves the same amount, a share of the side's REGULAR attack
+     (`EffectiveProfile.regularDamageMultiplier`, `Monster.regularDamage`: its
+     damage with the lasting +Damage in it and nothing conditional). It was a
+     share of the damage dealt, so a crit doubled it and a blow that armor
+     stopped whole left none.
+
      **EACH IS AN ORDINARY VERBOSE SLOT** (`VerboseId`), so giving a thing a
      tactic is ONE LINE in its template's `verbose` list and nothing else —
      which is the whole point, and how the six are meant to be tuned by hand.
@@ -2536,11 +2607,7 @@ placed at 5, 9 and 10 and the level advancing after ten.
      within one.
      **THE GLYPH SAYS WHICH CELL THE MOVE STANDS IN FOR**, which is the fact a
      player needs and the one thing the prose never said: a move does not add
-     a choice, it replaces one. `fa-gavel` for the attack cell and `fa-shield`
-     for a defensive one — the marks the fight already uses (entry 112, and
-     `DEFENDED`), so this teaches no new alphabet. **`fa-mallet` is Pro** and
-     was asked for; the icons contract would have caught it, and a Pro icon
-     does not fail, it renders as an empty box.
+     a choice, it replaces one. The two markers are `rules-offensive-move` and `rules-defensive-move`.
      **ONE DETAIL LINE, not one per move.** The detail pill puts
      `DETAIL_SEPARATOR` between its lines, and that is the APP's rule rather
      than this screen's; handing it a single line leaves the separator
@@ -2568,10 +2635,10 @@ placed at 5, 9 and 10 and the level advancing after ten.
      vocabularies, an item naming the DESTINATION and a move naming the
      TRANSITION, so a player holding both was reading one mechanism described
      two ways with no way to tell the two would compose. `describeMove` now
-     calls `describePercent`, and there is one form.
+     calls `describePercent` for its signed shares.
 
-     **THE PREPOSITION CARRIES THE KIND.** `+20% to Crit` for a chance,
-     `+20% Damage` for a quantity — which is the game's two kinds of
+     **In verbose descriptions and moves** `20% to Crit` for a chance,
+     `20% Damage` for a quantity — which is the game's two kinds of
      arithmetic said in one word: a quantity takes its percentage additively,
      a chance takes a share of what is LEFT and so converts one outcome into
      another. A MINUS is then the same ladder downwards and needs no second
@@ -2584,11 +2651,11 @@ placed at 5, 9 and 10 and the level advancing after ten.
      player already has, where "Accuracy" has to be learned. One label, so the
      description and the readout name one quantity.
 
-     **The per-holding describer was the one that got away**, printing
-     `+10% Crit per trait` because it built its own head instead of calling
-     `describePercent`. The format contract caught it the moment the rule was
-     stated as a PROPERTY rather than applied by hand, which is the argument
-     for stating it that way.
+     **Modifier signs** appear only on negative values, including base stat changes, armor and percentages.
+
+     **Concise modifiers** use the percentage and one icon. A positive Crit
+     bonus shows `20%` beside the Crit mark. A penalty keeps its minus sign.
+     The same convention applies to timing, health and per-holding effects.
 
      **VENGEANCE WAS COUNTER UNDER A PRIVATE NAME** (entry 111) and is
      deleted: `CombatMove.riposteShare` is `counter`, and a move's share ADDS
@@ -2597,6 +2664,120 @@ placed at 5, 9 and 10 and the level advancing after ten.
      momentary — a move IS the single action just chosen. The two
      resolution paths became one, which is what fixes the two defects the
      second path had silently acquired: a riposte fed neither Combo nor Poison
-     and was not answered by the monster's Thorns, where a counter was both.
+     where a counter feeds both, and the two were answered by different rules.
+     (A counter is answered by nothing, Thorns included: entry 111.)
      A second name for one mechanism is exactly the thing that lets its
      siblings drift, and both drifts happened within one release.
+
+
+115. **THE FIGHT NOW PLAYS BY THE RULES IT SHOWS.** The model held each of
+     these rules, tested, and the stage between the model and the player did
+     not pass them on.
+
+     **The player's Combo, Poison, Mark, Setup, Counter and Thorns did
+     nothing.** The tactics were an OPTIONAL argument of the resolvers and the
+     fight never gave them. They are required now (`PlayerAttack.playerTactics`,
+     `NO_TACTICS` for none), so a caller that forgets them does not compile.
+     For the same reason `isLastOfRound` is no longer an argument at all: the
+     resolver reads it off the round it is given.
+
+     **A monster's Dodge effects were shown and never rolled**, and the chance
+     the attack cell showed was worked out beside the roll rather than from it.
+     Both ask `dodgeChanceOf` and `hitChanceOf` now.
+
+     **One count of the player's Health.** The round and the run each kept
+     one, and they drifted. What the round changed is now what is recorded, and
+     a screen reads the record's, so a stat point spent in the middle of a
+     fight counts there too.
+
+     **Both sides are read as they stand at each step** (`advanceFight`'s
+     `look`): an effect that is in force while hurt, or on a round's first
+     action, was asked about with the numbers from before the blow.
+
+     **A side whose round is over stays out of it** (`RoundState.playerDone`,
+     `monsterDone`). Some creatures have more actions once they are hurt, and
+     read at each step that gave one back to a monster a Meteor had just
+     stopped, or opened a round again whose Poison was being paid, which was
+     then paid twice. A stun that takes all a side had left, and the closing of
+     the round, now say so as a fact rather than as a count.
+
+     **Nobody strikes a corpse, and no corpse strikes.** An action of several
+     strikes stops when either side is out of Health, Thorns included, and a
+     player who got away is paid nothing for a monster that burns afterwards.
+
+     **A counter is a strike but not an attack**: Combo and Poison count it,
+     and it is never the first attack that Mark and Setup pay a share of.
+
+     **A new round's bar keeps everything said since the last question**, not
+     only the newest pill of the action that closed the round.
+
+     **Mark is paid once**, on the last strike of a round's last action, on
+     either side. It was paid on every strike of it.
+
+     **A fight opens on its first round.** It opened on the second, so a move
+     that fires on a fight's first action never did. And a fight decided before
+     its first question (a Doom, a Poison) says so and pays out, where it left
+     a ring holding only Withdraw.
+
+     **A prepared attack is struck with the move its cell names**, and Prepare
+     promises "The best spell dealt with it" rather than one from a hand that
+     will be dealt again before it is used.
+
+     **What a screen covered from OUTSIDE was saying comes back with it.** The
+     entry screen and the fame interlude land on a screen that never answered,
+     so its narration (a fight's status line above all) is kept on its own
+     frame (`StageFrame.narration`) and shown again on the way back. A stage
+     that pushes another narrates its own return, as before. And the omen says
+     what the encounter before it had to say, after its own line, handed on as
+     the hub's `news`.
+
+     **A preview is the choice itself, made on a save nobody keeps**
+     (`stages/profileChanges.ts`): the stat point screen and an exchange of
+     gear both ask it, so build, species and gear are in the figure. A stat at
+     its cap is not offered.
+
+116. **AN ACTION IS WHO, WHAT CAME OF IT, AND AT WHOM; A TRACK SHOWS WHAT ITS
+     MONSTERS TEND TO; AND NOTHING CARRIED IS OFFERED** (Joe, 2026-12-25).
+
+     **Attacker, events, target, each said once.** Every hit of a multi hit
+     carried both fighters' icons, so four blows repeated eight icons that
+     never changed. An action is now one entry of pills (`stages/combatLog.ts`'s
+     `actionEntry`): the attacker's icon, each event in the order it happened (a
+     glyph and its figure with no fighter in it), and the target's icon. What
+     the target answers with is led by an arrow: the reply arrow for a counter,
+     the double one for thorns. The move's name is on the attacker's tooltip,
+     and each event keeps its own arithmetic. Entries stay newest first; inside
+     one, time runs left to right.
+
+     **A death closes the entry it happened in** on a cross, without a figure,
+     and whoever fell (`fatalEntry`), the player included. It is put there
+     where the fight comes to rest (`advanceFight`), so every way to die says
+     it the same way, and the spoils show those entries themselves: the
+     separate kill pill they were handed is deleted.
+
+     **A track shows what its monsters tend to have more of and less of**, as
+     five pills in one row: an up arrow, the glyphs of what is increased, the
+     track's own icon, the glyphs of what is decreased, a down arrow
+     (`model/poolTraits.ts`'s `poolTendencies`). It never says what boss it leads
+     to. A pool tends one way where a quarter of its species do, those going
+     the other way taken off; how far one goes is not weighed. The rule that
+     the most tracked pool supplies the bosses is unchanged. The verbose wording names no owner any more ("of
+     misses", "on the first action of a round"), because the same words
+     describe a region's monsters.
+
+     **Desktop exchanges** center three pills in the chapter bar. The incoming
+     icon is on the left, the exchange mark in the middle and the outgoing icon
+     on the right. Hover the exchange mark for the net changes. The two vital
+     panels show only the corresponding concise effects. Browsing history
+     restores the ordinary panels. The phone retains its six-pill preview
+     with effects beside the two items or traits.
+
+     **A glyph never makes a pill taller**: `.escape-menu-narration-icon`'s
+     box is exactly one line of the text (`interaction.css`), so a pill with
+     one is as tall as a pill without, and its ink is centred in every
+     interface font at every text size.
+
+     **The screen after a pick is rolled for the hands as they are after it**
+     (`contextAfter` in `stages/profileChanges.ts`). The spoils' next screen
+     was rolled from what was held before the pick, so the item just taken
+     could be offered again.

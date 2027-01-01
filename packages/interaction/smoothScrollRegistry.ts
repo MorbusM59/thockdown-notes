@@ -13,6 +13,7 @@
  */
 export interface SmoothScrollAnimation {
   rafId: number;
+  /** Where the travel lands; NaN for a coast (touchScroll.ts), which slows to a stop wherever it is. */
   targetScrollTopPx: number;
   releaseScrollBehavior: () => void;
   /**
@@ -53,10 +54,10 @@ export function unregisterSmoothScroll(scroller: HTMLElement): void {
   for (const waiter of waiters) waiter();
 }
 
-/** Stops whatever travel is moving `scroller`, whichever engine started it. */
-export function cancelSmoothScroll(scroller: HTMLElement): void {
+/** Stops whatever travel is moving `scroller`, whichever engine started it; whether there was one. */
+export function cancelSmoothScroll(scroller: HTMLElement): boolean {
   const current = activeAnimations.get(scroller);
-  if (!current) return;
+  if (!current) return false;
   cancelAnimationFrame(current.rafId);
   current.onCancel?.();
   current.releaseScrollBehavior();
@@ -65,6 +66,7 @@ export function cancelSmoothScroll(scroller: HTMLElement): void {
   // input, an instant landing, a journey to somewhere else) has superseded
   // anything that was waiting for its destination.
   arrivalWaiters.delete(scroller);
+  return true;
 }
 
 /**
@@ -98,4 +100,14 @@ export function onSmoothScrollArrival(scroller: HTMLElement, onArrive: () => voi
  */
 export function isSmoothScrollActive(scroller: HTMLElement): boolean {
   return activeAnimations.has(scroller);
+}
+
+/**
+ * Whether the travel in flight on `scroller` was planned to a target, so that
+ * whatever else moves the scroller now is overwritten. A coast is not: it
+ * goes on from where it finds the scroller.
+ */
+export function isPlannedScrollActive(scroller: HTMLElement): boolean {
+  const current = activeAnimations.get(scroller);
+  return current !== undefined && !Number.isNaN(current.targetScrollTopPx);
 }

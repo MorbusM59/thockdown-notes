@@ -22,6 +22,7 @@ import { createRequire } from 'node:module'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 export const APP_ROOT = path.resolve(__dirname, '..', '..')
+export const PHONE_APP_ROOT = path.resolve(APP_ROOT, '..', 'soundscapes')
 
 /** Waits until a GET to `url` doesn't reject (dev server is up). */
 async function waitForServer(url, timeoutMs) {
@@ -80,9 +81,17 @@ function waitForOwnServer(proc, port, readOutput, exitedEarly) {
 // npm hoists vite to the workspace root; resolve it rather than assume where.
 const VITE_BIN = path.join(path.dirname(createRequire(import.meta.url).resolve('vite/package.json')), 'bin', 'vite.js')
 
-function spawnVite(args) {
+/**
+ * Vite refuses a second dev or preview server for a project that already has
+ * one running. The checks run several at once on purpose, each on its own
+ * port, and beside a developer's own `npm run dev:browser`, so their servers
+ * opt out. The build does not: two builds write the same `dist`.
+ */
+const OWN_SERVER = ['--strictPort', '--bypass-lock']
+
+function spawnVite(args, cwd = APP_ROOT) {
   return spawn(process.execPath, [VITE_BIN, ...args], {
-    cwd: APP_ROOT,
+    cwd,
     stdio: ['ignore', 'pipe', 'pipe'],
   })
 }
@@ -105,9 +114,10 @@ function stopServer(proc) {
  * Starts `npm run dev:browser` on `port` and resolves once it's serving.
  * Caller owns calling `stop()` when done (including on error paths --
  * leaving this running leaks a process across harness invocations).
+ * `appRoot` is another app's directory (PHONE_APP_ROOT) for a check of that app.
  */
-export async function startDevServer(port) {
-  const proc = spawnVite(['--mode', 'browser', '--port', String(port), '--strictPort'])
+export async function startDevServer(port, appRoot = APP_ROOT) {
+  const proc = spawnVite(['--mode', 'browser', '--port', String(port), ...OWN_SERVER], appRoot)
 
   let output = ''
   proc.stdout.on('data', (chunk) => { output += chunk.toString() })
@@ -161,7 +171,7 @@ export async function startPreviewServer(port) {
     })
   })
 
-  const proc = spawnVite(['preview', '--mode', 'browser', '--port', String(port), '--strictPort'])
+  const proc = spawnVite(['preview', '--mode', 'browser', '--port', String(port), ...OWN_SERVER])
 
   let output = ''
   proc.stdout.on('data', (chunk) => { output += chunk.toString() })
@@ -249,7 +259,7 @@ export async function waitForAppReady(page, timeoutMs = MOUNT_TIMEOUT_MS) {
  * Resolves once a WRITABLE editor is actually on screen, toggling out of
  * render view if that is where the note opened.
  *
- * The two panes are dual-mounted and hidden with `visibility` (markdown.css's
+ * The two panes are dual-mounted and hidden with `visibility` (reader.css's
  * `.is-pane-hidden`), so "attached" and "visible" are genuinely different
  * questions here and only the second one means the editor is being shown.
  * Escape is the app's own mode toggle.
@@ -268,16 +278,12 @@ export async function ensureEditMode(page, timeoutMs = MOUNT_TIMEOUT_MS) {
  * Reloads the page with the persisted view mode set to `mode` ('edit' or
  * 'preview'), so the slot comes back in that mode by construction.
  *
- * Why this exists: after a reload the slot mounts in edit view and only
- * then is switched to the persisted mode, when App's state restore runs
- * (`getActiveSection()?.setIsPreviewMode(appState.menu.isPreviewMode)`).
- * ensureEditMode/ensurePreviewMode look once and press Escape if the pane is
- * hidden, so a look taken before the restore saw edit view, pressed nothing,
- * and then watched the restore hide the editor for good. The mode a run
- * reloads into is whatever the previous run (or the welcome note's
- * forced-render chapter) left persisted, which is why this failed only in
- * some orders. Writing the mode before the reload makes both moments agree,
- * so the ensure helpers never have to guess when the restore is done.
+ * Why this exists: the mode a run reloads into is otherwise whatever the
+ * previous run (or the welcome note's forced-render chapter) left persisted,
+ * and a run that measures the opening itself cannot have ensureEditMode
+ * switch views in the middle of it. (The ensure helpers alone are safe after
+ * a plain reload: App puts the view mode and the slots' notes back in one
+ * render, so no pane is up before the mode it settles on is known.)
  *
  * The write cannot go through `thockdownState.saveAppState` before reloading:
  * the page saves its own app state from `beforeunload` (a quit participant),
@@ -285,26 +291,32 @@ export async function ensureEditMode(page, timeoutMs = MOUNT_TIMEOUT_MS) {
  * across the reload in sessionStorage and written into the browser mock's
  * persisted store by an init script, which runs on the new document before
  * any app code reads that store.
+ *
+ * `noteId`, the note the first slot is to show, is handed over the same way
+ * and for the same reason: made active while the app is still starting, it
+ * could be replaced by the note the app itself was about to open, and the run
+ * then measured the mock's own two-line note.
  */
 const MOCK_STORAGE_KEY = 'thockdown-notes:browser-mock:v1'
 const MODE_HANDOFF_KEY = 'thockdown-harness:reload-preview-mode'
 const pagesWithModeHandoff = new WeakSet()
 
-export async function reloadInMode(page, mode) {
+export async function reloadInMode(page, mode, noteId = null) {
   if (!pagesWithModeHandoff.has(page)) {
     pagesWithModeHandoff.add(page)
     await page.addInitScript(([storeKey, handoffKey]) => {
-      const handoff = window.sessionStorage.getItem(handoffKey)
+      const handoff = JSON.parse(window.sessionStorage.getItem(handoffKey) ?? 'null')
       if (handoff === null) return
       window.sessionStorage.removeItem(handoffKey)
       const raw = window.localStorage.getItem(storeKey)
       if (!raw) return
       const store = JSON.parse(raw)
-      store.appState = { ...store.appState, menu: { ...store.appState?.menu, isPreviewMode: handoff === 'preview' } }
+      store.appState = { ...store.appState, menu: { ...store.appState?.menu, isPreviewMode: handoff.mode === 'preview' } }
+      if (handoff.noteId) store.editorSections = store.editorSections.map((section) => (section.id === 'default' ? { ...section, lastActiveNoteId: handoff.noteId, noteSlotInitialized: true } : section))
       window.localStorage.setItem(storeKey, JSON.stringify(store))
     }, [MOCK_STORAGE_KEY, MODE_HANDOFF_KEY])
   }
-  await page.evaluate(([key, value]) => window.sessionStorage.setItem(key, value), [MODE_HANDOFF_KEY, mode])
+  await page.evaluate(([key, value]) => window.sessionStorage.setItem(key, value), [MODE_HANDOFF_KEY, JSON.stringify({ mode, noteId })])
   await page.reload()
 }
 
@@ -328,11 +340,12 @@ export async function ensurePreviewMode(page, timeoutMs = MOUNT_TIMEOUT_MS) {
  * real contenteditable is mounted and shown post-reload.
  */
 export async function seedLargeNoteAndReload(page, text) {
-  await page.evaluate(async (initialText) => {
+  const noteId = await page.evaluate(async (initialText) => {
     const note = await window.thockdownNotes.createNote({ initialText })
     await window.thockdownSections.setActiveNote('default', note.id)
+    return note.id
   }, text)
-  await reloadInMode(page, 'edit')
+  await reloadInMode(page, 'edit', noteId)
   await ensureEditMode(page)
   // Let the initial mount/hydration settle (virtualizer measurement passes,
   // fixed-focus viewport boundary calculation) before any measurement starts.
@@ -641,4 +654,49 @@ export async function withCdpCategoryTrace(page, driveInteraction, categories = 
   return [...durByName.entries()]
     .map(([name, ms]) => ({ name, ms }))
     .sort((a, b) => b.ms - a.ms)
+}
+
+/** The row of a note opened from a file, in the sidebar's External list. */
+export const EXTERNAL_ROW_SELECTOR = '.note-list-item.is-external'
+
+/**
+ * Gives the page an external file, `/tmp/big.md`, holding `text`: the browser
+ * build has no external-file bridge, so every method the app calls at start
+ * or on an open is answered here (shared/externalFiles.ts's ExternalFilesApi).
+ * Call before the page is opened; `dropExternalFile` then opens the file.
+ */
+export async function installExternalFile(page, text) {
+  await page.addInitScript((content) => {
+    const snapshot = async () => ({ content, modifiedAtMs: 1_700_000_000_000 })
+    window.thockdownExternalFiles = {
+      getPathForFile: () => '/tmp/big.md',
+      getFileBasename: async () => 'big.md',
+      readFileSnapshot: snapshot,
+      getPendingFilePaths: async () => [],
+      onOpenFile: () => () => {},
+      watchNoteFiles: async () => {},
+      readNoteFile: snapshot,
+      onNoteFileChanged: () => () => {},
+    }
+  }, text)
+}
+
+/** Drops the file of `installExternalFile` on the first slot and waits for its row. */
+export async function dropExternalFile(page) {
+  await page.evaluate(() => {
+    const target = document.querySelector('.editor-section-slot[data-section-id]') ?? document.body
+    const transfer = new DataTransfer()
+    transfer.items.add(new File(['x'], 'big.md', { type: 'text/markdown' }))
+    target.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: transfer }))
+  })
+  await page.waitForSelector(EXTERNAL_ROW_SELECTOR, { timeout: 60_000, state: 'attached' })
+}
+
+/** Turns the slot to `mode` ('edit' or 'render') by its view toggle. */
+export async function setViewByToggle(page, mode) {
+  const toggle = page.locator('.section-render-mode-toggle:has(.fa-pen-to-square)').first()
+  const isEdit = await toggle.evaluate((el) => el.classList.contains('is-active'))
+  if (isEdit === (mode === 'edit')) return
+  await toggle.click()
+  await page.waitForTimeout(800)
 }

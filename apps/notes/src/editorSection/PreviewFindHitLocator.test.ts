@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect } from 'vitest'
-import { buildPreviewVisibleDocumentFindHits } from '../editor/FindReplaceEngine'
+import { buildPreviewVisibleDocumentFindHits } from '@thockdown/notes/text/FindReplaceEngine'
 import {
   resolvePreviewHitRange,
   resolveSourceLineForOffset,
