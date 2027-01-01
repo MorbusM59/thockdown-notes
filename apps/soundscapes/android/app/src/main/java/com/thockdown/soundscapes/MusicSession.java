@@ -1114,7 +1114,9 @@ final class MusicSession {
     /** How far into the heard song the music is now, in seconds (the last report carried to the playhead). */
     synchronized double heardPosition() {
         if (heardId == null) return 0;
-        if (output == null || output.isPaused()) return heardSeconds;
+        if (output == null) return heardSeconds;
+        // Where play carries on from: what the page is told (report) and what is kept (keepPlace).
+        if (output.isPaused()) return playheadSeconds();
         return heardSeconds + (double) Math.max(0, output.heardFrame() - heardFrame) / output.sampleRate;
     }
 
