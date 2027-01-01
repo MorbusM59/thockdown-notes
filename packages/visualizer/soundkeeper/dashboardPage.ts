@@ -10,8 +10,9 @@
  * (Back, another tab, help) is decided in MobileSoundscapeApp.tsx.
  *
  * Beside it, the dock's FOLDS, each a row of choices in place of what stands
- * there until one is made: the SOUNDSTAGES in the phone's top row, and the PLAY
- * PRESETS in both bottom rows (playPresets.ts).
+ * there until one is made: the SOUNDSTAGES in the phone's top row, the PLAY
+ * PRESETS in both bottom rows (playPresets.ts), and in the phone's bar the
+ * fields narrowing the pool.
  */
 import { closeSongTags } from '../library/songTagsEdit'
 
@@ -22,9 +23,11 @@ export interface DockFolds {
   stages: boolean
   /** The play presets replace the bottom rows, and go the same ways. */
   presets: boolean
+  /** The phone's bar: the line saying how the pool was built, the two FIELDS narrowing it (filter and tags) in its place, or the filter being written. */
+  pool: 'line' | 'fields' | 'filter'
 }
 
-const UNFOLDED: DockFolds = { stages: false, presets: false }
+const UNFOLDED: DockFolds = { stages: false, presets: false, pool: 'line' }
 
 const listeners = new Set<() => void>()
 let page: DashboardPage = 'songs'
@@ -48,7 +51,7 @@ export const readDockFolds = (): DockFolds => folds
 
 export function setDockFolds(change: Partial<DockFolds>): void {
   const next = { ...folds, ...change }
-  if (next.stages === folds.stages && next.presets === folds.presets) return
+  if (next.stages === folds.stages && next.presets === folds.presets && next.pool === folds.pool) return
   folds = next
   notify()
 }

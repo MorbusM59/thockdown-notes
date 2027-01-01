@@ -165,7 +165,7 @@ import { LOOP_03 } from '@thockdown/visualizer/beat/beatLoops'
 import { createNativeBeatLoopPlayer } from './nativeBeatLoop'
 import { useSelectorReorder } from '@thockdown/interaction/useSelectorReorder'
 import { PoolSongList } from '@thockdown/visualizer/library/PoolSongList'
-import { closeDockFolds, readDashboardPage, readDockFolds, showDashboardPage, subscribeDashboardPage } from '@thockdown/visualizer/soundkeeper/dashboardPage'
+import { readDashboardPage, readDockFolds, setDockFolds, showDashboardPage, subscribeDashboardPage } from '@thockdown/visualizer/soundkeeper/dashboardPage'
 import { phonePlayPresets } from './playPresets'
 import { OutputPicker } from '@thockdown/visualizer/soundkeeper/OutputPicker'
 import { PoolTagPicker, SongTagEditor } from '@thockdown/visualizer/library/SongTagsPage'
@@ -283,6 +283,7 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
   const songTagsId = useSyncExternalStore(subscribeSongTagsEdit, readSongTagsEdit)
   // A row of choices in the dashboard's dock (Dashboard.tsx), which the back gesture closes.
   const dockRowOpen = useSyncExternalStore(subscribeDashboardPage, () => readDockFolds().stages || readDockFolds().presets)
+  const poolFieldsOpen = useSyncExternalStore(subscribeDashboardPage, () => readDockFolds().pool !== 'line')
   const [poolSongFocusRequest, setPoolSongFocusRequest] = useState<{ sequence: number; songId: number | null } | null>(null)
   const poolSongFocusSequence = useRef(0)
   const openPoolAtSong = useCallback((songId: number | null) => {
@@ -564,8 +565,9 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
     : shownNote ? leaveNote
     : scheduleShown && editingEntryId !== null ? () => setEditingEntryId(null)
     : tab === 'keyboard' && settingsFromNote ? () => selectTab('editor')
-    : dockRowOpen && tab === 'dashboard' ? closeDockFolds
+    : dockRowOpen && tab === 'dashboard' ? () => setDockFolds({ stages: false, presets: false })
     : dashboardPage !== 'songs' && tab === 'dashboard' ? () => showDashboardPage('songs')
+    : poolFieldsOpen && tab === 'dashboard' ? () => setDockFolds({ pool: 'line' })
     : tab !== 'dashboard' ? () => selectTab('dashboard')
     : null
   const backStepRef = useRef(backStep)

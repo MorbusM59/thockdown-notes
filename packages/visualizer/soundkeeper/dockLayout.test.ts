@@ -267,6 +267,19 @@ describe('the dashboard dock as drawn', () => {
     await dock.locator('button[aria-label="Wide"]').click()
     await dock.locator('button[aria-label^="Soundstage Wide"]').waitFor()
 
+    // The line naming the pool gives its place to the filter and the tags.
+    await page.locator('.soundkeeper-dock-bar .soundkeeper-dock-line').click()
+    await expectSound(page, 'phone pool fields')
+    const filterField = page.locator('.soundkeeper-pool-fields button[aria-label^="Filter"]')
+    await filterField.click()
+    const input = page.locator('.soundkeeper-dock-bar input')
+    await input.fill('a filter far too long for the field it is shown in')
+    await expectSound(page, 'phone pool filter being written')
+    await input.press('Enter')
+    await filterField.waitFor()
+    await page.locator('button[aria-label="Back to what plays"]').click()
+    await page.locator('.soundkeeper-dock-bar .soundkeeper-dock-line').waitFor()
+
     await dock.locator('button[aria-label="Play presets"]').click()
     await page.locator('.soundkeeper-dock-presets').waitFor()
     await expectSound(page, 'phone play presets')

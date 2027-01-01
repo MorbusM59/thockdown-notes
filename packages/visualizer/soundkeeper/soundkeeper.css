@@ -168,6 +168,38 @@
   min-width: 0;
 }
 
+/* The fields narrowing the pool, in the line's place: two of one size, and the
+   way back between them no wider than it is tall. */
+.soundkeeper-pool-fields {
+  flex:                  1 1 auto;
+  min-width:             0;
+  height:                var(--section-row-height);
+  display:               grid;
+  grid-template-columns: minmax(0, 1fr) var(--section-row-height) minmax(0, 1fr);
+  gap:                   var(--toolbar-options-gap);
+}
+
+.soundkeeper-pool-field-text {
+  min-width:     0;
+  max-width:     100%;
+  padding:       0 var(--spacing-large);
+  box-sizing:    border-box;
+  font-size:     min(calc(15px * var(--ui-font-scale)), calc((var(--section-row-height) - 2px) / 1.2));
+  line-height:   1.2;
+  white-space:   nowrap;
+  overflow:      hidden;
+  text-overflow: ellipsis;
+}
+
+.sidebar-plain-dock .soundkeeper-dock-bar .soundkeeper-dock-field {
+  --dock-chip:   var(--section-row-height);
+  flex:          1 1 auto;
+  width:         auto;
+  min-width:     0;
+  height:        var(--section-row-height);
+  box-sizing:    border-box;
+}
+
 /* The three play orders share the position's row equally. */
 .soundkeeper-dock-sort {
   display: flex;
@@ -184,6 +216,7 @@
 
 /* The pool filter's field, in that row while the filter is on. One row
    tall: the font is capped so its 1.2em line box fits the chip. */
+.sidebar-plain-dock .soundkeeper-dock-bar .soundkeeper-dock-field,
 .sidebar-plain-dock .soundkeeper-dashboard-dock > .soundkeeper-dock-field {
   font-size:   min(calc(15px * var(--ui-font-scale)), calc((var(--dock-chip) - 2px) / 1.2));
   line-height: 1.2;

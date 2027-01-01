@@ -20,10 +20,10 @@ describe('dashboardPage', () => {
 
   it('opens the dock\'s rows of choices one by one and closes them together', () => {
     setDockFolds({ stages: true })
-    expect(readDockFolds()).toEqual({ stages: true, presets: false })
-    setDockFolds({ presets: true })
+    expect(readDockFolds()).toEqual({ stages: true, presets: false, pool: 'line' })
+    setDockFolds({ presets: true, pool: 'fields' })
     closeDockFolds()
-    expect(readDockFolds()).toEqual({ stages: false, presets: false })
+    expect(readDockFolds()).toEqual({ stages: false, presets: false, pool: 'line' })
   })
 
   it('keeps the same folds object when nothing changes, so subscribers do not re-render', () => {
