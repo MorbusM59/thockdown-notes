@@ -355,7 +355,8 @@ import { WorkIndicatorGlyph } from './components/WorkIndicatorGlyph'
 import { NoteImageLibraryList, type FollowedNote } from './imageLibrary/NoteImageLibraryList'
 import { CategoryTree, type CategoryTreeFolds } from './components/CategoryTree'
 import { areStringArraysEqual } from './shared/stringArrays'
-import type { TagPrimaryGroup } from './shared/tagHierarchy'
+import type { TagPrimaryGroup } from '@thockdown/notes/store/tagHierarchy'
+import { ModifiedDateLabel } from '@thockdown/notes/list/ModifiedDateLabel'
 import { applyBackupRenames, importDroppedImageFiles, openNoteEditors, registerImageLibraryHost } from './imageLibrary/imageLibraryStore'
 import type { ImageLibraryView } from './imageLibrary/imageLibraryViews'
 import { armPointerDrag, armTouchPickup } from '@thockdown/interaction/pointerDrag'
@@ -919,65 +920,6 @@ function formatCreatedDate(timestampMs: number): string {
   const month = date.toLocaleString(undefined, { month: 'long' })
   const year2 = String(date.getFullYear()).slice(-2)
   return `${day} ${month} ${year2}`
-}
-
-function monthsBetween(from: Date, to: Date): number {
-  let months = (to.getFullYear() - from.getFullYear()) * 12 + (to.getMonth() - from.getMonth())
-  if (to.getDate() < from.getDate()) {
-    months -= 1
-  }
-  return Math.max(0, months)
-}
-
-type ModifiedDateInfo =
-  | { kind: 'time'; text: string }
-  | { kind: 'relative'; text: string }
-  | { kind: 'year'; text: string }
-
-function getModifiedDateInfo(timestampMs: number, nowMs: number = Date.now()): ModifiedDateInfo {
-  const date = new Date(timestampMs)
-  const now = new Date(nowMs)
-
-  const isSameDay = date.getFullYear() === now.getFullYear()
-    && date.getMonth() === now.getMonth()
-    && date.getDate() === now.getDate()
-
-  if (isSameDay) {
-    const hours = pad2(date.getHours())
-    const minutes = pad2(date.getMinutes())
-    return { kind: 'time', text: `${hours}:${minutes}` }
-  }
-
-  const diffMs = now.getTime() - date.getTime()
-  const hoursPassed = diffMs / (60 * 60 * 1000)
-  if (hoursPassed <= 48) {
-    return { kind: 'relative', text: `${Math.floor(hoursPassed)}h` }
-  }
-
-  const daysPassed = diffMs / (24 * 60 * 60 * 1000)
-  if (daysPassed <= 45) {
-    return { kind: 'relative', text: `${Math.floor(daysPassed)}d` }
-  }
-
-  const monthsPassed = monthsBetween(date, now)
-  const isSameYear = date.getFullYear() === now.getFullYear()
-  if (monthsPassed > 6 && !isSameYear) {
-    return { kind: 'year', text: `${date.getFullYear()}` }
-  }
-
-  return { kind: 'relative', text: `${monthsPassed}m` }
-}
-
-function ModifiedDateLabel({ timestampMs }: { timestampMs: number }) {
-  const info = getModifiedDateInfo(timestampMs)
-  return (
-    <span className="note-list-modified">
-      <span className="fa-solid fa-pen-to-square note-list-modified-icon" aria-hidden="true" />
-      {info.kind === 'year' ? <span className="note-list-modified-suffix">in</span> : null}
-      <span className="note-list-modified-value">{info.text}</span>
-      {info.kind === 'relative' ? <span className="note-list-modified-suffix">ago</span> : null}
-    </span>
-  )
 }
 
 /**

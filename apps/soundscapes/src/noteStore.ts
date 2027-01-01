@@ -41,6 +41,7 @@ import { sendNote, type SentRecord } from './sentVersions'
 import { readLibraryFolder, retryBackup, takeLibraryFolder } from './libraryFolder'
 import { isOwnFile, unsavedTextOf } from './oldNotes'
 import { loadTab } from './mobileTabList'
+import { notesOfSection, sanitizeNoteSection, type NoteSection } from './noteSections'
 import { readStored, writeStored } from './storedText'
 import { activePreset, editActivePreset } from '@thockdown/interaction/presetList'
 import { sanitizePickedAccents, type PickedAccents } from './thumbKeyboard/keyboardKeys'
@@ -68,13 +69,20 @@ export const hasChapters = (open: OpenNote): boolean => open.chapters.length > 1
 /** A note whose text is not read yet. */
 const unread = (id: string, title = ''): OpenNote => ({ id, title, status: 'loading', textKey: '', fileKey: '', chapters: [], chapter: 0 })
 
+/** A list as it was read: a moment after its section is chosen, or its filter typed. */
+export interface NoteList {
+  section: NoteSection
+  /** Whether a filter chose its notes. */
+  isFiltered: boolean
+  notes: readonly ListedNote[]
+}
+
 export interface NotesState {
-  /** The notes the filter lets through, or those in the trash; null until they were first read. */
-  notes: readonly ListedNote[] | null
-  /** Whether a filter chose `notes`: they are read after it is typed. */
-  notesFiltered: boolean
+  /** The section of Notes chosen, and the filter typed: what `list` is read for. */
+  section: NoteSection
   filter: string
-  inTrash: boolean
+  /** The list shown; null until the notes were first read. */
+  list: NoteList | null
   library: NoteLibrary
   /** Of the notes the Library's documents were sent from, those that are there. */
   sentNotes: ReadonlyMap<string, NoteState>
@@ -120,6 +128,7 @@ export interface NotesState {
 const LIBRARY_KEY = 'thockdown:notes'
 const PLACES_KEY = 'thockdown:note-places'
 const OPEN_KEYS: Record<Shelf, string> = { notes: 'thockdown:open-note', library: 'thockdown:open-in-library' }
+const NOTE_SECTION_KEY = 'thockdown:note-section'
 const FONT_KEY = 'thockdown:reader-font'
 const EDITOR_FONT_KEY = 'thockdown:editor-font'
 const KEYBOARD_SHOWN_KEY = 'thockdown:keyboard-shown'
@@ -186,10 +195,9 @@ function storedKeyboards(): KeyboardPresets {
 }
 
 let state: NotesState = {
-  notes: null,
-  notesFiltered: false,
+  section: sanitizeNoteSection(load(NOTE_SECTION_KEY)),
   filter: '',
-  inTrash: false,
+  list: null,
   library,
   sentNotes: new Map(),
   sending: false,
@@ -223,6 +231,7 @@ function publish(change: Partial<NotesState>): void {
   state = { ...state, ...change }
   if (state.library !== before.library) store(LIBRARY_KEY, state.library)
   if (state.shelf === before.shelf && state.open?.id !== before.open?.id) store(OPEN_KEYS[state.shelf], state.open?.id ?? null)
+  if (state.section !== before.section) store(NOTE_SECTION_KEY, state.section)
   if (state.font !== before.font) store(FONT_KEY, state.font)
   if (state.editorFont !== before.editorFont) store(EDITOR_FONT_KEY, state.editorFont)
   if (state.keyboardShown !== before.keyboardShown) store(KEYBOARD_SHOWN_KEY, state.keyboardShown)
@@ -255,12 +264,13 @@ export function useLibraryGroups() {
 
 /** The open text's neighbors on its list. */
 export function useBesideOpen(): { previous: Pick<NoteEntry, 'id' | 'title'> | null; next: Pick<NoteEntry, 'id' | 'title'> | null } {
-  const { open, notes, shelf } = useNotes()
+  const { open, list, shelf } = useNotes()
   const groups = useLibraryGroups()
   if (!open) return { previous: null, next: null }
   if (shelf === 'library') return findNote(groups, open.id) ?? { previous: null, next: null }
-  const at = notes?.findIndex(({ id }) => id === open.id) ?? -1
-  return at < 0 ? { previous: null, next: null } : { previous: notes?.[at - 1] ?? null, next: notes?.[at + 1] ?? null }
+  const notes = list?.notes ?? []
+  const at = notes.findIndex(({ id }) => id === open.id)
+  return at < 0 ? { previous: null, next: null } : { previous: notes[at - 1] ?? null, next: notes[at + 1] ?? null }
 }
 
 /** The versions of the document open in the Library, the latest first, and the one that is shown; none for any other text. */
@@ -585,8 +595,7 @@ export async function restoreVersion(version: SentRecord): Promise<boolean> {
     forgetStoredImages()
     refreshSentNotes()
     showShelf('notes')
-    closeNote()
-    showTrash(false)
+    showSection(state.section === 'trash' ? 'date' : state.section)
     openNote(id)
     sentNotice = now === null ? `"${version.title}" is back in Notes, as it was in version ${version.number}.`
       : now.text === text ? `The note has the text of ${which} already.` : `The note is ${which} again. Undo takes you back to the text before.`
@@ -606,8 +615,7 @@ export function openNoteOf({ id, inTrash }: { id: string; inTrash: boolean }): v
     openNote(id)
     return
   }
-  closeNote()
-  showTrash(true)
+  showSection('trash')
   publish({ notice: 'The note is in the Trash. Restore it to open it.' })
 }
 
@@ -647,7 +655,7 @@ export function refreshNotes(): void {
   retryBackup()
   if (state.shelf === 'notes') {
     // The list stands still while a note from it is open: its neighbors are the ones it was opened beside.
-    if (state.open === null || state.notes === null) refreshList()
+    if (state.open === null || state.list === null) refreshList()
     return
   }
   scanLibrary()
@@ -694,14 +702,14 @@ let lists = 0
 /** Reads the list again; the last one asked for counts. */
 function refreshList(): void {
   if (!hasNotesDatabase()) {
-    if (state.notes === null) publish({ notes: [] })
+    publish({ list: { section: state.section, isFiltered: false, notes: [] } })
     return
   }
   lists += 1
   const ticket = lists
-  const notesFiltered = state.filter !== ''
-  notesDatabase.list(state.filter, state.inTrash).then(
-    (notes) => { if (ticket === lists) publish({ notes, notesFiltered }) },
+  const { section, filter } = state
+  notesDatabase.list(filter, section === 'trash').then(
+    (notes) => { if (ticket === lists) publish({ list: { section, isFiltered: filter !== '', notes: notesOfSection(section, notes) } }) },
     (error: unknown) => {
       reportActionFailure('Notes not listed', error)
       if (ticket === lists) publish({ notice: 'The notes could not be read. Close the app and open it again.' })
@@ -714,9 +722,10 @@ export function setNotesFilter(filter: string): void {
   refreshList()
 }
 
-export function showTrash(inTrash: boolean): void {
-  publish({ inTrash, filter: '' })
-  refreshList()
+/** Notes lists `section`, in the place of the open note too. */
+export function showSection(section: NoteSection): void {
+  publish({ section, filter: '' })
+  closeNote()
 }
 
 /** Makes an empty note and opens it; false when it could not, or the reader has gone over to the Library meanwhile, where the note waits for them in Notes. */
@@ -727,6 +736,8 @@ export async function createNote(): Promise<boolean> {
       views.notes = unread(id)
       return false
     }
+    // It is neither pinned nor in the Trash, so closing it would lead to a list without it.
+    if (state.section === 'pinned' || state.section === 'trash') publish({ section: 'date', filter: '' })
     openNote(id)
     return true
   } catch (error) {
@@ -959,7 +970,7 @@ function show(id: string, place: string | null): void {
   if (state.open?.id === id) return
   leaveText()
   linkedPlace = place
-  const title = (state.shelf === 'notes' ? state.notes?.find((note) => note.id === id) : findNote(libraryGroups(), id)?.note)?.title
+  const title = (state.shelf === 'notes' ? state.list?.notes.find((note) => note.id === id) : findNote(libraryGroups(), id)?.note)?.title
   publish({ open: unread(id, title), openVersion: null })
   void loadOpenNote(false)
 }

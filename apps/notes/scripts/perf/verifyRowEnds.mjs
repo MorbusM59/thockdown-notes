@@ -103,7 +103,7 @@ await runPhoneNotesCheck(5389, async ({ page, check, settle, addNotes, putNote, 
   await addNotes()
   await putNote('short', NOTE)
   await toMode('Editor')
-  await page.locator('.windowed-rows .options-music-song-title').first().tap()
+  await page.locator('.windowed-rows .mobile-note-title').first().tap()
   await settle(1200)
   await verifyRows(page, check, 'phone', (x, y) => page.touchscreen.tap(x, y))
 })

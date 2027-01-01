@@ -7,7 +7,7 @@
  */
 import { runPhoneNotesCheck } from './phoneNotesHarness.mjs'
 
-await runPhoneNotesCheck(5399, async ({ page, check, settle, shot, button, tab, isOn, toMode, start, drag, hold, topText, openFromList, addNotes, noteTexts }) => {
+await runPhoneNotesCheck(5399, async ({ page, keyboardSwitch, check, settle, shot, button, tab, isOn, toMode, start, drag, hold, topText, openFromList, addNotes, noteTexts }) => {
   const pressed = async (name) => await tab(name).getAttribute('aria-selected') === 'true'
   const labels = (selector) => page.locator(selector).evaluateAll((all) => all.map((one) => one.getAttribute('aria-label')))
   const to = async (name) => { await tab(name).tap(); await settle(400); await shot(`tab-${name.toLowerCase()}`) }
@@ -66,13 +66,13 @@ await runPhoneNotesCheck(5399, async ({ page, check, settle, shot, button, tab, 
   check('and no way to a note that is not there', await button('Keyboard settings').count() === 0)
 
   await addNotes()
-  const row = (title) => page.locator('.options-music-song-title', { hasText: title }).last()
+  const row = (title) => page.locator(':is(.options-music-song-title, .mobile-note-title)', { hasText: title }).last()
   const editorUp = () => page.locator('.mobile-reader .cm-content').isVisible()
   const readerUp = () => page.locator('.mobile-reader .markdown-preview').isVisible()
   await row('long').tap()
   await settle(900)
   check('a note opens in the Editor', await isOn('Editor') && await editorUp())
-  check('Notes has the landscape button and the switches of Editor and keyboard', await pressed('Notes') && (await labels('[aria-label="Note"] > button[aria-pressed]:not([aria-label="User guide"])')).join() === 'Landscape,Editor,Keyboard')
+  check('the open note\'s dock has the landscape button and the keyboard\'s', await pressed('Notes') && await button('Landscape').isVisible() && await keyboardSwitch.isVisible())
   await shot('tab-notes')
   await toMode('Reader')
   await settle(700)

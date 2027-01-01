@@ -29,7 +29,7 @@ await runPhoneNotesCheck(5418, async ({ page, check, settle, shot, button, tab, 
     else window.__texts[file] = content
     window.__savePhone()
   }, [name, text])
-  const row = (title) => page.locator('.options-music-song-title', { hasText: title }).last()
+  const row = (title) => page.locator('.windowed-row :is(.options-music-song-title, .mobile-note-title)', { hasText: title }).last()
   const failed = page.locator('.mobile-reader-failed')
   const comeBack = () => page.evaluate(() => { document.dispatchEvent(new Event('visibilitychange')) })
 

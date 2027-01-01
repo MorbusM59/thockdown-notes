@@ -11,6 +11,7 @@
 /* Components */
 @import '@thockdown/interaction/sidebarFrame.css';
 @import './styles/components/sidebar.css';
+@import '@thockdown/notes/list/modifiedDate.css';
 @import './styles/components/tags.css';
 @import './styles/components/toolbar.css';
 @import '@thockdown/visualizer/library/library.css';

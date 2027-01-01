@@ -1,7 +1,7 @@
 import { useCallback, useMemo, type ReactNode } from 'react'
 import { AccordionCount, AccordionDivider, AccordionSection } from '@thockdown/interaction/AccordionSection'
 import { areStringArraysEqual } from '../shared/stringArrays'
-import { GENERAL_SECONDARY_NAME, type TagPrimaryGroup } from '../shared/tagHierarchy'
+import { GENERAL_SECONDARY_NAME, generalFirst, type TagPrimaryGroup } from '@thockdown/notes/store/tagHierarchy'
 
 /**
  * The folds that differ from the tree's default (`startsFolded`): with the
@@ -24,7 +24,7 @@ type CategoryTreeProps<T> = {
 }
 
 /**
- * The sidebar's category tree (see `shared/tagHierarchy.ts` for the
+ * The sidebar's category tree (see `packages/notes/store/tagHierarchy.ts` for the
  * grouping), for any kind of item, drawn in the options panel's language --
  * the same as the music set list: a primary tag is a SECTION, a secondary tag
  * a folding DIVIDER (the unlabelled general group sits under the section's
@@ -114,11 +114,6 @@ export function CategoryTree<T>({
     </div>
   )
 }
-
-const generalFirst = <T,>(secondary: TagPrimaryGroup<T>['secondary']) => [
-  ...secondary.filter((group) => group.name === GENERAL_SECONDARY_NAME),
-  ...secondary.filter((group) => group.name !== GENERAL_SECONDARY_NAME),
-]
 
 const secondaryKey = (primaryName: string, secondaryName: string) => `${primaryName}:${secondaryName}`
 

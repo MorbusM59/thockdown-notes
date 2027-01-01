@@ -7,7 +7,7 @@
 //   node apps/notes/scripts/perf/verifyPhoneFieldKeyboard.mjs [--shots=<directory>]
 import { runPhoneNotesCheck } from './phoneNotesHarness.mjs'
 
-await runPhoneNotesCheck(5431, async ({ page, check, settle, shot, tab, start, addNotes, toMode, drag }) => {
+await runPhoneNotesCheck(5431, async ({ page, keyboardSwitch, check, settle, shot, tab, start, addNotes, toMode, drag }) => {
   const cdp = await page.context().newCDPSession(page)
   const board = page.locator('.thumb-keyboard-board:visible')
   const field = page.locator('input:focus')
@@ -61,7 +61,7 @@ await runPhoneNotesCheck(5431, async ({ page, check, settle, shot, tab, start, a
   await type('shoo')
   await key('Backspace')
   check('letters and Backspace', await field.inputValue() === 'sho', await field.inputValue())
-  check('the list follows', await page.locator('.mobile-note-row:visible').count() <= 3)
+  check('the list follows', await page.locator('.mobile-note-card:visible').count() <= 3)
   // In the middle of the text, over a selection, and a slide up.
   await field.evaluate((input) => input.setSelectionRange(1, 2))
   const p = await at('p')
@@ -188,15 +188,15 @@ await runPhoneNotesCheck(5431, async ({ page, check, settle, shot, tab, start, a
   // ---- The Editor with a connected keyboard ----
   await toMode('Editor')
   await settle(300)
-  await page.locator('.mobile-note-row .options-curve-display').nth(1).tap()
+  await page.locator('.windowed-row .mobile-note-title').nth(1).tap()
   await page.locator('.mobile-reader .editor-text').waitFor()
   await settle(500)
-  await page.locator('[aria-label="Note"] > [aria-label="Keyboard"]').tap()
+  await keyboardSwitch.tap()
   await settle(300)
   check('the Editor has its keyboard', await board.count() === 1)
   await connect(true)
   await isGone('Editor, a keyboard connected')
-  check('its buttons are there', await page.locator('[aria-label="Note"] > [aria-label="Keyboard"].is-dimmed').count() === 1)
+  check('its buttons are there', await page.locator('.mobile-editor-keyboard.is-dimmed').count() === 1)
   await connect(false)
   await settle(300)
   check('and it comes back', await board.count() === 1)

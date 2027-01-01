@@ -9,13 +9,14 @@ import { MusicDiagnostics } from './MusicDiagnostics'
 import { AboutPanel } from '@thockdown/interaction/AboutPanel'
 import { AccordionGroup, AccordionSection } from '@thockdown/interaction/AccordionSection'
 import { ABOUT_LINKS, APP_VERSION, CREDITS, openAboutLink } from './about'
-import type { ReactNode } from 'react'
+import { Fragment, type ReactNode } from 'react'
 import { ButtonGroup } from '@thockdown/interaction/ButtonGroup'
 import { FontControls, type FontControlsProps } from '@thockdown/interaction/FontControls'
-import { SectionRow, SectionRowBlanks, SectionSelector } from '@thockdown/interaction/SectionSelector'
+import { SectionRow, SectionSelector } from '@thockdown/interaction/SectionSelector'
 import type { UiFontKey } from '@thockdown/look/uiTypography'
 import { ChoiceChip, type DockChoice } from '@thockdown/visualizer/soundkeeper/dockPieces'
 import { homeOf, primaryTabOf, sectionsOf, type MobileTab, type PrimaryTab, type TabEntry } from './mobileTabList'
+import { NOTE_SECTIONS, type NoteSection } from './noteSections'
 
 const PRIMARY_TABS: readonly TabEntry<PrimaryTab | 'visualizer'>[] = [
   { tab: 'soundkeeper', label: 'Soundkeeper', icon: 'td-glyph td-glyph-soundkeeper' },
@@ -66,35 +67,29 @@ export function MobileSectionRow({ tab, onChange, trailing, children }: { tab: M
   return <SectionRow>{children ?? <SectionSelector sections={sections} selected={tab} onSelect={onChange} ariaLabel="Sections" trailing={trailing} />}</SectionRow>
 }
 
-interface NoteModesProps {
+interface NoteSectionsProps {
+  section: NoteSection
+  onSection: (section: NoteSection) => void
   editing: boolean
   onEditing: () => void
-  landscape: boolean
-  /** null while there is no note to turn. */
-  onLandscape: (() => void) | null
-  keyboard: boolean
-  /** null while nothing could be typed on it. */
-  onKeyboard: (() => void) | null
   trailing: ReactNode
 }
 
-/** Notes' section bar: what turns the screen on its side for the open note, what switches the Editor on, the Reader being what shows without it, and what puts the thumb keyboard in the Editor's dock. */
-export function NoteModes({ editing, onEditing, landscape, onLandscape, keyboard, onKeyboard, trailing }: NoteModesProps) {
-  const button = 'btn-icon options-chip options-loadout-btn'
+/** Notes' section bar: its lists, then what switches the Editor on, the Reader being what shows without it. */
+export function NoteSections({ section, onSection, editing, onEditing, trailing }: NoteSectionsProps) {
   return (
-    <div className="options-loadout-grid" role="group" aria-label="Note">
-      <button type="button" className={`${button}${landscape ? ' is-active' : ''}${onLandscape ? '' : ' is-dimmed'}`} aria-label="Landscape" aria-pressed={landscape} aria-disabled={!onLandscape} onClick={() => onLandscape?.()}>
-        <span className="fa-solid fa-mobile-screen mobile-landscape-glyph" aria-hidden="true" />
-      </button>
-      <button type="button" className={`${button}${editing ? ' is-active' : ''}`} aria-label="Editor" aria-pressed={editing} onClick={onEditing}>
-        <span className="fa-solid fa-pen-to-square" aria-hidden="true" />
-      </button>
-      <button type="button" className={`${button}${keyboard ? ' is-active' : ''}${onKeyboard ? '' : ' is-dimmed'}`} aria-label="Keyboard" aria-pressed={keyboard} aria-disabled={!onKeyboard} onClick={() => onKeyboard?.()}>
-        <span className="fa-solid fa-keyboard" aria-hidden="true" />
-      </button>
-      <SectionRowBlanks filled={4} />
-      {trailing}
-    </div>
+    <SectionSelector
+      sections={NOTE_SECTIONS}
+      selected={section}
+      onSelect={onSection}
+      ariaLabel="Notes"
+      trailing={[
+        <button key="editor" type="button" className={`btn-icon options-chip options-loadout-btn${editing ? ' is-active' : ''}`} aria-label="Editor" aria-pressed={editing} onClick={onEditing}>
+          <span className="fa-solid fa-pen-to-square" aria-hidden="true" />
+        </button>,
+        <Fragment key="trailing">{trailing}</Fragment>,
+      ]}
+    />
   )
 }
 

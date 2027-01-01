@@ -9,7 +9,7 @@
  */
 import { runPhoneNotesCheck } from './phoneNotesHarness.mjs'
 
-await runPhoneNotesCheck(5417, async ({ page, check, settle, button, tab, isOn, start, openFromList, addNotes }) => {
+await runPhoneNotesCheck(5417, async ({ page, keyboardSwitch, check, settle, button, tab, isOn, start, openFromList, addNotes }) => {
   await page.route('**/src/backgroundAudioHost.ts*', (route) => route.fulfill({
     contentType: 'text/javascript',
     body: `const listeners = new Set()
@@ -106,9 +106,9 @@ export const nativeSoundscape = new Proxy({}, { get: (_, name) => (name === 'the
   check('the text to its list', await pressed('Library') && await isUp(button('Add a folder')))
   await tab('Notes').tap()
   await settle()
-  await page.locator('.options-music-song-title', { hasText: 'Short' }).last().tap()
+  await page.locator(':is(.options-music-song-title, .mobile-note-title)', { hasText: 'Short' }).last().tap()
   await settle(900)
-  await button('Keyboard').tap()
+  await keyboardSwitch.tap()
   await settle()
   await button('Keyboard settings').tap()
   await settle()
@@ -119,7 +119,7 @@ export const nativeSoundscape = new Proxy({}, { get: (_, name) => (name === 'the
   check('the keyboard to the dock', await page.locator('.thumb-keyboard').count() === 0 && await isUp(button('Undo')))
   await back()
   check('the note to its list', await isUp(button('New note')))
-  await button('Trash').tap()
+  await tab('Trash').tap()
   await settle()
   await back()
   check('nothing of it left the app', await left() === inside)

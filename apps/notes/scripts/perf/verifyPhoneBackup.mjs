@@ -85,7 +85,7 @@ await runPhoneNotesCheck(5390, async ({ page, check, settle, shot, button, tab, 
   check('the folder brings the notes back by itself', noteTexts().join('|') === before && (await page.locator('.options-music-add-notice').textContent()).match(/Your notes are back, as they were on .*30/) !== null, `${noteTexts().length}`)
   await tab('Notes').tap()
   await settle(700)
-  check('into the list', await page.locator('.windowed-rows .mobile-note-row').count() >= 6)
+  check('into the list', await page.locator('.windowed-rows .mobile-note-card').count() >= 6)
   await shot('4-back')
 
   await reinstall({ settingsBack: true })

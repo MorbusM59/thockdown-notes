@@ -130,7 +130,7 @@ await runPhoneNotesCheck(5487, async ({ drag, page, check, settle, shot, button,
   await page.touchscreen.tap(box.x, box.y).catch(() => {})
   await page.evaluate(async () => {
     const { deleteNote, readNotes } = await import('/src/noteStore.ts')
-    await deleteNote(readNotes().notes[0].id)
+    await deleteNote(readNotes().list.notes[0].id)
   })
   await settle(500)
   await library()

@@ -1,6 +1,6 @@
 import { isImageTrashed, type NoteImageUse, type StoredImageSummary } from '@thockdown/notes/images/images'
 import { noteSearchOf, type NoteSearch } from '../shared/noteSearch'
-import { GENERAL_SECONDARY_NAME, type TagPrimaryGroup } from '../shared/tagHierarchy'
+import { GENERAL_SECONDARY_NAME, type TagPrimaryGroup } from '@thockdown/notes/store/tagHierarchy'
 
 // WHAT EACH SIDEBAR VIEW SHOWS IN IMAGE MODE, as pure functions.
 //
@@ -9,7 +9,7 @@ import { GENERAL_SECONDARY_NAME, type TagPrimaryGroup } from '../shared/tagHiera
 //   category  "Images by Section": the same uses, grouped by the `##` and
 //             `###` headings they fall under, in the note's order
 //   archive   "Image Archive": every image not in the trash, grouped by its
-//             own tags in the notes' tree (shared/tagHierarchy.ts)
+//             own tags in the notes' tree (packages/notes/store/tagHierarchy.ts)
 //   trash     images in the trash, most recently trashed first
 //
 // Search matches an image's id, origin and tags, a use's alt text too, and

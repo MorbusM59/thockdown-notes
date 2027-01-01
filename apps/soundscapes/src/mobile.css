@@ -705,7 +705,7 @@ html[data-beat-pane] .visualizer-page > .editor-beat-pane.has-grid {
   border-bottom-left-radius: var(--corner) min(var(--corner), var(--corner-share));
   border-top-left-radius: var(--border-radius-regular) min(var(--border-radius-regular), calc(100% - min(var(--corner), var(--corner-share))));
 }
-.is-landscape :is(.mobile-reader-dock-row:not(.is-editor) > .mobile-dock-spare, .mobile-reader-dock-row > .mobile-editor-spare, .mobile-guide-dock-row > :last-child) {
+.is-landscape :is(.mobile-reader-dock-row > .mobile-landscape-button, .mobile-guide-dock-row > :last-child) {
   border-bottom-right-radius: var(--corner) min(var(--corner), var(--corner-share));
   border-top-right-radius: var(--border-radius-regular) min(var(--border-radius-regular), calc(100% - min(var(--corner), var(--corner-share))));
 }
@@ -836,7 +836,7 @@ html[data-beat-pane] .visualizer-page > .editor-beat-pane.has-grid {
 .mobile-app-shell .is-landscape .mobile-reader-dock-row > .mobile-reader-speed       { grid-area: 2 / 10 / span 1 / span 2; }
 .mobile-app-shell .is-landscape .mobile-reader-dock-row > .mobile-reader-full        { grid-area: 2 / 12 / span 1 / span 2; }
 .mobile-app-shell .is-landscape .mobile-reader-dock-row > .mobile-reader-next        { grid-area: 3 / 8 / span 2 / span 4; }
-.mobile-app-shell .is-landscape .mobile-reader-dock-row > .mobile-dock-spare         { grid-area: 3 / 12 / span 2 / span 2; }
+.mobile-app-shell .is-landscape .mobile-reader-dock-row > .mobile-landscape-button   { grid-area: 3 / 12 / span 2 / span 2; }
 
 .mobile-app-shell .is-landscape .mobile-reader-dock-row.is-editor > .mobile-reader-previous { grid-area: 3 / 3 / span 2 / span 2; }
 .mobile-app-shell .is-landscape .mobile-reader-dock-row.is-editor > .mobile-reader-next     { grid-area: 3 / 5 / span 2 / span 2; }
@@ -846,9 +846,9 @@ html[data-beat-pane] .visualizer-page > .editor-beat-pane.has-grid {
 .mobile-app-shell .is-landscape .mobile-reader-dock-row.is-editor > .mobile-editor-cut      { grid-area: 2 / 8 / span 1 / span 2; }
 .mobile-app-shell .is-landscape .mobile-reader-dock-row.is-editor > .mobile-editor-copy     { grid-area: 2 / 10 / span 1 / span 2; }
 .mobile-app-shell .is-landscape .mobile-reader-dock-row.is-editor > .mobile-editor-paste    { grid-area: 2 / 12 / span 1 / span 2; }
-.mobile-app-shell .is-landscape .mobile-reader-dock-row.is-editor > .mobile-dock-spare      { grid-area: 3 / 8 / span 2 / span 2; }
+.mobile-app-shell .is-landscape .mobile-reader-dock-row.is-editor > .mobile-editor-keyboard { grid-area: 3 / 8 / span 2 / span 2; }
 .mobile-app-shell .is-landscape .mobile-reader-dock-row.is-editor > .mobile-reader-speed    { grid-area: 3 / 10 / span 2 / span 2; }
-.mobile-app-shell .is-landscape .mobile-reader-dock-row.is-editor > .mobile-editor-spare { grid-area: 3 / 12 / span 2 / span 2; font-size: var(--mobile-button-icon-size); }
+.mobile-app-shell .is-landscape .mobile-reader-dock-row.is-editor > .mobile-landscape-button { grid-area: 3 / 12 / span 2 / span 2; font-size: var(--mobile-button-icon-size); }
 
 /* A note read full screen has all of it there, too. */
 /* Text under the camera could not be read, and there is no dock to make the narrower. */
@@ -994,14 +994,96 @@ html[data-beat-pane] .visualizer-page > .editor-beat-pane.has-grid {
   height: var(--entry-height);
 }
 
-.mobile-app-shell .mobile-note-row             { grid-template-columns: minmax(0, 1fr) calc(1.25 * var(--entry-height)); }
-.mobile-app-shell .mobile-note-row.is-in-trash { grid-template-columns: minmax(0, 1fr) repeat(2, calc(1.25 * var(--entry-height))); }
+/* A note's card (NotesList.tsx), as high as any other of its list whatever it says. */
+.mobile-note-rows {
+  gap: var(--spacing-regular);
+}
 
-.mobile-app-shell .mobile-note-row > button {
-  width:        100%;
-  height:       100%;
+/* The page's content clips what reaches past it, and a card's height is rarely whole: the last one's edge was lost to that. */
+.mobile-note-list {
+  padding-bottom: 1px;
+}
+
+/* The list's own rows begin where its filter's margin, or the page's, ends. */
+.mobile-note-list > .mobile-note-rows {
+  margin-top: 0;
+}
+
+.mobile-app-shell .options-music-song-duration .note-list-modified-icon {
+  font-size: 0.8em;
+  color:     inherit;
+}
+
+.mobile-note-grid {
+  display:               grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap:                   var(--spacing-regular);
+}
+
+.mobile-note-card {
+  width:     100%;
+  min-width: 0;
+}
+
+.mobile-note-title {
+  flex:          1 1 auto;
+  min-width:     0;
+  overflow:      hidden;
+  white-space:   nowrap;
+  text-overflow: ellipsis;
+  color:         var(--color-text-base);
+}
+
+.mobile-note-card .sidebar-options-section-heading::after {
+  width:         0;
+  padding-right: 0;
+  margin-left:   calc(-1 * var(--spacing-regular));
+}
+
+.mobile-note-card .options-divider-label {
+  justify-content: flex-end;
+  font-size:       calc(10px * var(--ui-font-scale));
+  text-transform:  none;
+}
+
+.mobile-note-text {
+  --lines:            1;
+  --line-height:      calc(18px * var(--ui-font-scale));
+  display:            -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: var(--lines);
+  overflow:           hidden;
+  height:             calc(var(--lines) * var(--line-height));
+  margin:             0;
+  padding-inline:     var(--spacing-small);
+  font-size:          calc(13px * var(--ui-font-scale));
+  font-style:         italic;
+  line-height:        var(--line-height);
+  overflow-wrap:      anywhere;
+  color:              var(--color-text-80);
+}
+
+.mobile-note-grid .mobile-note-text { --lines: 3; }
+
+.mobile-note-actions {
+  display:     flex;
+  flex-shrink: 0;
+  gap:         var(--toolbar-options-gap);
+}
+
+.mobile-app-shell .mobile-note-actions > button {
+  width:        calc(44px * var(--ui-font-scale));
+  height:       calc(26px * var(--ui-font-scale));
+  min-height:   0;
   min-width:    0;
+  margin-block: var(--toolbar-options-gap);
   aspect-ratio: auto;
+}
+
+.mobile-note-categories {
+  display:        flex;
+  flex-direction: column;
+  gap:            var(--spacing-regular);
 }
 
 /* The notes' docks: the list's one row (a preset dock's), with what there is
@@ -1043,7 +1125,7 @@ html[data-beat-pane] .visualizer-page > .editor-beat-pane.has-grid {
 .mobile-app-shell .mobile-notes-dock-row > .options-dock-entry-name  { grid-area: 1 / 1 / span 2 / span 4; }
 .mobile-app-shell .mobile-notes-dock-row.is-notes > .options-dock-entry-name { grid-column: 1 / span 6; }
 .mobile-app-shell .mobile-notes-dock-row > .mobile-notes-new         { grid-area: 1 / 7 / span 2 / span 2; }
-.mobile-app-shell .mobile-notes-dock-row > .mobile-notes-trash       { grid-area: 1 / 9 / span 2 / span 2; }
+.mobile-app-shell .mobile-notes-dock-row > .mobile-dock-second-spare { grid-area: 1 / 9 / span 2 / span 2; }
 .mobile-app-shell .mobile-notes-dock-row > .mobile-copy-to-notes     { grid-area: 1 / 5 / span 2 / span 2; }
 .mobile-app-shell .mobile-notes-dock-row > .mobile-notes-add-files   { grid-area: 1 / 7 / span 1 / span 2; }
 .mobile-app-shell .mobile-notes-dock-row > .mobile-notes-add-folder  { grid-area: 2 / 7 / span 1 / span 2; }
@@ -1100,14 +1182,14 @@ html[data-beat-pane] .visualizer-page > .editor-beat-pane.has-grid {
 .mobile-app-shell .mobile-reader-dock-row > .mobile-reader-paged          { grid-area: 2 / 6 / span 1 / span 2; }
 .mobile-app-shell .mobile-reader-dock-row > .mobile-reader-speed          { grid-area: 3 / 6 / span 1 / span 2; }
 .mobile-app-shell .mobile-reader-dock-row > .mobile-reader-next           { grid-area: 2 / 8 / span 2 / span 3; font-size: var(--mobile-button-icon-size); }
-.mobile-app-shell .mobile-reader-dock-row > .mobile-dock-spare        { grid-area: 2 / 11 / span 2 / span 2; font-size: var(--mobile-button-icon-size); }
+.mobile-app-shell .mobile-reader-dock-row > .mobile-landscape-button  { grid-area: 2 / 11 / span 2 / span 2; font-size: var(--mobile-button-icon-size); }
 
 /* The Editor's has a row for editing under the name. */
 .mobile-reader-dock-row.is-editor { grid-template-rows: repeat(4, var(--dock-chip)); }
-.mobile-app-shell .mobile-reader-dock-row.is-editor > .mobile-editor-spare    { grid-area: 1 / 11 / span 1 / span 2; }
+.mobile-app-shell .mobile-reader-dock-row.is-editor > .mobile-landscape-button { grid-area: 1 / 11 / span 1 / span 2; font-size: calc(var(--mobile-button-icon-size) * 0.75); }
 .mobile-app-shell .mobile-reader-dock-row.is-editor > .mobile-editor-undo        { grid-area: 2 / 1 / span 1 / span 2; }
 .mobile-app-shell .mobile-reader-dock-row.is-editor > .mobile-editor-redo        { grid-area: 2 / 3 / span 1 / span 2; }
-.mobile-app-shell .mobile-reader-dock-row.is-editor > .mobile-editor-cut         { grid-area: 2 / 5 / span 1 / span 3; }
+.mobile-app-shell .mobile-reader-dock-row.is-editor > .mobile-editor-cut         { grid-area: 2 / 5 / span 1 / span 2; }
 .mobile-app-shell .mobile-reader-dock-row.is-editor > .mobile-editor-copy        { grid-area: 2 / 7 / span 1 / span 2; }
 .mobile-app-shell .mobile-reader-dock-row.is-editor > .mobile-editor-paste       { grid-area: 2 / 9 / span 1 / span 2; }
 .mobile-app-shell .mobile-reader-dock-row.is-editor > .mobile-editor-format      { grid-area: 2 / 11 / span 1 / span 2; }
@@ -1115,7 +1197,7 @@ html[data-beat-pane] .visualizer-page > .editor-beat-pane.has-grid {
 .mobile-app-shell .mobile-reader-dock-row.is-editor > .mobile-reader-previous    { grid-area: 3 / 3 / span 2 / span 3; }
 .mobile-app-shell .mobile-reader-dock-row.is-editor > .mobile-reader-speed       { grid-area: 3 / 6 / span 2 / span 2; font-size: var(--mobile-button-icon-size); }
 .mobile-app-shell .mobile-reader-dock-row.is-editor > .mobile-reader-next        { grid-area: 3 / 8 / span 2 / span 3; }
-.mobile-app-shell .mobile-reader-dock-row.is-editor > .mobile-dock-spare     { grid-row: 3 / span 2; }
+.mobile-app-shell .mobile-reader-dock-row.is-editor > .mobile-editor-keyboard { grid-area: 3 / 11 / span 2 / span 2; font-size: var(--mobile-button-icon-size); }
 
 .mobile-editor-formats {
   display:               grid;

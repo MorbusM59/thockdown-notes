@@ -1,4 +1,4 @@
-import type { ButtonHTMLAttributes, ReactNode } from 'react'
+import { Children, type ButtonHTMLAttributes, type ReactNode } from 'react'
 import { BlankButton } from './BlankButton'
 
 export type SectionSelectorEntry<Id extends string> = { id: Id; label: string; icon: string; disabled?: boolean }
@@ -27,8 +27,8 @@ export function SectionRow({ children }: { children: ReactNode }) {
  * every view's selector is the same row. A `SECTION_SELECTOR_GAP` in
  * `sections` is a cell drawn with `visibility: hidden`, holding its place in
  * the row. A `disabled` section is drawn greyed out and cannot be pressed.
- * `trailing` is one button that is no section, in the row's last cell, the
- * blanks before it.
+ * `trailing` are buttons that are no sections, in the row's last cells, the
+ * blanks before them.
  *
  * `buttonProps` adds to one section's button what only that section has (the
  * Notes view's Trash section is also emptied from its button).
@@ -71,7 +71,7 @@ export function SectionSelector<Id extends string>({
           </button>
         )
       })}
-      <SectionRowBlanks filled={sections.length + (trailing ? 1 : 0)} />
+      <SectionRowBlanks filled={sections.length + Children.toArray(trailing).length} />
       {trailing}
     </div>
   )

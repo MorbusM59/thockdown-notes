@@ -275,6 +275,14 @@ export interface NoteDockProps {
   onVersionsToggle: () => void
   fontOpen: boolean
   onFontToggle: () => void
+  landscape: boolean
+  /** Turns the screen on its side for the open note, and back; null for a text of the Library. */
+  onLandscape: (() => void) | null
+}
+
+function LandscapeButton({ landscape, onLandscape }: Pick<NoteDockProps, 'landscape' | 'onLandscape'>) {
+  const className = 'mobile-landscape-button'
+  return onLandscape ? <DockButton className={className} label="Landscape" icon="fa-mobile-screen mobile-landscape-glyph" active={landscape} onTap={onLandscape} /> : <BlankButton className={className} />
 }
 
 /** The chapter the reader is in, which opens the contents, or the name of a text without any. */
@@ -312,7 +320,7 @@ function StepButton({ direction, to, pages }: { direction: 1 | -1; to: Pick<Note
 }
 
 /** The Reader's dock, and while a note is speed read the Editor's too: `mode` is the tab it is under. `onNoteOpened`: Notes shows the note the text was sent from. */
-export function ReaderDock({ mode, onModeSwitch, onNoteOpened, fullScreen, onFullScreenToggle, contentsOpen, onContentsToggle, versionsOpen, onVersionsToggle, fontOpen, onFontToggle }: NoteDockProps & { mode: NoteTab; onModeSwitch: () => void; onNoteOpened: () => void; fullScreen: boolean; onFullScreenToggle: () => void }) {
+export function ReaderDock({ mode, onModeSwitch, onNoteOpened, fullScreen, onFullScreenToggle, contentsOpen, onContentsToggle, versionsOpen, onVersionsToggle, fontOpen, onFontToggle, landscape, onLandscape }: NoteDockProps & { mode: NoteTab; onModeSwitch: () => void; onNoteOpened: () => void; fullScreen: boolean; onFullScreenToggle: () => void }) {
   const { font, paged, pageEdges, speedReading, shelf } = useNotes()
   const { previous, next } = useBesideOpen()
   const { versions } = useOpenVersions()
@@ -334,7 +342,7 @@ export function ReaderDock({ mode, onModeSwitch, onNoteOpened, fullScreen, onFul
           : <DockButton className="mobile-reader-paged" label="Page by page" icon="fa-book-open" active={paged} onTap={() => setPaged(!paged)} />}
         <DockButton className="mobile-reader-speed" label="Speed reading" icon="fa-book-open-reader" active={speedReading} onTap={() => setSpeedReading(!speedReading)} />
         {speedReading ? <PaceButton direction={1} className="mobile-reader-next" /> : <StepButton direction={1} to={next} pages={paged ? { more: pageEdges?.hasNext ?? false } : null} />}
-        <BlankButton className="mobile-dock-spare" />
+        <LandscapeButton landscape={landscape} onLandscape={onLandscape} />
       </div>
     </div>
   )
@@ -378,8 +386,8 @@ function RowWidthSlider() {
   )
 }
 
-/** The open note's dock in the Editor: the Reader's, with a row for editing in place of page by page. */
-export function EditorDock({ contentsOpen, onContentsToggle, fontOpen, onFontToggle, formatsOpen, onFormatsToggle }: NoteDockProps & { formatsOpen: boolean; onFormatsToggle: () => void }) {
+/** The open note's dock in the Editor: the Reader's, with a row for editing in place of page by page. `onKeyboard` puts the thumb keyboard in its place; null while nothing could be typed on it. */
+export function EditorDock({ contentsOpen, onContentsToggle, fontOpen, onFontToggle, formatsOpen, onFormatsToggle, landscape, onLandscape, onKeyboard }: NoteDockProps & { formatsOpen: boolean; onFormatsToggle: () => void; onKeyboard: (() => void) | null }) {
   const { hasSelection, canUndo, canRedo } = useEditorActions()
   const { previous, next } = useBesideOpen()
   return (
@@ -391,7 +399,7 @@ export function EditorDock({ contentsOpen, onContentsToggle, fontOpen, onFontTog
         <DockButton className="mobile-reader-font-button" label="Editor font" icon="fa-font" active={fontOpen} onTap={onFontToggle} />
         <NoteName contentsOpen={contentsOpen} onContentsToggle={onContentsToggle} />
         <SendButton />
-        <BlankButton className="mobile-editor-spare" />
+        <LandscapeButton landscape={landscape} onLandscape={onLandscape} />
         <DockButton className="mobile-editor-undo" label="Undo" icon="fa-rotate-left" dimmed={!canUndo} onTap={undo} />
         <DockButton className="mobile-editor-redo" label="Redo" icon="fa-rotate-right" dimmed={!canRedo} onTap={redo} />
         <DockButton className="mobile-editor-cut" label="Cut" icon="fa-scissors" dimmed={!hasSelection} onTap={() => { void cut() }} />
@@ -402,7 +410,7 @@ export function EditorDock({ contentsOpen, onContentsToggle, fontOpen, onFontTog
         <StepButton direction={-1} to={previous} pages={null} />
         <DockButton className="mobile-reader-speed" label="Speed reading" icon="fa-book-open-reader" onTap={() => setSpeedReading(true)} />
         <StepButton direction={1} to={next} pages={null} />
-        <BlankButton className="mobile-dock-spare" />
+        <DockButton className="mobile-editor-keyboard" label="Keyboard" icon="fa-keyboard" dimmed={!onKeyboard} onTap={() => onKeyboard?.()} />
       </div>
     </div>
   )

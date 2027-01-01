@@ -218,11 +218,13 @@ export const installNativeNotes = () => {
     const settle = (ms = 500) => page.waitForTimeout(ms)
     const shot = async (name) => { if (shots) await page.screenshot({ path: `${shots}/${name}.png` }) }
     /** A button by the start of its name, the tabs and their sections aside. */
-    const button = (label) => page.locator(`button:not([role=tab], [role=radio], [aria-label="Note"] > [aria-label="Editor"])[aria-label^="${label}"]`).first()
+    const button = (label) => page.locator(`button:not([role=tab], [role=radio], [aria-label="Editor"])[aria-label^="${label}"]`).first()
     /** A primary tab, or a section of the one shown. */
     const tab = (name) => page.locator(`[role=tab][aria-label="${name}"], .sidebar-section-row [role=radio][aria-label="${name}"]`)
     /** The section bar's button that switches the Editor on, the Reader being what shows without it. */
     const editorSwitch = page.locator('.mobile-soundscape-shell > .sidebar-section-row [aria-label="Editor"]')
+    /** What puts the thumb keyboard in the place of the Editor's buttons, and there, what takes it away. */
+    const keyboardSwitch = page.locator('button:not([role=tab])[aria-label="Keyboard"]')
     const isOn = async (name) => {
       if (name !== 'Editor' && name !== 'Reader') return await tab(name).getAttribute('aria-checked') === 'true'
       return await editorSwitch.count() === 1 && await editorSwitch.getAttribute('aria-pressed') === String(name === 'Editor')
@@ -259,7 +261,7 @@ export const installNativeNotes = () => {
     const both = (a, b) => `${JSON.stringify(a)} then ${JSON.stringify(b)}`
     /** Opens a note, which Notes does in the Editor, and goes to the Reader, which the Library opens at once. */
     const openFromList = async (title) => {
-      await page.locator('.options-music-song-title', { hasText: title }).last().tap()
+      await page.locator('.windowed-row :is(.options-music-song-title, .mobile-note-title)', { hasText: title }).last().tap()
       if (await tab('Notes').getAttribute('aria-selected') === 'true') {
         await page.locator('.mobile-reader .cm-content').waitFor()
         await toMode('Reader')
@@ -286,6 +288,15 @@ export const installNativeNotes = () => {
       for (const file of ['notes.db', 'notes.db-wal', 'notes.db-shm']) rmSync(join(folder, file), { force: true })
       await start()
     }
+    /** Gives the note whose text begins with `start` tags, and an age; the app has to be started again to see it. */
+    const mark = (beginning, { tags = [], ageMs = 0 }) => {
+      const id = notes().prepare('SELECT noteId FROM note_content WHERE substr(content, 1, ?) = ?').pluck().get(beginning.length, beginning)
+      tags.forEach((tag, position) => {
+        notes().prepare('INSERT OR IGNORE INTO tags (name) VALUES (?)').run(tag)
+        notes().prepare('INSERT INTO note_tags (noteId, tagId, position) SELECT ?, id, ? FROM tags WHERE name = ?').run(id, position, tag)
+      })
+      if (ageMs > 0) notes().prepare('UPDATE notes SET updatedAt = ? WHERE id = ?').run(new Date(Date.now() - ageMs).toISOString(), id)
+    }
     const refuseWrites = (refused) => { notes().pragma(`query_only = ${refused ? 'ON' : 'OFF'}`) }
     /** The texts of the Library's files as notes, the names in them the same but for their capitals. */
     const addNotes = async () => {
@@ -295,7 +306,7 @@ export const installNativeNotes = () => {
         await notesDatabase.create(['sub/plan.txt', 'short.md', 'long.md', 'book.md'].map((name) => window.__texts[name]))
       })
       await tab('Notes').tap()
-      await page.locator('.mobile-note-row').nth(1).waitFor()
+      await page.locator('.windowed-row .mobile-note-card').nth(1).waitFor()
       await settle()
     }
     /** Another text for the note `title`, which is not open. */
@@ -316,7 +327,7 @@ export const installNativeNotes = () => {
       await button('Add a folder').tap()
       await settle(800)
     }
-    await verify({ page, check, settle, shot, button, tab, isOn, toMode, start, drag, hold, scroller, topText, same, both, openFromList, setSize, addFolder, addNotes, putNote, noteTexts, refuseWrites, reinstall })
+    await verify({ page, keyboardSwitch, check, settle, shot, button, tab, isOn, toMode, start, drag, hold, scroller, topText, same, both, openFromList, setSize, addFolder, addNotes, putNote, noteTexts, mark, refuseWrites, reinstall })
   } catch (error) {
     check(`the check ran to its end: ${error.message}`, false)
   } finally {

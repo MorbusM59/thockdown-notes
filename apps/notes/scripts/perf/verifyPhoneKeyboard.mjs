@@ -7,7 +7,7 @@
 //   node apps/notes/scripts/perf/verifyPhoneKeyboard.mjs [--shots=<directory>]
 import { runPhoneNotesCheck } from './phoneNotesHarness.mjs'
 
-await runPhoneNotesCheck(5397, async ({ page, check, settle, shot, button, tab, start, addNotes, toMode }) => {
+await runPhoneNotesCheck(5397, async ({ page, keyboardSwitch, check, settle, shot, button, tab, start, addNotes, toMode }) => {
   const cdp = await page.context().newCDPSession(page)
   const text = page.locator('.mobile-reader .editor-text')
   const board = page.locator('.thumb-keyboard-board')
@@ -49,7 +49,7 @@ await runPhoneNotesCheck(5397, async ({ page, check, settle, shot, button, tab, 
 
   await addNotes()
   await toMode('Editor')
-  await page.locator('.options-music-song-title', { hasText: 'long' }).first().tap()
+  await page.locator(':is(.options-music-song-title, .mobile-note-title)', { hasText: 'long' }).first().tap()
   await text.waitFor()
   await settle(700)
 
@@ -79,7 +79,7 @@ await runPhoneNotesCheck(5397, async ({ page, check, settle, shot, button, tab, 
     const after = () => requestAnimationFrame(() => { const { port1, port2 } = new MessageChannel(); port1.onmessage = watch; port2.postMessage(0) })
     after()
   })
-  await button('Keyboard').tap()
+  await keyboardSwitch.tap()
   await settle(1200)
   const frames = await page.evaluate(() => window.__frames)
   check('the keyboard takes the place of the buttons', await board.isVisible() && await page.locator('.mobile-reader-dock-row').count() === 0)
@@ -105,7 +105,7 @@ await runPhoneNotesCheck(5397, async ({ page, check, settle, shot, button, tab, 
   const row = page.locator('.mobile-keyboard-dock .sidebar-section-row button')
   const cells = await Promise.all((await row.all()).map((cell) => cell.boundingBox()))
   const boardBox = await board.boundingBox()
-  check('eight buttons stand in a row above the keys, three of them blank', cells.length === 8 && await row.and(page.locator(':disabled')).count() === 3 && cells.every(({ y, height, x }, i) => y === cells[0].y && y + height < boardBox.y && (i === 0 || x > cells[i - 1].x + cells[i - 1].width)), JSON.stringify(cells))
+  check('eight buttons stand in a row above the keys, one of them blank', cells.length === 8 && await row.and(page.locator(':disabled')).count() === 1 && cells.every(({ y, height, x }, i) => y === cells[0].y && y + height < boardBox.y && (i === 0 || x > cells[i - 1].x + cells[i - 1].width)), JSON.stringify(cells))
   // A thumb still on a key takes no button from the other.
   await clear()
   await type('a')
@@ -317,11 +317,11 @@ await runPhoneNotesCheck(5397, async ({ page, check, settle, shot, button, tab, 
   await clear()
   for (let line = 0; line < 60; line += 1) { await page.keyboard.type(`row ${line} of a note`); await page.keyboard.press('Enter') }
   // The caret low on the pane without the keyboard: it is lifted as the keyboard comes, and is to stand there again after the settings.
-  await button('Keyboard').tap()
+  await keyboardSwitch.tap()
   await settle(400)
   await page.touchscreen.tap(150, before.y + before.height - 60)
   await settle(400)
-  await button('Keyboard').tap()
+  await keyboardSwitch.tap()
   await settle(500)
   const [keysAt, toggleAt] = [await board.boundingBox(), await button('Text formats').boundingBox()]
   const lineAtCaret = () => page.evaluate(() => {
@@ -636,9 +636,9 @@ await runPhoneNotesCheck(5397, async ({ page, check, settle, shot, button, tab, 
   await page.keyboard.press('Control+Home')
   await settle(300)
   const placed = await caretPlace()
-  await button('Keyboard').tap()
+  await keyboardSwitch.tap()
   await settle(300)
-  check('the section bar brings the editing buttons back', await page.locator('.mobile-reader-dock-row').isVisible() && await board.count() === 0)
+  check('its button brings the editing buttons back', await page.locator('.mobile-reader-dock-row').isVisible() && await board.count() === 0)
   const left = await caretPlace()
   check('and the note under it is not tapped', left === placed, `${left} for ${placed}`)
   await shot('4-buttons')
@@ -653,13 +653,13 @@ await runPhoneNotesCheck(5397, async ({ page, check, settle, shot, button, tab, 
     const { y, height } = await pane()
     await page.touchscreen.tap(150, y + height - 30)
     await settle(150)
-    await button('Keyboard').tap()
+    await keyboardSwitch.tap()
     await settle(450)
     rooms.push(await page.evaluate(() => {
       const caret = document.querySelector('.thockdown-block-caret')?.getBoundingClientRect()
       return caret ? Math.round(10 * (document.querySelector('.mobile-reader').getBoundingClientRect().bottom - caret.bottom)) / 10 : null
     }))
-    await button('Keyboard').tap()
+    await keyboardSwitch.tap()
   }
   check('with low rows too the caret stands whole on the last one, at any height', rooms.every((room) => room !== null && room >= -0.5 && room < 40), rooms.join(' '))
 })

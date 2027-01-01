@@ -132,7 +132,7 @@ const kill = () => onPhone(['shell', 'am', 'force-stop', APP])
 
 const NOTES = '[role=tab][aria-label="Notes"]'
 const NEW = '.mobile-notes-new'
-const FIRST = '.windowed-rows .mobile-note-row .options-music-set-name'
+const FIRST = '.windowed-rows .mobile-note-title'
 const TEXT = '.mobile-reader .editor-text'
 const BACK_UP = 'button[aria-label="Back up now"]'
 const textOf = (page) => page.run(`[...document.querySelectorAll('${TEXT} .cm-line')].map((line) => line.textContent).join('\\n')`)
@@ -457,7 +457,7 @@ const listed = async (page) => {
     for (let top = 0; list; top += scroller.clientHeight / 2) {
       scroller?.scrollTo({ top, behavior: 'instant' })
       await new Promise((resolve) => setTimeout(resolve, 200))
-      for (const row of list.querySelectorAll('[data-row-index]')) titles[row.dataset.rowIndex] = row.querySelector('.options-music-song-title').textContent
+      for (const row of list.querySelectorAll('[data-row-index]')) titles[row.dataset.rowIndex] = row.querySelector('.mobile-note-title').textContent
       if (!scroller || top + scroller.clientHeight >= scroller.scrollHeight) break
     }
     scroller?.scrollTo({ top: 0, behavior: 'instant' })

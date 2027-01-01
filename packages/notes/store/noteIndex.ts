@@ -2,6 +2,7 @@
 // letter typed into the filter asks the database nothing. Told of the notes
 // that changed (NoteStore.readNoteListing) and read by whoever shows the list.
 
+import { lastChangeOf } from './lastChange'
 import { stripMarkdownInlineFormatting } from '../text/tableOfContentsText'
 
 export interface IndexedNote {
@@ -9,6 +10,8 @@ export interface IndexedNote {
   text: string
   tags: readonly string[]
   updatedAtMs: number
+  /** The newest step its undo takes back, where the app stores them. */
+  lastUndoStep: string | null
 }
 
 /** A note as the list shows it. */
@@ -18,6 +21,9 @@ export interface ListedNote {
   updatedAtMs: number
   /** The line of the text the filter met, where that is not the title. */
   line: string | null
+  /** What was last written in it (lastChange.ts). */
+  lastChange: string
+  tags: readonly string[]
 }
 
 /** What a list calls a note: its first line with anything in it, without its markup. */
@@ -49,8 +55,9 @@ export function parseNoteFilter(query: string): NoteFilter {
 const LINE_LEAD = 24
 const LINE_LENGTH = 160
 
-interface Entry extends IndexedNote {
+interface Entry extends Omit<IndexedNote, 'lastUndoStep'> {
   title: string
+  lastChange: string
   /** The text in lower case, once it was looked through. */
   lowered: string | null
 }
@@ -60,12 +67,12 @@ export class NoteIndex {
   /** Newest first; null once something changed. */
   private ordered: Entry[] | null = null
 
-  set(note: IndexedNote): void {
-    this.entries.set(note.id, { ...note, title: listTitleOf(note.text), lowered: null })
+  set({ lastUndoStep, ...note }: IndexedNote): void {
+    this.entries.set(note.id, { ...note, title: listTitleOf(note.text), lastChange: lastChangeOf(note.text, lastUndoStep), lowered: null })
     this.ordered = null
   }
 
-  get(id: string): IndexedNote | undefined {
+  get(id: string): Pick<IndexedNote, 'text' | 'tags'> | undefined {
     return this.entries.get(id)
   }
 
@@ -85,7 +92,7 @@ export class NoteIndex {
     return this.ordered.flatMap((entry) => {
       if (entry.tags.includes('deleted') !== inTrash) return []
       const met = lineMet(entry, filter)
-      return met === undefined ? [] : [{ id: entry.id, title: entry.title, updatedAtMs: entry.updatedAtMs, line: met }]
+      return met === undefined ? [] : [{ id: entry.id, title: entry.title, updatedAtMs: entry.updatedAtMs, line: met, lastChange: entry.lastChange, tags: entry.tags }]
     })
   }
 }

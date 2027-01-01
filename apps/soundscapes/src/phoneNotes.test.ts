@@ -91,6 +91,24 @@ describe('the phone\'s notes', () => {
     expect(notes.read(id)?.steps.done.steps).toEqual(['z'])
   })
 
+  it('say what was last written in them, as long as their undo steps are of the text they have', () => {
+    const file = path.join(folder(), 'notes.db')
+    const { notes, close } = start(file)
+    const [id] = notes.create(['# One\n\nFirst one. And then'])
+    const lastChange = (of = notes) => of.list('', false)[0].lastChange
+    expect(lastChange()).toBe('And then')
+    notes.save(id, '# One\n\nFirst two. And then', { done: step(JSON.stringify({ changes: [13, [3], 10] })), undone: null })
+    expect(lastChange()).toBe('First two')
+    close()
+    const again = start(file).notes
+    expect(lastChange(again)).toBe('First two')
+    again.save(id, '# One\n\nFirst two. And then', null)
+    expect(lastChange(again)).toBe('And then')
+    // A step nobody can read keeps no list away.
+    again.save(id, 'Whole', { done: step('cut o'), undone: null })
+    expect(lastChange(again)).toBe('Whole')
+  })
+
   it('go to the trash and back, and for good', () => {
     const { notes } = start(':memory:')
     const [a, b] = notes.create(['a', 'b'])
@@ -120,7 +138,7 @@ describe('the phone\'s notes', () => {
           if (kind === 0) ids = [...ids, ...notes.create([`# new ${act}`])]
           else if (kind === 1 && ids.length > 1) { notes.remove(id); ids = ids.filter((one) => one !== id) }
           else if (kind < 4) notes.setTrashed(id, kind === 2)
-          else if (kind === 4) notes.save(id, `${['red', 'blue'][below(2)]} ${act}`, null)
+          else if (kind === 4) notes.save(id, `${['red', 'blue'][below(2)]} ${act}`, below(2) === 0 ? null : { done: step(JSON.stringify({ changes: [below(4), [1]] })), undone: null })
           else notes.list('red', false)
         } catch { /* refused */ }
         asked.failOn = ''

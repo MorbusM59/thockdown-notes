@@ -1,7 +1,7 @@
 import { compareNames } from '@thockdown/visualizer/shared/compareNames'
 import { isArchivedNote, isChapterOnlyNote, isDeletedNote, isExternalNote, type NoteSummary } from '@thockdown/notes/store/noteLifecycle'
 import { noteSearchOf } from '../shared/noteSearch'
-import { buildTagHierarchy, type TagPrimaryGroup } from '../shared/tagHierarchy'
+import { buildTagHierarchy, type TagPrimaryGroup } from '@thockdown/notes/store/tagHierarchy'
 import type { SidebarListSection } from '../shared/sidebarSections'
 
 export interface NoteListInput {

@@ -74,8 +74,8 @@ export function openNotes(db: SqlDatabase, build: string): NotesDatabase {
     const listing = store.readNoteListing(listed)
     if (listing.isWhole) index.clear()
     for (const id of listing.deletedIds) index.remove(id)
-    for (const { record, text, tags } of listing.notes) {
-      if (!record.chapterOnly) index.set({ id: record.id, text, tags, updatedAtMs: record.updatedAtMs })
+    for (const { record, text, tags, lastUndoStep } of listing.notes) {
+      if (!record.chapterOnly) index.set({ id: record.id, text, tags, updatedAtMs: record.updatedAtMs, lastUndoStep })
     }
     listed = listing.revision
     changed = false

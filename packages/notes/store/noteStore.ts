@@ -164,6 +164,13 @@ const SELECT_NOTE_RECORD = `
   FROM notes n
   LEFT JOIN chapters c ON c.chapterNoteId = n.id`;
 
+/** The newest of a note's undo steps, where they lead to its text as it is. */
+const SELECT_LAST_UNDO_STEP = `(
+    SELECT step FROM note_undo_steps
+    WHERE noteId = n.id AND isUndone = 0 AND n.undoChecksum = n.contentChecksum
+    ORDER BY place DESC LIMIT 1
+  )`;
+
 function noteRecordOf(row: NoteRecordRow): NoteRecord {
   return {
     id: row.id,
@@ -540,7 +547,7 @@ export class NoteStore<Database extends SqlDatabase = SqlDatabase> {
   readNoteListing(since?: number): {
     revision: number;
     isWhole: boolean;
-    notes: Array<{ record: NoteRecord; text: string; tags: string[] }>;
+    notes: Array<{ record: NoteRecord; text: string; tags: string[]; lastUndoStep: string | null }>;
     deletedIds: string[];
   } {
     const db = this.requireDb();
@@ -552,10 +559,10 @@ export class NoteStore<Database extends SqlDatabase = SqlDatabase> {
       const args = isWhole ? {} : { since };
 
       const rows = db.prepare(`
-        ${SELECT_NOTE_RECORD.replace('SELECT ', 'SELECT nc.content, ').replace('FROM notes n', 'FROM notes n LEFT JOIN note_content nc ON nc.noteId = n.id')}
+        ${SELECT_NOTE_RECORD.replace('SELECT ', `SELECT nc.content, ${SELECT_LAST_UNDO_STEP} AS lastUndoStep, `).replace('FROM notes n', 'FROM notes n LEFT JOIN note_content nc ON nc.noteId = n.id')}
         ${isWhole ? '' : `WHERE n.id ${changed}`}
         ORDER BY n.updatedAt DESC
-      `).all(args) as Array<NoteRecordRow & { content: string | null }>;
+      `).all(args) as Array<NoteRecordRow & { content: string | null; lastUndoStep: string | null }>;
       const tagsById = new Map<string, string[]>();
       const tagRows = db.prepare(`
         SELECT nt.noteId, t.name FROM note_tags nt JOIN tags t ON t.id = nt.tagId
@@ -574,6 +581,7 @@ export class NoteStore<Database extends SqlDatabase = SqlDatabase> {
           record: noteRecordOf(row),
           text: row.content ?? this.readStoredNoteContent(row.id) ?? '',
           tags: tagsById.get(row.id) ?? [],
+          lastUndoStep: row.lastUndoStep,
         })),
         deletedIds: isWhole ? [] : (db.prepare('SELECT noteId FROM note_changes WHERE revision > @since AND noteId NOT IN (SELECT id FROM notes)')
           .all(args) as Array<{ noteId: string }>).map((row) => row.noteId),

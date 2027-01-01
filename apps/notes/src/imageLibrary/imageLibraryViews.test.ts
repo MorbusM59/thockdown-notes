@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { NoteImageUse, StoredImageSummary } from '@thockdown/notes/images/images'
-import { GENERAL_SECONDARY_NAME } from '../shared/tagHierarchy'
+import { GENERAL_SECONDARY_NAME } from '@thockdown/notes/store/tagHierarchy'
 import { BEFORE_FIRST_SECTION, groupCardsBySection, imagesInView, imageUseCards } from './imageLibraryViews'
 
 const image = (id: string, extra: Partial<StoredImageSummary> = {}): StoredImageSummary => ({

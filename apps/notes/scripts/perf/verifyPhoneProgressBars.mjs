@@ -24,7 +24,7 @@ await runPhoneNotesCheck(5494, async ({ page, check, settle, shot, button, drag,
   await putNote('plan', plain)
   await settle()
   const open = async (title) => {
-    await page.locator('.options-music-song-title', { hasText: title }).first().tap()
+    await page.locator(':is(.options-music-song-title, .mobile-note-title)', { hasText: title }).first().tap()
     await page.locator('.mobile-reader .cm-content').waitFor()
     await toMode('Reader')
     await scroller.waitFor()

@@ -18,7 +18,7 @@ await runPhoneNotesCheck(5396, async ({ page, check, settle, shot, button, drag,
   const top = () => page.evaluate(() => document.querySelector('.mobile-reader .cm-scroller').scrollTop)
   const open = async (title) => {
     await toMode('Editor')
-    await page.locator('.options-music-song-title', { hasText: title }).first().tap()
+    await page.locator(':is(.options-music-song-title, .mobile-note-title)', { hasText: title }).first().tap()
     await text.waitFor()
     await settle(700)
   }

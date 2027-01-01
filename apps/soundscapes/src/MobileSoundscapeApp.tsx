@@ -99,7 +99,7 @@ import { FactoryKeyboards } from './thumbKeyboard/KeyboardPresetBars'
 import { KeyboardSettings } from './thumbKeyboard/KeyboardSettings'
 import { NotesList, NotesListDock } from './NotesList'
 import { DocumentVersions, EditorDock, LibraryDock, LibraryList, NoteContents, ReaderDock, type NoteDockProps } from './NotesTab'
-import { hasChapters, keepNoteView, leaveNote, refreshNotes, reloadOpenNote, saveUnsaved, setKeyboardShown, setSpeedReading, showShelf, setReportedCorner, useNotes } from './noteStore'
+import { hasChapters, keepNoteView, leaveNote, refreshNotes, reloadOpenNote, saveUnsaved, setKeyboardShown, setSpeedReading, showSection, showShelf, setReportedCorner, useNotes } from './noteStore'
 import { DOCK_TOP_ROW_SLOTS } from '@thockdown/visualizer/soundkeeper/dockGrid'
 import { DashboardDock, type PlayPresetRow, DashboardSets, DashboardSoundscapes, CountdownDock } from '@thockdown/visualizer/soundkeeper/Dashboard'
 import type { DockChoice } from '@thockdown/visualizer/soundkeeper/dockPieces'
@@ -136,7 +136,7 @@ import { SidebarFrame } from '@thockdown/interaction/SidebarFrame'
 import { MusicLibraryDock, MusicLibraryPanel, MusicSetIconPicker } from '@thockdown/visualizer/library/MusicLibraryPanel'
 import { closeIconPick, isPickingIconFor, readIconPick, setIconPickQuery, subscribeIconPick, toggleIconPick } from '@thockdown/interaction/iconPicker/iconPick'
 import { DEFAULT_MUSIC_SET_LIST_GROUPING, type MusicSetListGrouping } from '@thockdown/visualizer/shared/musicSetList'
-import { FactoryLayouts, LayoutBar, MobileSectionRow, MobileTabSelector, NoteModes, OptionsPage } from './MobileTabs'
+import { FactoryLayouts, LayoutBar, MobileSectionRow, MobileTabSelector, NoteSections, OptionsPage } from './MobileTabs'
 import type { FontControlsProps } from '@thockdown/interaction/FontControls'
 import { resolveUiFontFamily, UI_FONT_OPTIONS, type UiFontKey } from '@thockdown/look/uiTypography'
 import { FRAME_TURNS, frameTurnClass, setFrameTurn, type FrameTurn } from '@thockdown/interaction/screenFrame'
@@ -309,7 +309,7 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
   // and a file open from it, are read again whenever it comes to be seen:
   // nothing watches the files meanwhile. The Library only reads: the Editor's frame is
   // there for speed reading's row of boxes alone.
-  const { open: openedNote, speedReading, keyboardShown, screenCorner, initialCorner } = useNotes()
+  const { open: openedNote, speedReading, keyboardShown, screenCorner, initialCorner, section: noteSection } = useNotes()
   const inLibrary = tab === 'library'
   const [boxesInLibrary, setBoxesInLibrary] = useState(false)
   if (boxesInLibrary && !(inLibrary && speedReading)) setBoxesInLibrary(false)
@@ -1086,6 +1086,7 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
     }],
   }
 
+  const toggleLandscape = () => setWantsLandscape(!wantsLandscape)
   const noteDock: NoteDockProps = {
     contentsOpen,
     onContentsToggle: () => { setVersionsOpen(false); setContentsOpen((current) => !current) },
@@ -1093,6 +1094,8 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
     onVersionsToggle: () => { setContentsOpen(false); setVersionsOpen((current) => !current) },
     fontOpen: readerFontOpen,
     onFontToggle: () => setReaderFontOpen((current) => !current),
+    landscape: wantsLandscape,
+    onLandscape: noteTurns ? toggleLandscape : null,
   }
 
   const tabFrameRef = useRef<HTMLDivElement | null>(null)
@@ -1159,10 +1162,10 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
                     />
                   )
                   : notesShown ? (openedNote === null ? inLibrary ? <LibraryDock /> : <NotesListDock onNewNote={() => selectTab('editor')} />
-                    : typing ? <KeyboardDock shown={!display.visualizer} split={landscape} onSettings={() => { selectTab('keyboard'); setSettingsFromNote(true) }} />
-                    : noteTab === 'editor' && !speedReading ? <EditorDock {...noteDock} formatsOpen={formatsOpen} onFormatsToggle={() => { setReaderFontOpen(false); setFormatsOpen(!formatsOpen) }} />
+                    : typing ? <KeyboardDock shown={!display.visualizer} split={landscape} note={{ onSettings: () => { selectTab('keyboard'); setSettingsFromNote(true) }, landscape: wantsLandscape, onLandscape: toggleLandscape, onPutAway: () => setKeyboardShown(false) }} />
+                    : noteTab === 'editor' && !speedReading ? <EditorDock {...noteDock} formatsOpen={formatsOpen} onFormatsToggle={() => { setReaderFontOpen(false); setFormatsOpen(!formatsOpen) }} onKeyboard={canType ? () => setKeyboardShown(true) : null} />
                     : <ReaderDock {...noteDock} mode={noteTab ?? 'notes'} onModeSwitch={switchMode} onNoteOpened={() => selectTab('editor')} fullScreen={wantsReaderFull} onFullScreenToggle={toggleReaderFull} />)
-                  : tab === 'keyboard' ? <KeyboardDock shown={!display.visualizer} onSettings={null} />
+                  : tab === 'keyboard' ? <KeyboardDock shown={!display.visualizer} note={null} />
                   : tab === 'layouts' ? <LayoutBar look={looks[look.preset[look.mode]]!} />
                   : tab === 'visualizer' ? <PresetDock kind={VISUALIZER_PRESET_KIND} list={visualizerState.presets} onChange={setVisualizerPresets} pickKind="visualizer" resetTo={NEUTRAL_VISUALIZER_PRESET} />
                   : null
@@ -1215,7 +1218,7 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
             <div className={`mobile-soundscape-shell notes-sidebar${landscape ? ' is-landscape' : ''}${display.reader && readNote ? ` is-reader-full${readerDockShown ? ' is-dock-shown' : ''}` : ''}`} style={questOpen ? { display: 'none' } : undefined}>
               <MobileTabSelector tab={tab} onChange={selectTab} onVisualizer={() => setVisualizerOpen(true)} />
               <MobileSectionRow tab={tab} onChange={selectTab} trailing={infoButton}>{tab === 'layouts' ? <FactoryLayouts looks={looks} modeSwitch={modeSwitch} /> : tab === 'keyboard' ? <FactoryKeyboards />
-                : isNoteTab(tab) ? <NoteModes editing={tab === 'editor'} onEditing={() => selectTab(tab === 'editor' ? 'notes' : 'editor')} landscape={wantsLandscape} onLandscape={openedNote ? () => setWantsLandscape(!wantsLandscape) : null} keyboard={typing} onKeyboard={canType ? () => setKeyboardShown(!keyboardShown) : null} trailing={infoButton} /> : null}</MobileSectionRow>
+                : isNoteTab(tab) ? <NoteSections section={noteSection} onSection={(section) => { selectTab(tab); showSection(section) }} editing={tab === 'editor'} onEditing={() => selectTab(tab === 'editor' ? 'notes' : 'editor')} trailing={infoButton} /> : null}</MobileSectionRow>
               <div className="mobile-tab-frames">
               <div ref={tabFrameRef} className={`mobile-tab-frame${guideOpen ? ' is-covered' : ''}`}>
               {shownNote ? (

@@ -48,8 +48,8 @@ await runPhoneNotesCheck(5394, async ({ page, check, settle, shot, button, start
   }
 
   await addNotes()
-  check('both tabs show the one list', await (async () => { await toMode('Editor'); await settle(); return page.locator('.options-music-song-title', { hasText: 'long' }).last().isVisible() })())
-  await page.locator('.options-music-song-title', { hasText: 'long' }).last().tap()
+  check('both tabs show the one list', await (async () => { await toMode('Editor'); await settle(); return page.locator(':is(.options-music-song-title, .mobile-note-title)', { hasText: 'long' }).last().isVisible() })())
+  await page.locator(':is(.options-music-song-title, .mobile-note-title)', { hasText: 'long' }).last().tap()
   await text.waitFor()
   await settle(900)
   await shot('1-editor')
@@ -175,14 +175,14 @@ await runPhoneNotesCheck(5394, async ({ page, check, settle, shot, button, start
   check('and the list is there again', await button('New note').isVisible())
   await toMode('Reader')
   await settle(300)
-  await page.locator('.options-music-song-title', { hasText: 'book' }).last().tap()
+  await page.locator(':is(.options-music-song-title, .mobile-note-title)', { hasText: 'book' }).last().tap()
   await text.waitFor()
   check('a note tapped in the Reader\'s list opens in the Editor as well', await text.isVisible())
 
   // A list without an empty line in it, one item inside another now and then: item N is on line N.
   await putNote('short', ['# A short list', ...Array.from({ length: 150 }, (_, i) => `${i % 5 === 4 ? '  ' : ''}- Item ${i + 1} of the list`)].join('\n'))
   await button('Back to the list').tap()
-  await page.locator('.options-music-song-title', { hasText: 'short' }).last().tap()
+  await page.locator(':is(.options-music-song-title, .mobile-note-title)', { hasText: 'short' }).last().tap()
   await toReader()
   const item = (line) => Number(/Item (\d+)/.exec(line)?.[1] ?? NaN)
   const itemRead = () => scroller.evaluate((el) => {
@@ -209,7 +209,7 @@ await runPhoneNotesCheck(5394, async ({ page, check, settle, shot, button, start
   await button('Back to the list').tap()
   await settle(500)
   await toMode('Editor')
-  await page.locator('.options-music-song-title', { hasText: 'short' }).last().tap()
+  await page.locator(':is(.options-music-song-title, .mobile-note-title)', { hasText: 'short' }).last().tap()
   await text.waitFor()
   await settle(900)
   const kept = item((await look()).line)

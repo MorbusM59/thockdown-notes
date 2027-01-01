@@ -1,5 +1,5 @@
 import { compareNames } from '@thockdown/visualizer/shared/compareNames'
-import { PROTECTED_TAGS } from '@thockdown/notes/store/tags'
+import { PROTECTED_TAGS } from './tags'
 
 /**
  * The category tree's grouping, for anything that carries an ordered tag
@@ -41,3 +41,9 @@ export function buildTagHierarchy<T>(items: readonly T[], tagsOf: (item: T) => r
     secondary: sorted(secondaryMap).map(([secondaryName, items]) => ({ name: secondaryName, items })),
   }))
 }
+
+/** The order a primary group's contents are shown in: its own, without a divider, before the named ones. */
+export const generalFirst = <T>(secondary: readonly TagSecondaryGroup<T>[]): TagSecondaryGroup<T>[] => [
+  ...secondary.filter((group) => group.name === GENERAL_SECONDARY_NAME),
+  ...secondary.filter((group) => group.name !== GENERAL_SECONDARY_NAME),
+]

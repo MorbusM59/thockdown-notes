@@ -141,7 +141,7 @@ The page draws under both system bars from its first layout: `capacitor.config.t
 ## Layout
 Portrait (`android:screenOrientation` in the manifest): the panel is one
 six-column grid laid out for a phone held upright. The one exception is an open
-NOTE IN LANDSCAPE, which the first button of Notes' section bar asks for
+NOTE IN LANDSCAPE, which a button of its docks and of the keyboard's context bar asks for
 (`wantsLandscape` in `MobileSoundscapeApp.tsx`, by way of `useDisplayMode.ts` and
 `MainActivity.setMode`) and which is a real rotation by Android, unlike the turned
 visualizer: so its home gesture is below the keyboard and the keys are heard and
@@ -373,8 +373,14 @@ it. A tab without sections has a section bar of blanks and the info button.
   The dock's blanks are places kept free.
 - **Visualizer** starts the visualizer; it has no page. Its settings are
   Soundkeeper's Visualization section.
-- **Notes**, for writing: the list of notes, or the open one. A note opens in the
-  Editor; the Editor's button in the section bar is a switch, off being the Reader.
+- **Notes**, for writing: a list of notes, or the open one. Its section bar is full: the
+  lists (`noteSections.ts`: pinned, by date, by category, the Trash; the one shown, or the one the
+  open note is from, is lit, and a tap closes the note), the Editor's switch, off being the
+  Reader, and the info button. A note opens in the Editor. What acts on the open note is in its
+  dock. By date and the Trash list cards, the pinned notes are the same cards in a grid of three,
+  and by category is drawn as the pool's songs are (`NotesList.tsx`). A card says what was last
+  written in the note, read from its newest undo step (`packages/notes/store/lastChange.ts`).
+  Nothing pins a note yet: the section lists those with the tag `pinned`.
 - **Library**, for reading: a list and an open file of its own, always in the
   Reader, never changed from there.
 - **Layouts**, over **Keyboard**: the thumb keyboard's settings, with the keyboard
@@ -462,7 +468,7 @@ the tab. The permissions are kept by `DocumentGrants`, the one owner of them, be
 music's: Android keeps at most 512 for an app, and a folder counts as one.
 
 - `noteLibrary.ts` is the Library's list (pure), `noteStore.ts` the state, `NotesList.tsx`
-  the list of notes, `NotesTab.tsx` the Library's, and the docks.
+  the lists of notes, `NotesTab.tsx` the Library's, and the docks.
 - Pictures and links a library file gives relative to itself work inside the
   picked folder (`packages/notes/reader/besideNote.ts`, which the desktop's
   external notes use too): `noteBeside` and `pictureBeside` in
@@ -508,7 +514,7 @@ music's: Android keeps at most 512 for an app, and a folder counts as one.
   nothing of what it types into: `Keys.tsx` gives it the reader's settings and
   the text, a field's or the Editor's. `KeyboardDock.tsx` puts it under the
   Editor, below a context bar of eight buttons (`KeyboardButtonRow.tsx`; three are
-  placeholders); the third button of Notes' section bar puts it there and takes it away. The bar's first is
+  placeholders); a button of the Editor's dock puts it there, and one in the keyboard's own bar takes it away. The bar's first is
   the "123", which turns the letters to the numbers and back (`keyPage.ts`), as it is
   in the other bars above the keys: a text field's, which has nothing else, and the Keyboard
   tab's presets. Its last one puts the text formats in the others' place, in two
@@ -630,7 +636,8 @@ music's: Android keeps at most 512 for an app, and a folder counts as one.
   `NotesPlugin.java` supply it here.
 - `node apps/notes/scripts/perf/verifyPhoneNotes.mjs` works the Library with
   fingers in a browser, over files of its own, `verifyPhoneNoteList.mjs` the list of
-  notes, its filter and Trash, `verifyPhoneBackup.mjs` the library folder,
+  notes, its filter and Trash, `verifyPhoneNoteSections.mjs` the lists of the section bar and what
+  their cards say, `verifyPhoneBackup.mjs` the library folder,
   `verifyPhoneSending.mjs` sending notes there, the way back, and restoring versions,
   `verifyPhoneTyping.mjs` typing, saving and undo, `verifyPhoneEditor.mjs` the
   Editor, `verifyPhoneKeyboard.mjs` the thumb keyboard, `verifyPhoneFieldKeyboard.mjs` the same in text fields, `verifyPhoneBook.mjs` reads a

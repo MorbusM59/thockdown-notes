@@ -1,7 +1,7 @@
 import { buildNextAutoAssignedId, formatIdWithSigil, isAutoAssignedId, resolveLinkedNoteId } from '@thockdown/notes/store/assignedIds'
 import { applyTextEdits, imageExtensionFor, safeName } from '@thockdown/notes/images/imageFiles'
 import { buildNextAutoImageId, imageReferenceEditsBy, imageReferencesIn, normalizeImageId, withoutCodeSpans } from '@thockdown/notes/images/images'
-import { hierarchyFromTags } from './tagHierarchy'
+import { hierarchyFromTags } from '@thockdown/notes/store/tagHierarchy'
 
 /**
  * The Markdown backup (Options > Data > Markdown): every note and

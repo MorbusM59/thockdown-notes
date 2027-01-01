@@ -7,7 +7,7 @@ import { IMAGE_DRAG_MIME_TYPE, IMAGE_DRAG_TRASHED_MIME_TYPE, isImageTrashed, typ
 import { cssInset, parseImageTitle, type ImageInset } from '@thockdown/notes/images/imageLayout'
 import { armPointerDrag } from '@thockdown/interaction/pointerDrag'
 import { externalImageSrc, useRemoteImagesAllowed } from '@thockdown/notes/images/remoteImages'
-import { buildTagHierarchy } from '../shared/tagHierarchy'
+import { buildTagHierarchy } from '@thockdown/notes/store/tagHierarchy'
 import { groupCardsBySection, imagesInView, imageUseCards, type ImageLibraryView, type ImageUseCard } from './imageLibraryViews'
 import { purgeImage, setImageTrashed, useImageLibrary } from './imageLibraryStore'
 

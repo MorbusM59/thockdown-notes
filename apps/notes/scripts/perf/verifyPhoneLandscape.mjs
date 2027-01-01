@@ -6,13 +6,13 @@
 //   node apps/notes/scripts/perf/verifyPhoneLandscape.mjs [--shots=<directory>]
 import { runPhoneNotesCheck } from './phoneNotesHarness.mjs'
 
-await runPhoneNotesCheck(5493, async ({ page, check, settle, shot, button, tab, addNotes, toMode, isOn, drag, scroller, topText, same, both }) => {
+await runPhoneNotesCheck(5493, async ({ page, keyboardSwitch, check, settle, shot, button, tab, addNotes, toMode, isOn, drag, scroller, topText, same, both }) => {
   // A narrow phone, where a side dock has the least room.
   const upright = { width: 360, height: 804 }
   await page.setViewportSize(upright)
   const onSide = { width: upright.height, height: upright.width }
   const turnButton = page.locator('[aria-label="Landscape"]')
-  const wantsSide = async () => await turnButton.getAttribute('aria-pressed') === 'true'
+  const wantsSide = async () => await turnButton.count() === 1 && await turnButton.getAttribute('aria-pressed') === 'true'
   const turn = async () => {
     await turnButton.tap()
     await page.setViewportSize(await wantsSide() ? onSide : upright)
@@ -43,8 +43,8 @@ await runPhoneNotesCheck(5493, async ({ page, check, settle, shot, button, tab, 
   })
 
   await addNotes()
-  check('without an open note there is nothing to turn', await turnButton.getAttribute('aria-disabled') === 'true')
-  await page.locator('.options-music-song-title', { hasText: 'long' }).first().tap()
+  check('without an open note there is nothing to turn', await turnButton.count() === 0)
+  await page.locator(':is(.options-music-song-title, .mobile-note-title)', { hasText: 'long' }).first().tap()
   await page.locator('.mobile-reader .cm-content').waitFor()
   await settle(700)
   await drag({ x: 200, y: 400 }, { x: 200, y: 150 })
@@ -78,7 +78,7 @@ await runPhoneNotesCheck(5493, async ({ page, check, settle, shot, button, tab, 
 
   await page.touchscreen.tap(between.x + 100, between.y + 100)
   await settle(300)
-  await button('Keyboard').tap()
+  await keyboardSwitch.tap()
   await settle(500)
   await shot('2-keyboard')
   const bars = await page.locator('.mobile-keyboard-dock .sidebar-section-row').boundingBox()
@@ -139,7 +139,7 @@ await runPhoneNotesCheck(5493, async ({ page, check, settle, shot, button, tab, 
   check('and the note is turned again after them', await wantsSide())
   await page.setViewportSize(onSide)
   await settle(500)
-  await button('Keyboard').tap()
+  await keyboardSwitch.tap()
   await button('Back to the list').tap()
   await page.setViewportSize(upright)
   await settle(500)
@@ -147,7 +147,7 @@ await runPhoneNotesCheck(5493, async ({ page, check, settle, shot, button, tab, 
 
   // ---- The Reader ----
 
-  await page.locator('.options-music-song-title', { hasText: 'book' }).first().tap()
+  await page.locator(':is(.options-music-song-title, .mobile-note-title)', { hasText: 'book' }).first().tap()
   await toMode('Reader')
   await scroller.waitFor()
   await settle(900)
@@ -159,9 +159,9 @@ await runPhoneNotesCheck(5493, async ({ page, check, settle, shot, button, tab, 
   await shot('4-reader')
   check('the Reader has the same place between the docks', (await topText()).text === readBefore.text, both(readBefore, await topText()))
   check('with nothing over it or off the screen', (await misplaced()).length === 0 && (await overlapping()).length === 0, [...await misplaced(), ...await overlapping()].join())
-  await turnButton.locator('xpath=following-sibling::*[1]').tap()
+  await page.locator('.mobile-soundscape-shell > .sidebar-section-row [aria-label="Editor"]').tap()
   await settle(700)
-  check('the switch beside the turn changes the mode without turning back', await isOn('Editor') && await page.locator('.is-landscape .cm-content').isVisible())
+  check('the switch in the section bar changes the mode without turning back', await isOn('Editor') && await page.locator('.is-landscape .cm-content').isVisible())
   await toMode('Reader')
   await settle(700)
   await button('Contents of').tap()

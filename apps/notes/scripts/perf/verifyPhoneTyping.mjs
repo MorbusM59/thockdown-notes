@@ -13,7 +13,7 @@ await runPhoneNotesCheck(5395, async ({ page, check, settle, shot, button, start
   const noteText = () => page.evaluate(async () => (await import('/src/noteStore.ts')).readNoteText())
   const open = async (title) => {
     await toMode('Editor')
-    await page.locator('.options-music-song-title', { hasText: title }).first().tap()
+    await page.locator(':is(.options-music-song-title, .mobile-note-title)', { hasText: title }).first().tap()
     await text.waitFor()
     await settle(700)
   }
@@ -119,7 +119,7 @@ await runPhoneNotesCheck(5395, async ({ page, check, settle, shot, button, start
   await keys.type(' two')
   await toList()
   await settle(300)
-  check('and at once when it is left', kept('one two') && await page.locator('.options-music-song-title', { hasText: 'one two' }).count() === 1)
+  check('and at once when it is left', kept('one two') && await page.locator(':is(.options-music-song-title, .mobile-note-title)', { hasText: 'one two' }).count() === 1)
   await open('one two')
   await keys.press('Control+End')
   await keys.type(' three')

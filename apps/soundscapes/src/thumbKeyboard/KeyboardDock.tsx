@@ -16,23 +16,32 @@ import { KeyboardPresetBar } from './KeyboardPresetBars'
 import { useKeyPageButton } from './keyPage'
 import { Keys } from './Keys'
 
+interface NoteActions {
+  /** To the Keyboard tab. */
+  onSettings: () => void
+  landscape: boolean
+  onLandscape: () => void
+  /** Puts the Editor's buttons back in the keyboard's place. */
+  onPutAway: () => void
+}
+
 interface KeyboardDockProps {
   /** Whether nothing is drawn over it, as the visualizer is. */
   shown: boolean
-  /** To the Keyboard tab; null where it stands in it, rather than under a note. */
-  onSettings: (() => void) | null
+  /** What the note it is under gives it to do; null in the Keyboard tab. */
+  note: NoteActions | null
   /** On a screen on its side: a half in each lower corner, the note between them. */
   split?: boolean
 }
 
 /** The bar under a note. Its last button puts the text formats in the other buttons' place and takes them away again. */
-function KeyboardContextBar({ onSettings }: { onSettings: () => void }) {
+function KeyboardContextBar(note: NoteActions) {
   const [formatsShown, setFormatsShown] = useState(false)
   const last: KeyboardButton = { label: 'Text formats', icon: 'fa-paragraph', active: formatsShown, onTap: () => setFormatsShown(!formatsShown) }
-  return formatsShown ? <FormatBar last={last} /> : <UsualBar onSettings={onSettings} last={last} />
+  return formatsShown ? <FormatBar last={last} /> : <UsualBar {...note} last={last} />
 }
 
-function UsualBar({ onSettings, last }: { onSettings: () => void; last: KeyboardButton }) {
+function UsualBar({ onSettings, landscape, onLandscape, onPutAway, last }: NoteActions & { last: KeyboardButton }) {
   const { canUndo } = useEditorActions()
   const keyPage = useKeyPageButton()
   return (
@@ -42,6 +51,8 @@ function UsualBar({ onSettings, last }: { onSettings: () => void; last: Keyboard
         { label: 'Undo', icon: 'fa-rotate-left', dimmed: !canUndo, onTap: undo },
         { label: 'Paste', icon: 'fa-paste', onTap: () => { void paste() } },
         { label: 'Keyboard settings', icon: 'fa-sliders', onTap: onSettings },
+        { label: 'Landscape', icon: 'fa-mobile-screen mobile-landscape-glyph', active: landscape, onTap: onLandscape },
+        { label: 'Keyboard', icon: 'fa-keyboard', active: true, onTap: onPutAway },
       ]}
       last={last}
     />
@@ -57,11 +68,11 @@ function FormatBar({ last }: { last: KeyboardButton }) {
   return <KeyboardButtonRow buttons={buttons} last={last} />
 }
 
-export function KeyboardDock({ shown, onSettings, split = false }: KeyboardDockProps) {
+export function KeyboardDock({ shown, note, split = false }: KeyboardDockProps) {
   return (
     <div className="mobile-keyboard-dock">
       <NotesNotice />
-      {onSettings === null ? <><KeyboardPresetBar /><TypingStrip /></> : <KeyboardContextBar onSettings={onSettings} />}
+      {note === null ? <><KeyboardPresetBar /><TypingStrip /></> : <KeyboardContextBar {...note} />}
       <Keys shown={shown} split={split} />
     </div>
   )

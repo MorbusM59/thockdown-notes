@@ -2,9 +2,9 @@ import { describe, expect, it } from 'vitest'
 import { listTitleOf, NoteIndex, parseNoteFilter } from './noteIndex'
 
 const index = new NoteIndex()
-index.set({ id: 'a', text: '# Trip plan\n\nPack the **red** tent\nand a stove', tags: ['travel'], updatedAtMs: 1 })
-index.set({ id: 'b', text: 'Groceries\n\n- [ ] İ tea\n- [ ] red onions', tags: [], updatedAtMs: 3 })
-index.set({ id: 'c', text: '# Old\nred', tags: ['deleted'], updatedAtMs: 2 })
+index.set({ id: 'a', text: '# Trip plan\n\nPack the **red** tent\nand a stove', tags: ['travel'], updatedAtMs: 1, lastUndoStep: null })
+index.set({ id: 'b', text: 'Groceries\n\n- [ ] İ tea\n- [ ] red onions', tags: [], updatedAtMs: 3, lastUndoStep: null })
+index.set({ id: 'c', text: '# Old\nred', tags: ['deleted'], updatedAtMs: 2, lastUndoStep: null })
 const ids = (query: string, inTrash = false) => index.list(query, inTrash).map(({ id }) => id)
 
 describe('the list of notes', () => {
@@ -37,7 +37,7 @@ describe('the list of notes', () => {
     expect(index.list('trip tent', false)[0].line).toBe('Pack the red tent')
     expect(index.list('onions', false)[0].line).toBe('- [ ] red onions')
     const long = new NoteIndex()
-    long.set({ id: 'l', text: `Title\n${'word '.repeat(50)}needle ${'word '.repeat(50)}`, tags: [], updatedAtMs: 0 })
+    long.set({ id: 'l', text: `Title\n${'word '.repeat(50)}needle ${'word '.repeat(50)}`, tags: [], updatedAtMs: 0, lastUndoStep: null })
     const { line } = long.list('needle', false)[0]
     expect(line).toMatch(/^…word .*needle word/)
     expect(line!.length).toBeLessThan(200)
