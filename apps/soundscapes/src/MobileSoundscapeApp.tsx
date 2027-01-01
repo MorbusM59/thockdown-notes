@@ -22,6 +22,7 @@ import { useNowPlaying } from '@thockdown/visualizer/sound/useNowPlaying'
 import { useOutputDevice } from '@thockdown/visualizer/sound/outputDevice'
 import { useSoundscapeEditor } from '@thockdown/soundscape/soundscapePreview'
 import { useSongPreview } from '@thockdown/visualizer/library/useSongPreview'
+import { useNativeSongPreview } from './nativeSongPreview'
 import { songUrl } from './nativeMusicListening'
 import { soundscapeConfiguration, soundscapeEngine } from '@thockdown/soundscape/SoundscapeEngine'
 import { volumeGain } from '@thockdown/audio/volumeLaw'
@@ -632,7 +633,13 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
   // A deleted song set leaves the schedule rows that held it without one,
   // once the library has been read (before, no set is known yet).
   const musicSets = useNowPlaying((now) => now.musicSets)
-  const { previewSong, previewing } = useSongPreview(tab === 'songs' && !questOpen && !visualizerOpen, songUrl, () => readNowPlaying().levels?.volume ?? 1)
+  const songsShown = tab === 'songs' && !questOpen && !visualizerOpen
+  const previewVolume = () => readNowPlaying().levels?.volume ?? 1
+  // On the phone the song is part of the audition below; only a plain browser plays it in the page.
+  const nativePreview = useNativeSongPreview(nativeSoundscape, songsShown, previewVolume)
+  const pagePreview = useSongPreview(songsShown && nativeSoundscape === null, songUrl, previewVolume)
+  const previewSong = nativeSoundscape === null ? pagePreview.previewSong : nativePreview.previewSong
+  const previewedSong = nativePreview.song
   useEffect(() => {
     if (!libraryLoaded) return
     const known = new Set(musicSets.map((set) => set.slot))
@@ -699,15 +706,16 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
     : null
   const auditionPreset = auditioned?.presetId == null ? null : presets.find((preset) => preset.id === auditioned.presetId) ?? null
   // The native audition holds the regular session without switching either channel.
-  // For a song the page plays the selected library file, so both native lanes are quiet.
-  const auditionKey = useMemo(() => (previewing || editingSoundscapes ? JSON.stringify({
+  // A song previewed is heard plain, as the file is, by itself.
+  const auditionKey = useMemo(() => (previewedSong !== null || editingSoundscapes ? JSON.stringify({
     entryId: tab,
     soundscape: editingSoundscapes ? sessionEntries([{ ...activeSoundscape(editorSoundscape), settings: editorSoundscape.settings }])[0] : null,
     soundscapeVolume: sessionVolume,
     setId: null,
-    musicVolume: 0,
-    stage: JSON.stringify(musicStageOf(activeStage)),
+    musicVolume: previewedSong?.gain ?? 0,
+    stage: JSON.stringify(musicStageOf(previewedSong !== null ? NEUTRAL_SOUNDSTAGE : activeStage)),
     deviceVolume: -1,
+    ...(previewedSong === null ? {} : { song: { id: previewedSong.id, take: previewedSong.take } }),
   }) : auditioned === null ? null : JSON.stringify({
     entryId: auditioned.id,
     soundscape: auditionPreset === null ? null : sessionEntries([auditionPreset])[0],
@@ -716,7 +724,7 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
     musicVolume: volumeGain(auditioned.mix.music),
     stage: scheduleStages[auditioned.stageId] ?? JSON.stringify(musicStageOf(NEUTRAL_SOUNDSTAGE)),
     deviceVolume: auditioned.mix.device ?? -1,
-  })), [previewing, editingSoundscapes, tab, editorSoundscape, sessionVolume, activeStage, auditioned, auditionPreset, scheduleStages])
+  })), [previewedSong, editingSoundscapes, tab, editorSoundscape, sessionVolume, activeStage, auditioned, auditionPreset, scheduleStages])
   const auditioning = auditionKey === null ? null : tab
   useEffect(() => {
     if (!native || auditionKey === null) return

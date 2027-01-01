@@ -89,6 +89,9 @@ run FilterRemovalTest
 # A picked song that cannot be opened stops the music rather than playing another.
 run PickedSongTest
 
+# Leaving a song previewed in the song sets brings regular playback back as it was, a device gone or the timer's end included.
+run SongPreviewTest
+
 # A start with the app in the background, fed less than the deep buffer, is heard (the track's start threshold is ours).
 run DeepStartTest
 

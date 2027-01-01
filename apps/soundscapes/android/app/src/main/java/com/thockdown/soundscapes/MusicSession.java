@@ -130,6 +130,13 @@ final class MusicSession {
      */
     private boolean auditioning = false;
     private ListenerMusic auditionReturn = null;
+    /**
+     * The listener's music PLAYS, held silent and still by an audition with no
+     * music of its own (a soundscape being edited, a song previewed): its lane
+     * is paused, so nothing of the song goes by unheard, and its state stays
+     * playing, so the timer counts on and the screen shows what will return.
+     */
+    private boolean held = false;
 
     private static final class ListenerMusic {
         final Integer songId;
@@ -330,6 +337,7 @@ final class MusicSession {
         PlaybackLog.add("music session: play (renderer " + (renderer != null) + ", paused " + (output != null && output.isPaused()) + ", channel " + channelOn() + ")");
         setStoredStage(stageJson);
         if (!channelOn()) return;
+        takeBackHeld();
         handler.removeCallbacks(endScheduledRun);
         boolean handingOver = handoverFrom != null;
         dropRetiring();
@@ -515,6 +523,7 @@ final class MusicSession {
 
     synchronized void pause() {
         homeRequest++;
+        returnPaused();
         // During the timer's crossfade into a run it is the listener's music that pauses: taken back first.
         if (handoverFrom != null) timerFadeUndone();
         dropRetiring();
@@ -554,6 +563,7 @@ final class MusicSession {
     synchronized void choose(int songId, boolean picked) {
         PlaybackLog.add("music session: choose " + songId + " (renderer " + (renderer != null) + ", channel " + channelOn() + ")");
         if (!channelOn()) return;
+        takeBackHeld();
         dropRetiring();
         // A song chosen replaces the one a background pause released.
         released = null;
@@ -643,6 +653,7 @@ final class MusicSession {
         boolean listeners = !scheduledRun;
         scheduledRun = false;
         released = null;
+        auditionReturn = null;
         close();
         heardId = null;
         // The listener's music ended, and its place with it; a run that ends leaves theirs as it was.
@@ -877,7 +888,14 @@ final class MusicSession {
         if (stage == null) stage = storedStage();
         scheduledStage = stageJson != null ? stageJson : stage;
         if (set == null) {
-            if (output != null && !output.isPaused()) output.setFade(0f, Fades.INSTANT_SEC);
+            if (output == null || output.isPaused()) return;
+            if (scheduledRun) {
+                output.setFade(0f, Fades.INSTANT_SEC);
+                return;
+            }
+            held = true;
+            output.pause();
+            report();
             return;
         }
         if (output == null) {
@@ -898,6 +916,7 @@ final class MusicSession {
             return;
         }
         boolean newSet = !scheduledRun || !set.equals(scheduledSet);
+        held = false;
         scheduledRun = true;
         scheduledSet = set;
         if (newSet) change(() -> scheduledChange(set, true), false, true, Fades.INSTANT_SEC, Fades.SHORT_SEC);
@@ -917,8 +936,31 @@ final class MusicSession {
         ListenerMusic back = auditionReturn;
         auditionReturn = null;
         double fade = Fades.SHORT_SEC;
-        if (back == null || output == null) {
-            if (output == null) return;
+        if (held) {
+            // Held where it was: it carries on from there.
+            held = false;
+            output.enter(fade, null);
+            // A song the pool lost meanwhile gives way to its next pick, as on play.
+            renderer.resume();
+            report();
+            return;
+        }
+        if (output == null) {
+            // What a long pause or the last process left waits for play again.
+            if (back != null) {
+                showReleased(back);
+                warmUp();
+                report();
+            }
+            return;
+        }
+        if (back != null && !back.playing && !scheduledRun && java.util.Objects.equals(back.songId, heardId)) {
+            // Paused, and nothing was played over it.
+            keepPlace(true);
+            report();
+            return;
+        }
+        if (back == null) {
             if (!scheduledRun) {
                 output.setFade(1f, fade);
                 return;
@@ -949,6 +991,24 @@ final class MusicSession {
             output.setFade(1f, fade);
         }
         report();
+    }
+
+    /** The listener starts the music held by an audition: it is theirs from here, and the audition hands nothing back. */
+    private void takeBackHeld() {
+        if (!held) return;
+        held = false;
+        auditionReturn = null;
+    }
+
+    /** Paused during an audition (a control outside the app, the timer): what the audition hands back is paused too. */
+    private void returnPaused() {
+        held = false;
+        if (auditionReturn != null) auditionReturn = new ListenerMusic(auditionReturn.songId, auditionReturn.seconds, false);
+    }
+
+    /** The catalog's entry of the song `id`, or null. */
+    org.json.JSONObject song(int id) {
+        return document().songs().get(id);
     }
 
     /**
@@ -1013,6 +1073,7 @@ final class MusicSession {
             report();
             return;
         }
+        if (auditioning) returnPaused();
         if (output == null || scheduledRun) return;
         pause();
         // A run due takes over paused music.
@@ -1033,7 +1094,7 @@ final class MusicSession {
 
     /** Whether the listener's own music plays: not paused, and not a scheduled run (DeviceVolume). */
     synchronized boolean listenerPlays() {
-        return handoverFrom != null || (output != null && !scheduledRun && !output.isPaused());
+        return handoverFrom != null || held || (output != null && !scheduledRun && !output.isPaused());
     }
 
     /** Whether a scheduled run plays. */
@@ -1131,7 +1192,7 @@ final class MusicSession {
     }
 
     synchronized boolean isPlaying() {
-        return output != null && !output.isPaused();
+        return held || (output != null && !output.isPaused());
     }
 
     /**
@@ -1454,6 +1515,7 @@ final class MusicSession {
 
     private void close() {
         queueJson = "{}";
+        held = false;
         handoverFrom = null;
         for (Retiring old : retiring) closeLater(old.renderer, old.lane);
         retiring.clear();
@@ -1471,7 +1533,7 @@ final class MusicSession {
      * renderer closing late is harmless: its reports are ignored once it is
      * not the current one (open), and its lane goes after it, in order.
      */
-    private static void closeLater(MusicRenderer closing, OutputLane lane) {
+    static void closeLater(MusicRenderer closing, OutputLane lane) {
         CLOSER.execute(() -> {
             closing.close();
             if (lane != null) lane.close();
@@ -1505,7 +1567,7 @@ final class MusicSession {
         long frame = output.playheadFrame();
         double seconds = heardId == null ? 0 : playheadSeconds();
         boolean playing = isPlaying();
-        listener.onHeard(heardId, seconds, frame, output.sampleRate, playing, playing && !AudioOutput.isHalted(), output.heardNanos(frame));
+        listener.onHeard(heardId, seconds, frame, output.sampleRate, playing, playing && !held && !AudioOutput.isHalted(), output.heardNanos(frame));
     }
 
     /** Whether SoundscapeSession was last told the listener's music plays. */

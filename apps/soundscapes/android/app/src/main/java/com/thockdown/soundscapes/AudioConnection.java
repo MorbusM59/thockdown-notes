@@ -113,6 +113,13 @@ final class AudioConnection {
     private boolean focusHeld = false;
     /** The output the listener picked (its device id), or -1 for the system's choice. */
     private int picked = -1;
+    /** What kept the output from being heard when a song preview lifted it (`lend`); null while none did. */
+    private Lent lent = null;
+
+    private static final class Lent {
+        boolean connected;
+        boolean focusLost;
+    }
     private List<Output> outputs = new ArrayList<>();
 
     static synchronized AudioConnection get(Context context) {
@@ -229,6 +236,7 @@ final class AudioConnection {
                 synchronized (this) {
                     focusHeld = true;
                     focusLost = false;
+                    if (lent != null) lent.focusLost = false;
                 }
                 liftIfConnected("focus gained");
                 break;
@@ -289,6 +297,46 @@ final class AudioConnection {
      * whatever the system routes to. Connected again either way.
      */
     void resume(int id) {
+        synchronized (this) {
+            lent = null;
+        }
+        lift(id);
+    }
+
+    /**
+     * A SONG PREVIEWED while the output is not connected is heard all the
+     * same: the tap asked for that very song. The output is only lent to it,
+     * and regular playback, which the tap did not resume, comes back as it
+     * was, halted (`takeBack`).
+     */
+    void lend() {
+        int output;
+        synchronized (this) {
+            if (connected && !focusLost) return;
+            if (lent == null) {
+                lent = new Lent();
+                lent.connected = connected;
+                lent.focusLost = focusLost;
+            }
+            output = picked;
+        }
+        lift(output);
+    }
+
+    /** The preview is over: halted again for what halted it before, unless that has ended meanwhile (the device is back). */
+    void takeBack() {
+        synchronized (this) {
+            if (lent == null) return;
+            connected &= lent.connected;
+            focusLost |= lent.focusLost;
+            lent = null;
+            if (connected && !focusLost) return;
+        }
+        halt(true, "the preview is over");
+        notifyChanged();
+    }
+
+    private void lift(int id) {
         AudioDeviceInfo device = null;
         synchronized (this) {
             picked = -1;
@@ -336,11 +384,12 @@ final class AudioConnection {
                 picked = -1;
                 pickedLost = true;
             }
-            if (!connected && added != null) {
-                for (AudioDeviceInfo device : added) {
-                    if (device.isSink() && isPrivate(device.getType())) resume = true;
-                }
+            boolean back = false;
+            if (added != null) {
+                for (AudioDeviceInfo device : added) if (device.isSink() && isPrivate(device.getType())) back = true;
             }
+            if (back && lent != null) lent.connected = true;
+            resume = back && !connected;
             if (resume) {
                 connected = true;
                 picked = -1;

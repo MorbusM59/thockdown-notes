@@ -686,7 +686,8 @@ final class SoundscapeSession {
         auditionVolume = volume;
         cancelPendingEnd();
         if (entry == null) {
-            if (output != null && !output.isPaused()) output.setFade(0f, Fades.INSTANT_SEC);
+            // Held still rather than played on unheard (MusicSession's `held`).
+            if (output != null) output.pause();
         } else if (output == null) {
             open(entry);
             output.fadeFrom(0f, 1f, Fades.SHORT_SEC);
@@ -719,8 +720,7 @@ final class SoundscapeSession {
         if (regular == Regular.PLAYING && own != null) {
             change(own.configuration, Fades.INSTANT_SEC, Fades.SHORT_SEC, false);
         } else if (regular == Regular.PLAYING) {
-            output.setFade(1f, Fades.SHORT_SEC);
-            output.setVolume(outputVolume(), VOLUME_TIME_CONSTANT_SEC);
+            output.enter(outputVolume(), Fades.SHORT_SEC, null);
         } else if (!output.isPaused()) {
             output.setFade(0f, Fades.INSTANT_SEC);
             main.postDelayed(() -> {

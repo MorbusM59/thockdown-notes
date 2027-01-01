@@ -461,6 +461,11 @@ final class OutputLane {
             // It must be heard now, not after what the device holds.
             output.heardNow();
             fadeToSilence();
+            if (output.haltedNow()) {
+                // Nothing is heard: silent already, rather than faded out once the halt is lifted.
+                silence.cancel();
+                volume = 0f;
+            }
             output.notifyAll();
         }
     }

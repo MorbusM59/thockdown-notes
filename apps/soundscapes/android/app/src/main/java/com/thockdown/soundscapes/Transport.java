@@ -52,6 +52,8 @@ final class Transport {
         if (context != null && app == null) app = context.getApplicationContext();
         // A SETTING comes once per slider step: logged only when its press has a buffer to collapse.
         if (PlaybackLog.isOn() && (intent != Intent.SETTING || AudioOutput.wouldCollapse())) PlaybackLog.add("transport: " + source + " " + intent + (detail.isEmpty() ? "" : " " + detail) + " [" + state(source) + "]");
+        // A song previewed gives way to what a control outside the app asks of regular playback, which that control shows.
+        if (context != null && (source == Source.MEDIA || source == Source.WIDGET) && SongPreview.yieldsTo(intent)) SongPreview.endAudition(context, true);
         boolean connected = context == null || AudioConnection.get(context).isConnected();
         switch (decide(source, intent, connected, AudioOutput.isHalted())) {
             case LIFT_ONLY:

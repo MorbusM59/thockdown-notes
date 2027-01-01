@@ -86,10 +86,17 @@ public class BackgroundAudioPlugin extends Plugin {
         }
     };
 
+    private final SongPreview.Listener previewListener = take -> {
+        JSObject data = new JSObject();
+        data.put("take", take);
+        notifyListeners("previewOver", data);
+    };
+
     @Override
     public void load() {
         session = SoundscapeSession.get(getContext());
         session.setListener(sessionListener);
+        SongPreview.setListener(previewListener);
         getActivity().getOnBackPressedDispatcher().addCallback(getActivity(), backCallback);
     }
 
@@ -105,11 +112,8 @@ public class BackgroundAudioPlugin extends Plugin {
     protected void handleOnDestroy() {
         // An audition is the page's: it ends with it.
         Context context = getContext();
-        Transport.request(context, Transport.Source.SYSTEM, Transport.Intent.AUDITION, "end, page closed", () -> {
-            session.endAudition();
-            MusicSession.get(context).endAudition();
-            DeviceVolume.endAudition(context);
-        });
+        Transport.request(context, Transport.Source.SYSTEM, Transport.Intent.AUDITION, "end, page closed", () -> SongPreview.endAudition(context, false));
+        SongPreview.clearListener(previewListener);
         session.clearListener(sessionListener);
         if (clip != null) clip.cancel();
     }
@@ -178,8 +182,12 @@ public class BackgroundAudioPlugin extends Plugin {
      * everything else (SoundscapeSession.audition, MusicSession.audition).
      * `{ entry }`: `null` ends it; otherwise `{ soundscape: { id, name,
      * configuration } | null, soundscapeVolume, setId | null, musicVolume,
-     * stage }`, the volumes as gains and the stage a MusicStage as JSON.
+     * stage, song: { id, take } | null }`, the volumes as gains and the stage a MusicStage as JSON.
      * Sent again on every edit of the entry; only what changed changes.
+     * `song` is a song of the library previewed by itself (SongPreview) at
+     * `musicVolume` through `stage`, over an entry that plays nothing; its
+     * `take` tells one tap from the next, and comes back in `previewOver`
+     * when the preview ended by itself.
      */
     @PluginMethod
     public void audition(PluginCall call) {
@@ -188,11 +196,7 @@ public class BackgroundAudioPlugin extends Plugin {
             JSONObject entry = data.isNull("entry") ? null : data.getJSONObject("entry");
             Context context = getContext();
             if (entry == null) {
-                Transport.request(context, Transport.Source.APP, Transport.Intent.AUDITION, "end", () -> {
-                    session.endAudition();
-                    MusicSession.get(context).endAudition();
-                    DeviceVolume.endAudition(context);
-                });
+                Transport.request(context, Transport.Source.APP, Transport.Intent.AUDITION, "end", () -> SongPreview.endAudition(context, false));
             } else {
                 JSONObject soundscape = entry.isNull("soundscape") ? null : entry.getJSONObject("soundscape");
                 SoundscapeSession.Entry soundscapeEntry = soundscape == null ? null
@@ -203,11 +207,16 @@ public class BackgroundAudioPlugin extends Plugin {
                 String stage = entry.isNull("stage") ? null : entry.getString("stage");
                 String entryId = entry.optString("entryId", "");
                 float deviceVolume = (float) entry.getDouble("deviceVolume");
+                JSONObject song = entry.isNull("song") ? null : entry.getJSONObject("song");
+                int songId = song == null ? 0 : song.getInt("id");
+                int take = song == null ? 0 : song.getInt("take");
                 Transport.request(context, Transport.Source.APP, Transport.Intent.AUDITION, entryId, () -> {
                     session.audition(soundscapeEntry, soundscapeVolume);
                     MusicSession.get(context).audition(setId, musicVolume, stage);
                     // After the sessions, so it waits for the silence their change fades to.
                     DeviceVolume.audition(context, entryId, deviceVolume);
+                    if (song == null) SongPreview.end(context);
+                    else SongPreview.play(context, songId, take, musicVolume, stage);
                 });
             }
             call.resolve();

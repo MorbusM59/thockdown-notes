@@ -37,7 +37,15 @@ section says so.
   playback: a pick is navigation like next and previous. From silence it starts the mix as play does
   (P1), the soundscape with it; while anything is heard only the song changes.
 - **N2** SONGS previews the tapped library file independently of the pool, channel switches
-  and transport. Another tap replaces the preview. Leaving Songs restores regular playback.
+  and transport. Another tap replaces the preview. Leaving Songs, or the previewed song's end,
+  returns regular playback as it was before the tap, as leaving the editor does (N3): the same song
+  at the same place, playing or paused (Joe, 2027-01-01). Regular playback is held still meanwhile
+  and keeps its state: the timer counts on, and its end during a preview leaves it paused (T3).
+  - An output that disconnects or loses its focus during a preview halts as at any other time, and
+    the return does not lift it: play does.
+  - A song tapped while the output is halted is heard; the return halts regular playback again.
+  - A control outside the app (lock screen, headphones, car, widget) ends the preview and then acts
+    on regular playback, which is what it shows.
 - **N3** SOUNDSCAPES previews the soundscape being edited. Edits are saved. Leaving the editor
   returns to the original playback selection and play state.
 - **N4** A soundscape picked from Android Auto's list switches the soundscape channel in and plays
