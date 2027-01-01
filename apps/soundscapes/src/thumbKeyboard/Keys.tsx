@@ -4,15 +4,26 @@
  * the Editor's text (editorActions.ts). Under the Editor and its settings it
  * is KeyboardDock.tsx's, everywhere else FieldKeyboard.tsx's.
  */
-import { readTextOnScreen, typeKey, typeLetter } from '../editorActions'
+import { applyFormat, readTextOnScreen, redo, typeKey, typeLetter, undo } from '../editorActions'
+import { FORMAT_BUTTONS } from '../formatButtons'
 import { hapticTap } from '../haptics'
-import { pickAccent, readKeyboard, useKeyboard, useNotes } from '../noteStore'
-import { isFieldTyped, readTypedField, typeKeyInField, typeLetterInField } from '../typedField'
+import { pickAccent, readKeyboard, setBarEdit, useKeyboard, useNotes } from '../noteStore'
+import { isFieldTyped, readTypedField, typeKeyInField, typeLetterInField, useTypedField } from '../typedField'
 import { pressFeedback, useKeyFeedback } from './keyFeedback'
+import { isForTextAlone, type SectionRange } from './keyBar'
 import { ThumbKeyboard, type KeyPress, type TypedKey } from './ThumbKeyboard'
 
 const TEXT = { read: readTextOnScreen, typeKey, typeLetter }
 const FIELD = { read: readTypedField, typeKey: typeKeyInField, typeLetter: typeLetterInField }
+
+/** What the key bar's keys do that type nothing. */
+const ACTIONS: ReadonlyMap<string, () => void> = new Map([
+  ['undo', undo],
+  ['redo', redo],
+  ...FORMAT_BUTTONS.map(([name]): [string, () => void] => [name, () => applyFormat(name)]),
+])
+
+const chooseSections = (chosen: SectionRange) => setBarEdit({ chosen })
 
 /** On keys that are there for a field alone, so a key hit as it is left types nothing: a note may stand open out of sight. */
 const pressForField = (pressed: KeyPress) => press(pressed, FIELD)
@@ -20,9 +31,10 @@ const pressForAny = (pressed: KeyPress) => press(pressed, isFieldTyped() ? FIELD
 
 function press(pressed: KeyPress, into: typeof TEXT): TypedKey | null {
   if (pressed.isRepeat) {
-    // Backspace held on is heard for as long as there is something to delete.
+    if (pressed.key === null) return null
+    // A held Backspace is heard for as long as there is something to delete.
     const { length } = into.read()
-    into.typeKey('Backspace')
+    into.typeKey(pressed.key)
     if (into.read().length !== length) pressFeedback(pressed)
     return null
   }
@@ -30,7 +42,10 @@ function press(pressed: KeyPress, into: typeof TEXT): TypedKey | null {
   pressFeedback(pressed)
   if (pressed.key === null) return null
   if (pressed.key.length > 1 || pressed.key === ' ') {
-    into.typeKey(pressed.key)
+    if (into === FIELD && isForTextAlone(pressed.key)) return null
+    const act = ACTIONS.get(pressed.key)
+    if (act) act()
+    else into.typeKey(pressed.key)
     return null
   }
   const letter = into.typeLetter(pressed.key)
@@ -45,13 +60,19 @@ function press(pressed: KeyPress, into: typeof TEXT): TypedKey | null {
 
 /** `shown`: whether nothing is drawn over it, as the visualizer is. `forField`: they never type into the Editor. */
 export function Keys({ shown, forField = false }: { shown: boolean; forField?: boolean }) {
-  const { keyTouchShown, pickedAccents } = useNotes()
-  const { shape, slantedLetters, tapMarks } = useKeyboard()
+  const { keyTouchShown, barEdit, pickedAccents } = useNotes()
+  const { shape, slantedLetters, keyBar, tapMarks } = useKeyboard()
   const takeKeys = useKeyFeedback(shown)
+  const isForField = useTypedField() !== null || forField
   return (
     <ThumbKeyboard
       shape={shape}
       slantedLetters={slantedLetters}
+      bar={keyBar}
+      // A field is typed into whatever the settings are at: its Space, Backspace and Enter stay keys.
+      barEdit={isForField ? null : barEdit}
+      onSectionsChosen={chooseSections}
+      forField={isForField}
       showsTouch={keyTouchShown}
       tapMarks={tapMarks}
       pickedAccents={pickedAccents}

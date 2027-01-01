@@ -1,6 +1,7 @@
 /**
  * THE THUMB KEYBOARD'S SETTINGS, the Keyboard tab: the reader's own presets,
- * then what the active one holds: its shape, what its keys sound like (the
+ * then what the active one holds: its shape, the keys of its key
+ * bar, what its keys sound like (the
  * desktop's Keystroke Sounds, from packages/keystrokes) and what they feel
  * like. The keyboard stays below, with a strip to type in (TypingStrip.tsx),
  * to try each change on; the bars are KeyboardPresetBars.tsx's.
@@ -16,7 +17,8 @@ import { KeystrokeChannelOptions } from '@thockdown/keystrokes/KeystrokeChannelO
 import { KeystrokeMixOptions } from '@thockdown/keystrokes/KeystrokeMixOptions'
 import type { KeystrokeSoundSettings } from '@thockdown/keystrokes/keystrokeSounds'
 import { DEFAULT_HAPTICS, HAPTIC_FEELS, hapticTap, type HapticFeel, type HapticSettings } from '../haptics'
-import { editKeyboard, setKeyboards, setKeyTouchShown, useKeyboard, useNotes } from '../noteStore'
+import { editKeyboard, setBarEdit, setKeyboards, setKeyTouchShown, useKeyboard, useNotes } from '../noteStore'
+import { KeyBarOptions } from './KeyBarOptions'
 import { OwnKeyboards } from './KeyboardPresetBars'
 import { KEYBOARD_KIND } from './keyboardPresets'
 import { KEYBOARD_MEASURES, type KeyboardShape } from './keyboardShape'
@@ -132,6 +134,8 @@ function HapticOptions() {
   )
 }
 
+const endBarEdit = (isOpen: boolean) => { if (!isOpen) setBarEdit(null) }
+
 /** `layoutRadiusPx`: how round the layout's corners are, which the keys' are until they are set. */
 export function KeyboardSettings({ layoutRadiusPx }: { layoutRadiusPx: number }) {
   const { keyboards } = useNotes()
@@ -147,6 +151,7 @@ export function KeyboardSettings({ layoutRadiusPx }: { layoutRadiusPx: number })
         <OptionsFixedSection heading="Your Keyboards" iconClass="fa-star"><OwnKeyboards /></OptionsFixedSection>
         <AccordionGroup>
           <AccordionSection ariaLabel="Shape" heading="Shape" iconClass="fa-keyboard" defaultOpen><ShapeSliders layoutRadiusPx={layoutRadiusPx} /></AccordionSection>
+          <AccordionSection ariaLabel="Key Bar" heading="Key Bar" iconClass="fa-table-columns" onOpenChange={endBarEdit}><KeyBarOptions /></AccordionSection>
           <AccordionSection ariaLabel="Channels" heading="Channels" iconClass="fa-layer-group"><KeystrokeChannelOptions settings={sound} onChange={(channels) => edit({ channels })} /></AccordionSection>
           <AccordionSection ariaLabel="Mix" heading="Mix" iconClass="fa-sliders"><KeystrokeMixOptions settings={sound} onChange={edit} /></AccordionSection>
           <AccordionSection ariaLabel="Haptic Feedback" heading="Haptic Feedback" iconClass="fa-hand-pointer"><HapticOptions /></AccordionSection>

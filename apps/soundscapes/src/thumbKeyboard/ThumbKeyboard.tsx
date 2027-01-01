@@ -17,9 +17,10 @@ import { PRESSED_ATTRIBUTE } from '@thockdown/interaction/pressTracking'
 import { AS_TYPED, type Amendment } from '../typedLetter'
 import { ACCENTS, amendmentFor, charactersAt, faceOf, type PageName, type PickedAccents } from './keyboardKeys'
 import { followDrag, stepLength, type KeyDrag } from './keyDrag'
-import { keyAt, layOutKeyboard, nearestKey, type KeyboardLayout, type PlacedKey } from './keyboardLayout'
+import { keyAt, layOutKeyboard, nearestKey, sectionAt, type KeyboardLayout, type PlacedKey } from './keyboardLayout'
 import type { KeyboardShape } from './keyboardShape'
 import { useTakesTouch } from './takeTouch'
+import { barKey, isForTextAlone, PAGE_KEY, runsOf, sectionsOf, type BarKey, type KeyBar, type SectionRange } from './keyBar'
 import { markTap, touchCircle, type TapMarkSettings } from './tapMarks'
 import './thumbKeyboard.css'
 
@@ -30,18 +31,15 @@ const OFFER_CELL = 9
 /** How often Backspace is typed again while it is held. */
 const REPEAT_MS = 50
 
-type Action = 'page' | 'Backspace' | 'Enter' | ' '
+/** Typed again and again while they are held. */
+const REPEATED: ReadonlySet<string> = new Set(['Backspace', 'ArrowLeft', 'ArrowRight'])
 
-function actionOf({ slot }: PlacedKey): Action | null {
-  if (slot.kind === 'space') return ' '
-  if (slot.kind !== 'corner') return null
-  if (slot.side === 'left') return 'page'
-  return slot.place === 'side' ? 'Backspace' : 'Enter'
-}
+/** What a key other than a letter's does, as a key of the bar. */
+const barKeyOf = ({ slot }: PlacedKey): BarKey | null => (slot.kind === 'letter' ? null : barKey(slot.kind === 'page' ? PAGE_KEY : slot.tap))
 
-/** A key a thumb landed on, or Backspace again while it is held. */
+/** A key a thumb landed on, or the same again while it is held. */
 export interface KeyPress {
-  /** What it types, as a `keydown` names it; null for a key that types nothing. */
+  /** What it types, as a `keydown` names it, or what else it does (keyBar.ts); null for a key that is silent and does nothing to the text. */
   key: string | null
   /** Where it stands, from -1 at the left edge to 1 at the right. */
   across: number
@@ -55,6 +53,8 @@ export interface KeysOnScreen {
   board: HTMLElement
   layout: KeyboardLayout
   presses: readonly KeyPress[]
+  /** Whether its bar is slid on, to choose sections. */
+  isBarEdited: boolean
 }
 
 /** What was typed, for as long as the thumb is on its key. */
@@ -83,9 +83,10 @@ interface Offer {
   at: number
 }
 
-function pressOn({ keys }: KeyboardLayout, index: number, page: PageName): KeyPress {
-  const action = actionOf(keys[index])
-  return { key: charactersAt(page, keys[index].slot)?.tap ?? (action === 'page' ? null : action), across: keys[index].x / 50 - 1, index }
+function pressOn({ keys }: KeyboardLayout, index: number, page: PageName, isBarEdited: boolean): KeyPress {
+  const other = barKeyOf(keys[index])
+  const isSilent = other?.id === PAGE_KEY || (isBarEdited && keys[index].slot.kind === 'bar')
+  return { key: isSilent ? null : charactersAt(page, keys[index].slot)?.tap ?? other?.id ?? null, across: keys[index].x / 50 - 1, index }
 }
 
 /** In the order the thumb passes them: to the right from the left half, to the left from the right one. */
@@ -114,6 +115,12 @@ interface ThumbKeyboardProps {
   shape: KeyboardShape
   /** Whether what is drawn on a turned key turns with it. */
   slantedLetters: boolean
+  bar: KeyBar
+  /** While the bar is given keys: its sections stand apart, a tap chooses one and a slide several, and they type nothing. */
+  barEdit: { readonly chosen: SectionRange | null } | null
+  onSectionsChosen: (sections: SectionRange) => void
+  /** Whether it types into a text field, where some keys of the bar have nothing to do. */
+  forField: boolean
   /** Whether to draw how near a touch must be. */
   showsTouch: boolean
   /** How the places where thumbs landed are marked. */
@@ -127,8 +134,9 @@ interface ThumbKeyboardProps {
   onKeys: (keys: KeysOnScreen) => void
 }
 
-export function ThumbKeyboard({ shape, slantedLetters, showsTouch, tapMarks, pickedAccents, onAccentPicked, onPress, onKeys }: ThumbKeyboardProps) {
-  const layout = useMemo(() => layOutKeyboard(shape), [shape])
+export function ThumbKeyboard({ shape, slantedLetters, bar, barEdit, onSectionsChosen, forField, showsTouch, tapMarks, pickedAccents, onAccentPicked, onPress, onKeys }: ThumbKeyboardProps) {
+  const isBarEdited = barEdit !== null
+  const layout = useMemo(() => layOutKeyboard(shape, isBarEdited ? sectionsOf(bar) : runsOf(bar)), [shape, bar, isBarEdited])
   const [page, setPage] = useState<PageName>('letters')
   // Two presses can come before one render: each types by what the one before it left.
   const pageRef = useRef(page)
@@ -139,6 +147,8 @@ export function ThumbKeyboard({ shape, slantedLetters, showsTouch, tapMarks, pic
   const marksRef = useRef<HTMLDivElement | null>(null)
   /** Where each thumb that is down landed, on a key or beside one. */
   const landingsRef = useRef(new Map<number, { x: number; y: number; missed: PlacedKey | null }>())
+  /** The section each thumb that chooses some began at. */
+  const chosenFromRef = useRef(new Map<number, number>())
   const repeatRef = useRef<{ pointerId: number; timer: number } | null>(null)
 
   const stopRepeat = () => {
@@ -157,8 +167,8 @@ export function ThumbKeyboard({ shape, slantedLetters, showsTouch, tapMarks, pic
   useEffect(() => {
     const board = boardRef.current
     if (!board) return undefined
-    const presses = layout.keys.map((_, index) => pressOn(layout, index, page))
-    const tell = () => onKeysRef.current({ board, layout, presses })
+    const presses = layout.keys.map((_, index) => pressOn(layout, index, page, isBarEdited))
+    const tell = () => onKeysRef.current({ board, layout, presses, isBarEdited })
     // Its first call comes by itself, and one with every change of size. A window that only changes in height moves the board alone.
     const observer = new ResizeObserver(tell)
     observer.observe(board)
@@ -167,7 +177,7 @@ export function ThumbKeyboard({ shape, slantedLetters, showsTouch, tapMarks, pic
       observer.disconnect()
       window.removeEventListener('resize', tell)
     }
-  }, [layout, page])
+  }, [layout, page, isBarEdited])
 
   const landingOf = (event: ReactPointerEvent) => {
     const { width, height } = frameRect(event.currentTarget)
@@ -185,6 +195,12 @@ export function ThumbKeyboard({ shape, slantedLetters, showsTouch, tapMarks, pic
     // A finger's touch is the board's until it lifts; a mouse or a pen let go beside the board would leave its key held.
     if (event.pointerType !== 'touch') event.currentTarget.setPointerCapture(event.pointerId)
     const landing = landingOf(event)
+    if (isBarEdited && landing.index >= 0 && layout.keys[landing.index].slot.kind === 'bar') {
+      const from = sectionAt(layout, landing.x)
+      chosenFromRef.current.set(event.pointerId, from)
+      onSectionsChosen({ from, to: from })
+      return
+    }
     if (landing.index >= 0) pressKey(event, landing)
     const { x, y } = landing
     landingsRef.current.set(event.pointerId, { x, y, missed: landing.index < 0 ? nearestKey(layout.keys, x, y) : null })
@@ -204,16 +220,16 @@ export function ThumbKeyboard({ shape, slantedLetters, showsTouch, tapMarks, pic
     }
     thumbsRef.current.set(event.pointerId, thumb)
     showPressed(index)
-    // Another key typed while Backspace is held ends its run.
+    // Another key typed while one is held ends its run.
     stopRepeat()
-    const pressed = pressOn(layout, index, pageRef.current)
+    const pressed = pressOn(layout, index, pageRef.current, isBarEdited)
     thumb.typed = onPress(pressed)
-    const action = actionOf(key)
-    if (action === 'page') {
+    const action = barKeyOf(key)?.id
+    if (action === PAGE_KEY) {
       pageRef.current = pageRef.current === 'letters' ? 'symbols' : 'letters'
       setPage(pageRef.current)
     }
-    if (action !== 'Backspace') return
+    if (action === undefined || !REPEATED.has(action)) return
     const again = () => {
       onPress({ ...pressed, isRepeat: true })
       if (repeatRef.current) repeatRef.current.timer = window.setTimeout(again, REPEAT_MS)
@@ -237,6 +253,13 @@ export function ThumbKeyboard({ shape, slantedLetters, showsTouch, tapMarks, pic
     return accents && drag?.direction === 'center' ? { letter, accents, at: Math.min(drag.step, accents.length - 1) } : null
   }
   const slide = (event: ReactPointerEvent) => {
+    const chosenFrom = chosenFromRef.current.get(event.pointerId)
+    if (chosenFrom !== undefined) {
+      const at = sectionAt(layout, landingOf(event).x)
+      const [from, to] = [Math.min(chosenFrom, at), Math.max(chosenFrom, at)]
+      if (from !== barEdit?.chosen?.from || to !== barEdit.chosen.to) onSectionsChosen({ from, to })
+      return
+    }
     const thumb = thumbsRef.current.get(event.pointerId)
     if (!thumb) return
     const { x, y } = frameDelta(event.clientX - thumb.x, event.clientY - thumb.y)
@@ -256,6 +279,7 @@ export function ThumbKeyboard({ shape, slantedLetters, showsTouch, tapMarks, pic
   }
 
   const end = (event: ReactPointerEvent, lifted: boolean) => {
+    if (chosenFromRef.current.delete(event.pointerId)) return
     const landing = landingsRef.current.get(event.pointerId)
     landingsRef.current.delete(event.pointerId)
     if (landing && marksRef.current) markTap(marksRef.current, tapMarks, landing)
@@ -294,27 +318,28 @@ export function ThumbKeyboard({ shape, slantedLetters, showsTouch, tapMarks, pic
         {layout.keys.map((key, index) => {
           const characters = charactersAt(page, key.slot)
           const face = characters && faceOf(characters)
-          const action = actionOf(key)
+          const other = barKeyOf(key)
+          const { slot } = key
+          const isOnBar = slot.kind === 'bar'
+          const isChosen = isOnBar && barEdit?.chosen != null && slot.first >= barEdit.chosen.from && slot.first <= barEdit.chosen.to
           const [label, icon] =
             characters ? [characters.tap, null]
-              : action === 'page' ? (page === 'letters' ? ['Numbers and symbols', '123'] : ['Letters', 'ABC'])
-              : action === 'Backspace' ? ['Backspace', <span key="icon" className="fa-solid fa-delete-left" aria-hidden="true" />]
-              : action === 'Enter' ? ['Enter', <span key="icon" className="fa-solid fa-arrow-turn-down fa-rotate-90" aria-hidden="true" />]
-              : ['Space', null]
+              : other?.id === PAGE_KEY && page !== 'letters' ? ['Letters', 'ABC']
+              : [other?.name, other?.icon ? <span key="icon" className={`fa-solid ${other.icon}`} aria-hidden="true" /> : other?.face]
           return (
             <span
               key={index}
               role="button"
               aria-label={label}
-              className={`ui-btn thumb-key is-${key.slot.kind}`}
+              className={`ui-btn thumb-key is-${slot.kind}${isChosen ? ' is-active' : ''}${isOnBar && forField && isForTextAlone(slot.tap) ? ' is-idle' : ''}`}
               style={{
-                left: `${key.x - key.stretch - key.halfHeight}%`,
+                left: `${key.x - key.halfWidth}%`,
                 top: `${key.y - key.halfHeight}cqw`,
-                width: `${2 * (key.stretch + key.halfHeight)}%`,
+                width: `${2 * key.halfWidth}%`,
                 height: `${2 * key.halfHeight}cqw`,
                 rotate: `${key.turn}deg`,
-                borderRadius: shape.radius === null ? undefined : shape.radius,
-                fontSize: `${2 * key.halfHeight * shape.letterSize * (characters ? 1 : action === 'page' ? 0.65 : 0.8)}cqw`,
+                borderRadius: shape.radius === null || isOnBar ? undefined : shape.radius,
+                fontSize: `${2 * key.halfHeight * shape.letterSize * (characters ? 1 : (other?.face?.length ?? 0) > 1 ? 0.65 : 0.8)}cqw`,
               }}
             >
               {face ? (
@@ -326,7 +351,8 @@ export function ThumbKeyboard({ shape, slantedLetters, showsTouch, tapMarks, pic
             </span>
           )
         })}
-        {showsTouch ? layout.keys.map((key, index) => (
+        <span className="thumb-key-bar" style={{ left: `${layout.barFrame.x}%`, top: `${layout.barFrame.y}cqw`, width: `${layout.barFrame.width}%`, height: `${layout.barFrame.height}cqw` }} aria-hidden="true" />
+        {showsTouch ? layout.keys.filter(({ slot }) => slot.kind !== 'bar').map((key, index) => (
           <span
             key={`touch-${index}`}
             className="thumb-key-touch"

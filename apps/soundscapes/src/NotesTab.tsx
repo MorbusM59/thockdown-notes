@@ -20,8 +20,8 @@ import { DEFAULT_READER_FONT, readerFontControls } from '@thockdown/notes/reader
 import { formatClock } from '@thockdown/notes/speedReading/speedReadingPace'
 import { DEFAULT_SPEED_READING_SETTINGS, SPEED_READING_ROW_WIDTH_MAX, SPEED_READING_ROW_WIDTH_MIN } from '@thockdown/notes/speedReading/speedReadingSettings'
 import { getSpeedReadingDisplay, getSpeedReadingSettings, subscribeSpeedReadingDisplay } from '@thockdown/notes/speedReading/speedReadingStore'
-import type { SelectionFormats } from '@thockdown/notes/editor/selectionFormats'
-import { applyFormat, copy, cut, paste, redo, undo, useEditorActions, useSelectionFormats, type FormatName } from './editorActions'
+import { applyFormat, copy, cut, paste, redo, undo, useEditorActions, useSelectionFormats } from './editorActions'
+import { FORMAT_BUTTONS } from './formatButtons'
 import type { NoteTab } from './mobileTabList'
 import { SINGLE_FILES, findNote, shownFolderOf, type NoteEntry, type NoteGroup } from './noteLibrary'
 import { sayWhen } from './libraryFolder'
@@ -340,24 +340,6 @@ export function ReaderDock({ mode, onModeSwitch, onNoteOpened, fullScreen, onFul
     </div>
   )
 }
-
-const FORMAT_BUTTONS: readonly (readonly [name: FormatName, label: string, icon: string, isOn?: (formats: SelectionFormats) => boolean])[] = [
-  ['bold', 'Bold', 'fa-bold', (on) => on.bold],
-  ['italic', 'Italic', 'fa-italic', (on) => on.italic],
-  ['strikethrough', 'Strikethrough', 'fa-strikethrough', (on) => on.strikethrough],
-  ['inlineCode', 'Inline code', 'fa-code', (on) => on.inlineCode],
-  ['link', 'Link', 'fa-link'],
-  ['heading1', 'Heading 1', 'fa-heading', (on) => on.headingLevel === 1],
-  ['heading2', 'Heading 2', 'fa-heading', (on) => on.headingLevel === 2],
-  ['heading3', 'Heading 3', 'fa-heading', (on) => on.headingLevel === 3],
-  ['blockquote', 'Blockquote', 'fa-quote-left', (on) => on.blockquote],
-  ['codeBlock', 'Code block', 'fa-terminal', (on) => on.codeBlock],
-  ['bulletedList', 'Bulleted list', 'fa-list', (on) => on.bulletedList],
-  ['numberedList', 'Numbered list', 'fa-list-ol', (on) => on.numberedList],
-  ['checklist', 'Checklist', 'fa-square-check', (on) => on.checklist],
-  ['table', 'Table', 'fa-table', (on) => on.table],
-  ['horizontalRule', 'Horizontal rule', 'fa-window-minimize'],
-]
 
 /** The text formats, folded out above the row; pressed in is what the caret is in. */
 function FormatButtons() {

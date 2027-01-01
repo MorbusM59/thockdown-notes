@@ -6,6 +6,7 @@
 
 .thumb-keyboard-board {
   position:            relative;
+  isolation:           isolate;
   touch-action:        none;
   user-select:         none;
   -webkit-user-select: none;
@@ -24,6 +25,38 @@
   line-height:     1;
   transition:      none;
   pointer-events:  none;
+}
+
+/* The frame round the key bar's keys, drawn as a section row's (sidebarFrame.css), behind them. */
+.thumb-key-bar {
+  position:       absolute;
+  z-index:        -1;
+  box-sizing:     border-box;
+  background:     #FFFFFF66;
+  border:         1px solid var(--btn-border-default);
+  border-radius:  var(--border-radius-small);
+  box-shadow:     var(--box-shadow-regular-light);
+  pointer-events: none;
+}
+
+/* A key with nothing to do where the keyboard types now. */
+.thumb-keyboard .thumb-key.is-idle {
+  opacity: 0.35;
+}
+
+/* What a character of the key bar looks like on its button. */
+.mobile-bar-key-face {
+  font-size:   calc(18px * var(--ui-font-scale));
+  font-weight: 600;
+  line-height: 1;
+}
+
+.mobile-bar-hint {
+  min-height: 2.6em;
+  margin:     0;
+  font-size:  calc(12px * var(--ui-font-scale));
+  line-height: 1.3;
+  text-align: center;
 }
 
 /* As large as its key, for a second character in a corner of it. */

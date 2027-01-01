@@ -3,16 +3,18 @@
  *
  * Each thumb has a half: three rows of keys along lines that run from its side
  * of the screen to the middle, turned by the slope and bent. The right half
- * mirrors the left. Below the letters stand the space key, in the middle, and
- * two keys in each corner, of which the left one at the side is left out: it was
- * Shift's, and is free.
+ * mirrors the left. The KEY BAR (keyBar.ts) lies flat below them, whatever
+ * their shape. The key to the other page stands just above it, where the
+ * letters leave it room, unless the bar has one.
  *
  * Three things about a key are apart from each other: where its middle is, how
  * large it is drawn, and how near its middle a touch must be. Neither size has
- * a say in where a key stands, and drawn keys may overlap. Lengths are percent
+ * a say in where a key stands, and drawn keys may overlap. The bar's keys are
+ * touched as they are drawn, with no space between them. Lengths are percent
  * of the keyboard's width, x to the right and y down. A key is known by its
  * slot: what it types is keyboardKeys.ts's.
  */
+import { BAR_SECTIONS, PAGE_KEY, type BarRun } from './keyBar'
 import type { KeyboardShape } from './keyboardShape'
 
 export type Side = 'left' | 'right'
@@ -20,8 +22,8 @@ export type Side = 'left' | 'right'
 /** `line` counts from the one furthest from the corner (0 to 2), `place` from the screen's side; the last line has one key less. */
 export type KeySlot =
   | { kind: 'letter'; side: Side; line: number; place: number }
-  | { kind: 'corner'; side: Side; place: 'side' | 'bottom' }
-  | { kind: 'space' }
+  | { kind: 'page' }
+  | { kind: 'bar' } & BarRun
 
 /** What a touch needs to know of a key. */
 export interface TouchPlace {
@@ -35,7 +37,8 @@ export interface TouchPlace {
 
 export interface PlacedKey extends TouchPlace {
   readonly slot: KeySlot
-  /** From its middle to its edge as it is drawn, its `stretch` aside. */
+  /** From its middle to its edges as it is drawn. */
+  readonly halfWidth: number
   readonly halfHeight: number
   /** Clockwise, in degrees, about its middle. */
   readonly turn: number
@@ -44,6 +47,8 @@ export interface PlacedKey extends TouchPlace {
 export interface KeyboardLayout {
   readonly keys: readonly PlacedKey[]
   readonly height: number
+  /** The frame the bar's keys stand in, by its upper left corner. */
+  readonly barFrame: { readonly x: number; readonly y: number; readonly width: number; readonly height: number }
 }
 
 export const LINE_KEYS: readonly number[] = [5, 5, 4]
@@ -55,6 +60,8 @@ const HALF_RISE = 55
 const LEAST_PITCH = 5
 /** What is left free above the highest key. */
 const TOP_ROOM = 1.5
+/** The bar's keys, the frame round them, what is free beside it, and below it, where Android's swipe to the home screen begins. */
+const BAR = { keyHeight: 10.5, gap: 1, frame: 1, beside: 2, below: 2.5 }
 
 interface Point { x: number; y: number }
 interface Letter extends Point { line: number; place: number; turn: number }
@@ -121,65 +128,78 @@ const fittingHalf = (shape: KeyboardShape): Half => {
     ?? letterHalf(shape, least, 0)
 }
 
-/** How far up the letters must go (0 or less) to be `apart` from a key, above it or beside it. */
-const liftOver = (letters: readonly Point[], apart: number, key: Point, stretch = 0) => smallest([0, ...letters.map((letter) => {
-  const beside = Math.max(0, Math.abs(letter.x - key.x) - stretch)
+/** How far up the letters must go (0 or less) to be `apart` from a key beside or below them. */
+const liftOver = (letters: readonly Point[], apart: number, key: Point) => smallest([0, ...letters.map((letter) => {
+  const beside = Math.abs(letter.x - key.x)
   return beside >= apart ? 0 : key.y - letter.y - Math.sqrt(apart * apart - beside * beside)
 })])
 
-/** The corner's two, one up the side and one along the bottom: where the letters go up least for them, and with room to spare if there is any. */
-function roomiestCorner(letters: readonly Letter[], apart: number, edge: number, space: Point & { stretch: number }) {
-  const liftOverSpace = liftOver(letters, apart, space, space.stretch)
-  let best = { score: -Infinity, lift: 0, side: space as Point, bottom: space as Point }
-  for (let degrees = 0; degrees <= 90; degrees += 3) {
-    const angle = (degrees * Math.PI) / 180
-    for (let share = 1; share <= 1.5; share += 0.1) {
-      const side = { x: edge, y: -share * apart * Math.sin(angle) }
-      const bottom = { x: edge + share * apart * Math.cos(angle), y: 0 }
-      const toSpace = Math.min(fromMiddle(bottom, space), fromMiddle(side, space))
-      if (toSpace < apart) continue
-      const lift = Math.min(liftOverSpace, liftOver(letters, apart, side), liftOver(letters, apart, bottom))
-      const room = smallest([share * apart, toSpace, ...letters.flatMap(({ x, y }) => [side, bottom].map((key) => Math.hypot(x - key.x, y + lift - key.y)))])
-      const score = lift + room / 4
-      if (score > best.score) best = { score, lift, side, bottom }
-    }
+/** Where the page key stands in the letters' lowest row, from the left side to the middle: where they go up least for it, and with room to spare if there is any. */
+function roomForPageKey(letters: readonly Point[], apart: number, edge: number): { lift: number; x: number } {
+  let best = { score: -Infinity, lift: 0, x: edge }
+  for (let x = edge; x <= HALF_WIDTH; x += 1) {
+    const lift = liftOver(letters, apart, { x, y: 0 })
+    const room = smallest([1.5 * apart, ...letters.map((letter) => Math.hypot(letter.x - x, letter.y + lift))])
+    const score = lift + room / 4
+    if (score > best.score + 1e-6) best = { score, lift, x }
   }
   return best
 }
 
-export function layOutKeyboard(shape: KeyboardShape): KeyboardLayout {
+const mirrored = <At extends Point>(at: At): At => ({ ...at, x: 100 - at.x })
+
+export function layOutKeyboard(shape: KeyboardShape, bar: readonly BarRun[]): KeyboardLayout {
   const { letters, pitch } = fittingHalf(shape)
-  // As far apart as the keys of a line, the others are never nearer to anything than two letters are.
-  const edge = shape.edgeGap
-  const space = { x: 50, y: 0, stretch: Math.min(pitch * 0.75, HALF_WIDTH - edge - 2 * pitch) }
-  const { lift, side, bottom } = roomiestCorner(letters, pitch, edge, space)
-  const left = letters.map((key) => ({ ...key, y: key.y + lift }))
+  const hasPageKey = !bar.some(({ tap }) => tap === PAGE_KEY)
+  // As far from the letters as the keys of a line are from each other.
+  const page = hasPageKey ? roomForPageKey([...letters, ...letters.map(mirrored)], pitch, shape.edgeGap) : { lift: 0, x: 0 }
+  const left = letters.map((key) => ({ ...key, y: key.y + page.lift }))
 
   // The circles of the two nearest keys meet at a touch of 1.
   const touch = (Math.min(pitch, nearestTwo(left)) / 2) * shape.touch
-  const halfHeight = shape.keySize / 2
-  const key = (slot: KeySlot, { x, y }: Point, { stretch = 0, turn = 0 }: { stretch?: number; turn?: number } = {}): PlacedKey => ({ slot, x, y, stretch, turn, halfHeight, touch })
-  const mirrored = ({ x, y }: Point): Point => ({ x: 100 - x, y })
+  const half = shape.keySize / 2
+  const key = (slot: KeySlot, { x, y }: Point, turn = 0): PlacedKey => ({ slot, x, y, stretch: 0, turn, halfWidth: half, halfHeight: half, touch })
+
+  // The letters' circles end above the bar.
+  const frame = { x: BAR.beside, y: pitch / 2 + 1, width: 100 - 2 * BAR.beside, height: BAR.keyHeight + 2 * BAR.frame }
+  const sectionWidth = (frame.width - 2 * BAR.frame) / BAR_SECTIONS
   const placed = [
     ...left.flatMap((letter) => [
-      key({ kind: 'letter', side: 'left', line: letter.line, place: letter.place }, letter, { turn: letter.turn }),
-      key({ kind: 'letter', side: 'right', line: letter.line, place: letter.place }, mirrored(letter), { turn: -letter.turn }),
+      key({ kind: 'letter', side: 'left', line: letter.line, place: letter.place }, letter, letter.turn),
+      key({ kind: 'letter', side: 'right', line: letter.line, place: letter.place }, mirrored(letter), -letter.turn),
     ]),
-    ...([['side', side], ['bottom', bottom]] as const).flatMap(([place, at]) => [
-      ...(place === 'bottom' ? [key({ kind: 'corner', side: 'left', place }, at)] : []),
-      key({ kind: 'corner', side: 'right', place }, mirrored(at)),
-    ]),
-    key({ kind: 'space' }, space, { stretch: space.stretch }),
+    ...(hasPageKey ? [key({ kind: 'page' }, { x: page.x, y: 0 })] : []),
+    ...bar.map((run): PlacedKey => {
+      const halfWidth = (run.count * sectionWidth) / 2
+      return {
+        slot: { kind: 'bar', ...run },
+        x: frame.x + BAR.frame + run.first * sectionWidth + halfWidth,
+        y: frame.y + frame.height / 2,
+        // Its middle is as wide as it is, and a touch belongs to the nearest: so each has all of its rectangle, and no more.
+        stretch: halfWidth,
+        touch: BAR.keyHeight / 2,
+        turn: 0,
+        halfWidth: halfWidth - BAR.gap / 2,
+        halfHeight: BAR.keyHeight / 2,
+      }
+    }),
   ]
 
-  const foot = Math.max(edge, pitch / 2 + 1)
-  const top = smallest(placed.map(({ y, turn }) => {
+  const top = smallest(placed.map(({ y, turn, halfHeight }) => {
     const angle = (turn * Math.PI) / 180
     return y - Math.max(pitch / 2, halfHeight * (Math.abs(Math.cos(angle)) + Math.abs(Math.sin(angle))))
   }))
-  const height = foot - top + TOP_ROOM
-  return { height, keys: placed.map((one) => ({ ...one, y: one.y + height - foot })) }
+  const down = TOP_ROOM - top
+  return {
+    height: frame.y + frame.height + BAR.below + down,
+    keys: placed.map((one) => ({ ...one, y: one.y + down })),
+    barFrame: { ...frame, y: frame.y + down },
+  }
 }
+
+/** The section of the bar at `x`, the nearest one beside it. */
+export const sectionAt = ({ barFrame: { x: left, width } }: KeyboardLayout, x: number): number =>
+  Math.max(0, Math.min(BAR_SECTIONS - 1, Math.floor(((x - left - BAR.frame) / (width - 2 * BAR.frame)) * BAR_SECTIONS)))
 
 /** The key a touch that landed on none came nearest to, by how much it missed its circle. */
 export function nearestKey<Key extends TouchPlace>(keys: readonly Key[], x: number, y: number): Key {

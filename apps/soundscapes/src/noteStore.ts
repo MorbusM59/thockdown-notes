@@ -44,6 +44,7 @@ import { loadTab } from './mobileTabList'
 import { readStored, writeStored } from './storedText'
 import { activePreset, editActivePreset } from '@thockdown/interaction/presetList'
 import { sanitizePickedAccents, type PickedAccents } from './thumbKeyboard/keyboardKeys'
+import type { SectionRange } from './thumbKeyboard/keyBar'
 import { KEYBOARD_KIND, keyboardPresetsFrom, sanitizeKeyboardPresets, type KeyboardPresets, type KeyboardSettings } from './thumbKeyboard/keyboardPresets'
 
 export interface OpenNote {
@@ -98,6 +99,8 @@ export interface NotesState {
   keystrokesMuted: boolean
   /** Whether the keyboard draws how near its keys a touch must be, while that is being set. */
   keyTouchShown: boolean
+  /** While the key bar's sections are given keys: those chosen for the next one, null before any is. Null while they are not. */
+  barEdit: { readonly chosen: SectionRange | null } | null
   /** The accented letter last picked on each letter's key. */
   pickedAccents: PickedAccents
   /** The picked folders being read for the first time. */
@@ -199,6 +202,7 @@ let state: NotesState = {
   keyboards: storedKeyboards(),
   keystrokesMuted: load(KEYSTROKES_MUTED_KEY) === true,
   keyTouchShown: false,
+  barEdit: null,
   pickedAccents: sanitizePickedAccents(load(PICKED_ACCENTS_KEY)),
   reading: [],
   notice: null,
@@ -1147,4 +1151,5 @@ export const pickAccent = (letter: string, accent: string): void => {
   if (state.pickedAccents[letter] !== accent) publish({ pickedAccents: { ...state.pickedAccents, [letter]: accent } })
 }
 export const setKeyTouchShown = (keyTouchShown: boolean): void => publish({ keyTouchShown })
+export const setBarEdit = (barEdit: NotesState['barEdit']): void => publish({ barEdit })
 export const setKeystrokesMuted = (keystrokesMuted: boolean): void => publish({ keystrokesMuted })

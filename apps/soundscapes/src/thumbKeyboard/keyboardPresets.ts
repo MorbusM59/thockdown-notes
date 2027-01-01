@@ -8,6 +8,7 @@ import { emptyPresetList, presetsOf, sanitizePresetList, type Preset, type Prese
 import { FACTORY_KEYSTROKE_SOUNDS, KEYSTROKE_SOUND_KIND, NEUTRAL_KEYSTROKE_SOUND, sanitizeKeystrokeSoundPreferences, type KeystrokeSoundSettings } from '@thockdown/keystrokes/keystrokeSounds'
 import { sanitizeHaptics, type HapticSettings } from '../haptics'
 import { sanitizeKeyboardShape, type KeyboardShape } from './keyboardShape'
+import { sanitizeKeyBar, type KeyBar } from './keyBar'
 import { sanitizeTapMarks, type TapMarkSettings } from './tapMarks'
 
 /** Never changed in place: a part that did not change stays the same object, which is what its readers go by. */
@@ -16,6 +17,7 @@ export interface KeyboardSettings {
   shape: KeyboardShape
   /** Whether the letters turn with their keys. */
   slantedLetters: boolean
+  keyBar: KeyBar
   /** How a landed thumb is marked. */
   tapMarks: TapMarkSettings
   haptics: HapticSettings
@@ -23,9 +25,10 @@ export interface KeyboardSettings {
 
 type Board = Omit<KeyboardSettings, 'sound'>
 
-const sanitizeBoard = ({ shape, slantedLetters, tapMarks, haptics }: Partial<Record<keyof Board, unknown>>): Board => ({
+const sanitizeBoard = ({ shape, slantedLetters, keyBar, tapMarks, haptics }: Partial<Record<keyof Board, unknown>>): Board => ({
   shape: sanitizeKeyboardShape(shape),
   slantedLetters: slantedLetters !== false,
+  keyBar: sanitizeKeyBar(keyBar),
   tapMarks: sanitizeTapMarks(tapMarks),
   haptics: sanitizeHaptics(haptics),
 })
@@ -55,7 +58,7 @@ export const NEUTRAL_KEYBOARD: KeyboardSettings = { sound: NEUTRAL_KEYSTROKE_SOU
 export const sanitizeKeyboardPresets = (stored: unknown): KeyboardPresets => sanitizePresetList(KEYBOARD_KIND, stored)
 
 /** What was stored while the sounds alone were presets, each part by itself; null where nothing was. */
-export type KeyboardPartsBefore = Record<'sounds' | keyof Board, unknown>
+export type KeyboardPartsBefore = Record<'sounds' | Exclude<keyof Board, 'keyBar'>, unknown>
 
 /**
  * The presets of a reader who set the keyboard while it had one shape and one

@@ -124,7 +124,7 @@ function insert(into: TextField, text: string): number | null {
   return edit(into, [{ from, to, insert: text }], 'insertText', from + text.length) ? from : null
 }
 
-/** A key by its name in a `keydown`: Space, Backspace or Enter, which leaves a field that does nothing else with it. */
+/** A key by its name in a `keydown`: Space, an arrow, Backspace or Enter, which leaves a field that does nothing else with it. */
 export function typeKeyInField(key: string): void {
   const into = focused()
   if (!into) return
@@ -134,8 +134,14 @@ export function typeKeyInField(key: string): void {
   }
   if (taken(into, key)) return
   if (key === 'Enter') into.blur()
-  if (key !== 'Backspace') return
   const { from, to } = selectionOf(into)
+  if (key === 'ArrowLeft' || key === 'ArrowRight') {
+    const caret = from < to ? (key === 'ArrowLeft' ? from : to)
+      : key === 'ArrowLeft' ? from - ([...into.value.slice(0, from)].at(-1)?.length ?? 0)
+      : to + ([...into.value.slice(to)][0]?.length ?? 0)
+    into.setSelectionRange(caret, caret)
+  }
+  if (key !== 'Backspace') return
   const start = from < to ? from : from - ([...into.value.slice(0, from)].at(-1)?.length ?? 0)
   if (start < to) edit(into, [{ from: start, to, insert: '' }], 'deleteContentBackward', start)
 }

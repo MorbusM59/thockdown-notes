@@ -3,12 +3,16 @@ import { isCanonicalInternalText } from '@thockdown/notes/text/TextPolicy'
 import { AS_TYPED } from '../typedLetter'
 import { ACCENTS, amendmentFor, charactersAt, faceOf, KEY_PAGES, sanitizePickedAccents } from './keyboardKeys'
 import { DRAG_START_PX, followDrag, stepLength } from './keyDrag'
-import { keyAt, layOutKeyboard, nearestKey, LINE_KEYS, type KeyboardLayout, type PlacedKey } from './keyboardLayout'
+import { keyAt, layOutKeyboard as layOut, nearestKey, sectionAt, LINE_KEYS, type KeyboardLayout, type PlacedKey } from './keyboardLayout'
+import { assignSections, BAR_KEYS, DEFAULT_KEY_BAR, runsOf, sanitizeKeyBar, type KeyBar } from './keyBar'
 import { sanitizeTapMarks } from './tapMarks'
 import touchCases from './keyTouchCases.json'
 import { KEYBOARD_MEASURES, sanitizeKeyboardShape, type KeyboardShape } from './keyboardShape'
 
 const DEFAULT = sanitizeKeyboardShape(null)
+const layOutKeyboard = (shape: KeyboardShape, bar: KeyBar = DEFAULT_KEY_BAR) => layOut(shape, runsOf(bar))
+/** A bar of eight sections, one for each word. */
+const barOf = (keys: string): KeyBar => keys.split(' ').map((tap) => ({ tap: tap === 'Space' ? ' ' : tap }))
 
 /** Every combination of the ends and the middles of what places the keys, and of nine slopes. */
 function* shapes(): Generator<KeyboardShape> {
@@ -22,10 +26,10 @@ function* shapes(): Generator<KeyboardShape> {
 }
 
 type Corner = readonly [number, number]
-const corners = ({ x, y, halfHeight, stretch, turn }: PlacedKey, share = 1): Corner[] => {
+const corners = ({ x, y, halfHeight, halfWidth, turn }: PlacedKey, share = 1): Corner[] => {
   const [cos, sin] = [Math.cos(turn * Math.PI / 180), Math.sin(turn * Math.PI / 180)]
   return ([[1, 1], [1, -1], [-1, -1], [-1, 1]] as const).map(([right, down]) => {
-    const [along, across] = [right * share * (stretch + halfHeight), down * share * halfHeight]
+    const [along, across] = [right * share * halfWidth, down * share * halfHeight]
     return [x + along * cos - across * sin, y + along * sin + across * cos]
   })
 }
@@ -36,14 +40,15 @@ const splits = (a: Corner[], b: Corner[]) => a.some(([x, y], i) => {
   return b.every((corner) => side(corner) * side(opposite) < 0)
 })
 
-/** How far apart the middles of two keys are, a wide key's being a line. */
-const between = (a: PlacedKey, b: PlacedKey) => Math.hypot(Math.max(0, Math.abs(a.x - b.x) - a.stretch - b.stretch), a.y - b.y)
+const between = (a: PlacedKey, b: PlacedKey) => Math.hypot(a.x - b.x, a.y - b.y)
 
-const isSound = ({ keys, height }: KeyboardLayout) => {
-  const { touch } = keys[0]
-  return touch > 0.5 && height < 115
-    && keys.every((key, i) => key.x - key.stretch >= DEFAULT_EDGE && key.x + key.stretch <= 100 - DEFAULT_EDGE && key.y - touch >= 0 && key.y + touch <= height
-      && keys.slice(i + 1).every((other) => between(key, other) >= 2 * touch - 1e-6))
+const isOnBar = ({ slot }: PlacedKey) => slot.kind === 'bar'
+const isSound = ({ keys, height, barFrame }: KeyboardLayout) => {
+  const free = keys.filter((key) => !isOnBar(key))
+  const { touch } = free[0]
+  return touch > 0.5 && height < 115 && barFrame.y + barFrame.height < height
+    && free.every((key, i) => key.x >= DEFAULT_EDGE && key.x <= 100 - DEFAULT_EDGE && key.y - touch >= 0 && key.y + touch <= barFrame.y
+      && free.slice(i + 1).every((other) => between(key, other) >= 2 * touch - 1e-6))
 }
 const DEFAULT_EDGE = KEYBOARD_MEASURES.edgeGap.min - 1e-6
 /** A key's place, from the board's lower edge, which is where the keyboard stands. */
@@ -60,7 +65,7 @@ const leftLetter = (shape: KeyboardShape, line: number, place: number) => {
 describe('the thumb keyboard', () => {
   it('has every key on the screen and no two circles across each other, whatever the shape', () => {
     const unsound: KeyboardShape[] = []
-    for (const shape of shapes()) if (!isSound(layOutKeyboard(shape))) unsound.push(shape)
+    for (const shape of shapes()) for (const bar of [DEFAULT_KEY_BAR, barOf('page Backspace # Space Space - Enter Enter')]) if (!isSound(layOutKeyboard(shape, bar))) unsound.push(shape)
     expect(unsound).toEqual([])
   }, 60_000)
 
@@ -96,6 +101,7 @@ describe('the thumb keyboard', () => {
     const { keys } = layOutKeyboard({ ...DEFAULT, touch: 0.5 })
     const whole = layOutKeyboard(DEFAULT).keys
     keys.forEach((key, i) => {
+      if (isOnBar(key)) return
       expect(key.touch).toBeCloseTo(whole[i].touch * 0.5)
       expect(keyAt(keys, key.x, key.y)).toBe(key)
       expect(keyAt(keys, key.x, key.y + key.touch * 0.99)).toBe(key)
@@ -110,6 +116,31 @@ describe('the thumb keyboard', () => {
       expect(keyAt(keys, x, y)).toBeNull()
       expect(nearestKey(keys, x, y)).toBe(key)
     }
+  })
+
+  it('gives each key of the bar the whole of its sections, whatever the touch size', () => {
+    for (const touch of [0, 1]) {
+      const layout = layOutKeyboard({ ...DEFAULT, touch })
+      const { x: left, y: top, width, height } = layout.barFrame
+      for (let across = 0.0225; across < 1; across += 0.005) for (const down of [0.1, 0.5, 0.9]) {
+        const x = left + 1 + across * (width - 2)
+        const found = keyAt(layout.keys, x, top + down * height)
+        expect(found?.slot).toMatchObject({ kind: 'bar', tap: DEFAULT_KEY_BAR[Math.floor(across * 8)].tap })
+        expect(sectionAt(layout, x)).toBe(Math.floor(across * 8))
+      }
+    }
+  })
+
+  it('has the page key where the letters leave room, and none once the bar has it', () => {
+    const pageKey = (shape: KeyboardShape, bar?: KeyBar) => layOutKeyboard(shape, bar).keys.find(({ slot }) => slot.kind === 'page')
+    expect(pageKey(DEFAULT)?.x).toBe(DEFAULT.edgeGap)
+    expect(pageKey({ ...DEFAULT, angle: -52 })?.x).toBeGreaterThan(40)
+    const onBar = barOf('page Backspace # Space Space - Enter Enter')
+    expect(pageKey(DEFAULT, onBar)).toBeUndefined()
+    const flat = { ...DEFAULT, angle: 0, shift: 0 }
+    // In the place the shortest line leaves in the middle, so it takes no height.
+    expect(pageKey(flat)?.x).toBeGreaterThan(40)
+    expect(layOutKeyboard(flat).height).toBeCloseTo(layOutKeyboard(flat, onBar).height)
   })
 
   it('turns each letter to run along its line, the right half mirrored', () => {
@@ -183,6 +214,32 @@ describe('the thumb keyboard', () => {
   it('reads any stored shape as one inside the measures', () => {
     expect(sanitizeKeyboardShape({ pitch: 99, keySize: 99, bend: 'x', angle: 45 })).toEqual({ ...DEFAULT, pitch: 12, keySize: 12, angle: 45 })
     expect([undefined, null, 'x', 0, 7.4, 99].map((radius) => sanitizeKeyboardShape({ radius }).radius)).toEqual([null, null, null, 0, 7, 24])
+  })
+})
+
+describe('the key bar', () => {
+  it('makes neighbors with the same key one, and no others', () => {
+    expect(runsOf(DEFAULT_KEY_BAR).map(({ tap, first, count }) => [tap, first, count])).toEqual([['Backspace', 0, 2], ['#', 2, 1], [' ', 3, 2], ['-', 5, 1], ['Enter', 6, 2]])
+    expect(runsOf(barOf('Space # Space Space Space Backspace Enter Space')).map(({ count }) => count)).toEqual([1, 1, 3, 1, 1, 1])
+  })
+
+  it('keeps a place for the keys there is no typing without', () => {
+    expect(assignSections(DEFAULT_KEY_BAR, { from: 6, to: 6 }, 'bold')).toEqual({ bar: barOf('Backspace Backspace # Space Space - bold Enter') })
+    expect(assignSections(DEFAULT_KEY_BAR, { from: 5, to: 7 }, 'bold')).toEqual({ gone: 'Enter' })
+    expect(assignSections(DEFAULT_KEY_BAR, { from: 6, to: 7 }, 'Enter')).toEqual({ bar: DEFAULT_KEY_BAR })
+  })
+
+  it('reads any stored bar as one to type on', () => {
+    for (const stored of [undefined, 'x', [], barOf('# # # # # # # #')]) expect(sanitizeKeyBar(stored)).toEqual(DEFAULT_KEY_BAR)
+    const own = barOf('undo Backspace heading2 Space Space page ArrowLeft Enter')
+    expect(sanitizeKeyBar(JSON.parse(JSON.stringify(own)))).toEqual(own)
+    expect(sanitizeKeyBar([null, { tap: 'gone' }, ...own.slice(2)])).toEqual([DEFAULT_KEY_BAR[0], DEFAULT_KEY_BAR[1], ...own.slice(2)])
+  })
+
+  it('offers each key once, and only characters a note can hold', () => {
+    const ids = BAR_KEYS.flatMap(({ keys }) => keys).map(({ id }) => id)
+    expect(new Set(ids).size).toBe(ids.length)
+    expect(isCanonicalInternalText(ids.filter((id) => id.length === 1).join(''))).toBe(true)
   })
 })
 

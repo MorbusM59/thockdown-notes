@@ -477,8 +477,9 @@ music's: Android keeps at most 512 for an app, and a folder counts as one.
 - THE THUMB KEYBOARD (`src/thumbKeyboard/`) takes the place of the Editor's
   dock, one or the other (`keyboardShown` in `noteStore.ts`, kept over a
   start). `keyboardLayout.ts` works out its keys from the measures the reader
-  sets (`keyboardShape.ts`), in percent of its width; `keyboardKeys.ts` what
-  they type and what a slide makes of it; both are pure. WHERE A KEY STANDS, HOW LARGE
+  sets (`keyboardShape.ts`), in percent of its width; `keyBar.ts` the KEY BAR;
+  `keyboardKeys.ts` what the letters' keys
+  type and what a slide makes of it; both are pure. WHERE A KEY STANDS, HOW LARGE
   IT IS DRAWN and HOW NEAR ITS MIDDLE A TOUCH MUST BE are apart: neither size
   moves a key (nor do `letterSize` and `radius`, which is the layout's while it is null), drawn keys may overlap, and a touch between the circles types
   nothing, on purpose. The circles are at most as large as the two nearest
@@ -502,6 +503,15 @@ music's: Android keeps at most 512 for an app, and a folder counts as one.
   amendment is one undo step with its letter (`EditorAdapter.amendTyping`).
   Android's back gesture is kept off the letters at the screen's sides
   (`ThumbBoard.slidesAtTheSides`), of which it heeds the lowest 200 dp a side.
+  THE KEY BAR at the foot has eight sections, each with a key the
+  reader gave it: one to type with, a character, or something that is done to the
+  Editor's text (idle in a text field). Neighbors with the same key are one. A
+  section is stored as `{ tap }`, so that slides can join it. Backspace, Space and
+  Enter cannot be given away, and the key to the other page stands among the
+  letters for as long as the bar has none. The bar is no matter of the shape: it
+  lies flat, and a touch anywhere on a section counts, whatever the touch size.
+  While keys are assigned (`barEdit` in `noteStore.ts`, `KeyBarOptions.tsx`) its
+  sections stand apart and choose themselves instead of typing.
   WHERE A THUMB LANDED is marked in the layout's trail color (`tapMarks.ts`,
   drawn outside React and at the lift, so typing does not wait for it; the fade is
   `packages/look/fadingMark.ts`, which the desktop's typing trail shares).
@@ -511,7 +521,7 @@ music's: Android keeps at most 512 for an app, and a folder counts as one.
   would cover up above it (`MobileEditor.tsx`).
 - ITS SETTINGS are the Keyboard tab, with the keyboard under them and a strip
   to type in above it. They are PRESETS (`keyboardPresets.ts`), each the whole of them:
-  sound, shape, letters, tap marks and haptics; only the mute is apart. The factory ones are the desktop's
+  sound, shape, letters, key bar, tap marks and haptics; only the mute is apart. The factory ones are the desktop's
   keystroke sounds on the keyboard as it ships. What was set before there were
   presets became part of every one (`keyboardPresetsFrom`). `readKeyboard` and
   `editKeyboard` in `noteStore.ts` are the active one's. The keyboard's own row leads

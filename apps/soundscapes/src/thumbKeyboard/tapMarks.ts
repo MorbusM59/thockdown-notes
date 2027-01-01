@@ -10,7 +10,7 @@
  */
 import { fadeMark } from '@thockdown/look/fadingMark'
 import { textMeasure, type TextMeasure } from '@thockdown/notes/reader/readerFont'
-import type { TouchPlace } from './keyboardLayout'
+import type { PlacedKey } from './keyboardLayout'
 
 export interface TapMarkSettings {
   /** 0..1; at 0 nothing is drawn. */
@@ -29,16 +29,19 @@ export function sanitizeTapMarks(stored: unknown): TapMarkSettings {
   return { strength: TAP_MARK_MEASURES.strength.sanitize(strength), fadeSec: TAP_MARK_MEASURES.fadeSec.sanitize(fadeSec) }
 }
 
-/** The style of the circle within which a key takes a touch; lengths as in keyboardLayout.ts. */
-export const touchCircle = ({ x, y, stretch, touch }: TouchPlace) => ({
-  left: `${x - stretch - touch}%`,
-  top: `${y - touch}cqw`,
-  width: `${2 * (stretch + touch)}%`,
-  height: `${2 * touch}cqw`,
-})
+/** The style of the circle within which a key takes a touch, or of a wide key itself; lengths as in keyboardLayout.ts. */
+export const touchCircle = ({ x, y, stretch, touch, halfWidth }: PlacedKey) => {
+  const across = stretch > 0 ? halfWidth : touch
+  return {
+    left: `${x - across}%`,
+    top: `${y - touch}cqw`,
+    width: `${2 * across}%`,
+    height: `${2 * touch}cqw`,
+  }
+}
 
 /** Marks a tap that landed at `x`, `y` (in the keyboard's lengths) in `layer`; `missed` is the key it came nearest to where none took it. */
-export function markTap(layer: HTMLElement, { strength, fadeSec }: TapMarkSettings, { x, y, missed }: { x: number; y: number; missed: TouchPlace | null }): void {
+export function markTap(layer: HTMLElement, { strength, fadeSec }: TapMarkSettings, { x, y, missed }: { x: number; y: number; missed: PlacedKey | null }): void {
   if (strength <= 0) return
   const add = (className: string, style: Partial<CSSStyleDeclaration>) => {
     const mark = document.createElement('span')
