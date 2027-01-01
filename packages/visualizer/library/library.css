@@ -175,7 +175,7 @@
 }
 
 .pool-list-entry.is-after-group {
-  margin-top: var(--toolbar-options-gap);
+  margin-top: var(--pool-slice-gap, var(--toolbar-options-gap));
 }
 
 /* A slice of the frame: the sides always, the top border and corners only on
@@ -188,6 +188,10 @@
   position:   relative;
   isolation:  isolate;  /* the shadow layer's z-index stays inside the slice */
   box-shadow: none;
+  /* Its kind's height in whole screen pixels, so that the cuts show no line
+     (PoolSongList.tsx's wholePixels); the probes have none. */
+  box-sizing: border-box;
+  min-height: var(--pool-slice-height, 0);
   clip-path:  inset(0 -24px);
 }
 
