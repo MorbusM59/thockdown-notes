@@ -74,8 +74,6 @@ export function useDisplayMode(visualizer: boolean, double: boolean, reader: boo
       const applied = await setDisplayMode(visualizer || reader || landscape, scale, landscape)
       // For what keeps clear of the navigation bar's place while the bar is hidden (mobile.css).
       document.documentElement.style.setProperty('--navigation-bar-height', `${applied.navigationBarPx}px`)
-      // For the bars that stand in the screen's corners (mobile.css).
-      document.documentElement.style.setProperty('--screen-corner', `${applied.screenCornerPx}px`)
       traceDisplay(`native applied x${applied.scale} width=${applied.width} after ${(performance.now() - t0).toFixed(1)}ms`)
       if (applied.width >= 0) {
         const reached = await viewportReaches(applied.width)

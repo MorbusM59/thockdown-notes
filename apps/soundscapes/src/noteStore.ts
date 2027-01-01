@@ -45,6 +45,7 @@ import { readStored, writeStored } from './storedText'
 import { activePreset, editActivePreset } from '@thockdown/interaction/presetList'
 import { sanitizePickedAccents, type PickedAccents } from './thumbKeyboard/keyboardKeys'
 import type { SectionRange } from './thumbKeyboard/keyBar'
+import { sanitizeScreenCorner } from './thumbKeyboard/screenCorners'
 import { KEYBOARD_KIND, keyboardPresetsFrom, sanitizeKeyboardPresets, type KeyboardPresets, type KeyboardSettings } from './thumbKeyboard/keyboardPresets'
 
 export interface OpenNote {
@@ -97,6 +98,8 @@ export interface NotesState {
   keyboardShown: boolean
   keyboards: KeyboardPresets
   keystrokesMuted: boolean
+  /** How round the screen's corners are (screenCorners.ts). */
+  screenCorner: number
   /** Whether the keyboard draws how near its keys a touch must be, while that is being set. */
   keyTouchShown: boolean
   /** While the key bar's sections are given keys: those chosen for the next one, null before any is. Null while they are not. */
@@ -121,6 +124,7 @@ const EDITOR_FONT_KEY = 'thockdown:editor-font'
 const KEYBOARD_SHOWN_KEY = 'thockdown:keyboard-shown'
 const KEYBOARDS_KEY = 'thockdown:keyboards'
 const KEYSTROKES_MUTED_KEY = 'thockdown:keystrokes-muted'
+const SCREEN_CORNER_KEY = 'thockdown:screen-corner'
 const PICKED_ACCENTS_KEY = 'thockdown:keyboard-accents'
 const PAGED_KEY = 'thockdown:reader-paged'
 const SPEED_READING_KEY = 'thockdown:speed-reading'
@@ -201,6 +205,7 @@ let state: NotesState = {
   keyboardShown: load(KEYBOARD_SHOWN_KEY) === true,
   keyboards: storedKeyboards(),
   keystrokesMuted: load(KEYSTROKES_MUTED_KEY) === true,
+  screenCorner: sanitizeScreenCorner(load(SCREEN_CORNER_KEY)),
   keyTouchShown: false,
   barEdit: null,
   pickedAccents: sanitizePickedAccents(load(PICKED_ACCENTS_KEY)),
@@ -222,6 +227,7 @@ function publish(change: Partial<NotesState>): void {
   if (state.keyboards !== before.keyboards) store(KEYBOARDS_KEY, state.keyboards)
   if (state.pickedAccents !== before.pickedAccents) store(PICKED_ACCENTS_KEY, state.pickedAccents)
   if (state.keystrokesMuted !== before.keystrokesMuted) store(KEYSTROKES_MUTED_KEY, state.keystrokesMuted)
+  if (state.screenCorner !== before.screenCorner) store(SCREEN_CORNER_KEY, state.screenCorner)
   if (state.paged !== before.paged) store(PAGED_KEY, state.paged)
   for (const listener of listeners) listener()
 }
@@ -1139,6 +1145,7 @@ export const setReaderFont = (change: Partial<ReaderFont>): void => publish({ fo
 
 export const setEditorFont = (change: Partial<EditorFont>): void => publish({ editorFont: { ...state.editorFont, ...change } })
 export const setKeyboardShown = (keyboardShown: boolean): void => publish({ keyboardShown })
+export const setScreenCorner = (screenCorner: number): void => publish({ screenCorner })
 export const setKeyboards = (keyboards: KeyboardPresets): void => publish({ keyboards })
 /** What the thumb keyboard is set to: the active preset's settings. */
 export const readKeyboard = (): KeyboardSettings => activePreset(KEYBOARD_KIND, state.keyboards).settings

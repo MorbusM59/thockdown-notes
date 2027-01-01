@@ -12,10 +12,8 @@ import java.util.function.IntConsumer;
 import android.os.Build;
 import android.os.Bundle;
 import android.view.Gravity;
-import android.view.RoundedCorner;
 import android.view.View;
 import android.view.ViewGroup;
-import android.view.WindowInsets;
 import android.view.WindowManager;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
@@ -240,19 +238,6 @@ public class MainActivity extends BridgeActivity {
         WindowInsetsCompat insets = ViewCompat.getRootWindowInsets(getWindow().getDecorView());
         if (insets == null) return 0;
         return insets.getInsetsIgnoringVisibility(WindowInsetsCompat.Type.navigationBars()).bottom / getResources().getDisplayMetrics().density;
-    }
-
-    /** The radius of the screen's own rounded corners (the largest of them) in the page's pixels at x 1; 0 where Android does not say, as before Android 12. */
-    float screenCornerPx() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return 0;
-        WindowInsets insets = getWindow().getDecorView().getRootWindowInsets();
-        if (insets == null) return 0;
-        int radius = 0;
-        for (int position : new int[] { RoundedCorner.POSITION_TOP_LEFT, RoundedCorner.POSITION_TOP_RIGHT, RoundedCorner.POSITION_BOTTOM_RIGHT, RoundedCorner.POSITION_BOTTOM_LEFT }) {
-            RoundedCorner corner = insets.getRoundedCorner(position);
-            if (corner != null) radius = Math.max(radius, corner.getRadius());
-        }
-        return radius / getResources().getDisplayMetrics().density;
     }
 
     /** Keeps the screen on while the app is in front, for a page that is watched and not touched. */

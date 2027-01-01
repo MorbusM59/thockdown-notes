@@ -307,7 +307,7 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
   // and a file open from it, are read again whenever it comes to be seen:
   // nothing watches the files meanwhile. The Library only reads: the Editor's frame is
   // there for speed reading's row of boxes alone.
-  const { open: openedNote, speedReading, keyboardShown } = useNotes()
+  const { open: openedNote, speedReading, keyboardShown, screenCorner } = useNotes()
   const inLibrary = tab === 'library'
   const [boxesInLibrary, setBoxesInLibrary] = useState(false)
   if (boxesInLibrary && !(inLibrary && speedReading)) setBoxesInLibrary(false)
@@ -751,6 +751,8 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
     installScrollTrackTokens(factor)
     saveUiFontScale(uiFontScale)
   }, [uiFontScale])
+  // For the bars that stand in the screen's corners (mobile.css).
+  useLayoutEffect(() => document.documentElement.style.setProperty('--screen-corner', `${screenCorner}px`), [screenCorner])
   useEffect(() => saveTimer(timer), [timer])
   const timerSeconds = activeTimerSeconds(timer)
   useEffect(() => {
