@@ -478,7 +478,7 @@ music's: Android keeps at most 512 for an app, and a folder counts as one.
   sets (`keyboardShape.ts`), in percent of its width; `keyboardKeys.ts` what
   they type and what a slide makes of it; both are pure. WHERE A KEY STANDS, HOW LARGE
   IT IS DRAWN and HOW NEAR ITS MIDDLE A TOUCH MUST BE are apart: neither size
-  moves a key, drawn keys may overlap, and a touch between the circles types
+  moves a key (nor do `letterSize` and `radius`, which is the layout's while it is null), drawn keys may overlap, and a touch between the circles types
   nothing, on purpose. The circles are at most as large as the two nearest
   keys let them be. Where a half has no room for its keys, the
   keys of a line move together until it does. Android has the same rule for

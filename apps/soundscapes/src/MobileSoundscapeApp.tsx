@@ -1208,7 +1208,7 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
               >
               <div className="options-content sidebar-options-content mobile-tab-content">
                 {noteTab && !(guideOpen && openedNote) ? (versionsOpen ? <DocumentVersions onPick={() => setVersionsOpen(false)} onRestored={() => selectTab('editor')} /> : contentsOpen ? <NoteContents onPick={() => setContentsOpen(false)} /> : inLibrary ? <LibraryList scrollerRef={pageScrollerRef} onOpen={openFromList} /> : <NotesList scrollerRef={pageScrollerRef} onOpen={openFromList} />) : null}
-                {tab === 'keyboard' ? <KeyboardSettings /> : null}
+                {tab === 'keyboard' ? <KeyboardSettings layoutRadiusPx={loadout.borderRadiusRegularPx} /> : null}
                 {tab === 'options' ? <OptionsPage uiFont={uiFontControls} importExport={importExportCells} /> : null}
                 {tab === 'dashboard' && !editingTags && dashboardPage === 'songs' ? (
                   <PoolSongList

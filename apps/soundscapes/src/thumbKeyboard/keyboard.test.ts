@@ -71,7 +71,7 @@ describe('the thumb keyboard', () => {
 
   it('moves no key for how large it is drawn or how near a touch must be', () => {
     const { keySize, touch } = KEYBOARD_MEASURES
-    for (const change of [{ keySize: keySize.min }, { keySize: keySize.max }, { touch: touch.min }, { touch: 0.5 }]) expect(places({ ...DEFAULT, ...change })).toEqual(places(DEFAULT))
+    for (const change of [{ keySize: keySize.min }, { keySize: keySize.max }, { letterSize: 0.8 }, { radius: 20 }, { touch: touch.min }, { touch: 0.5 }]) expect(places({ ...DEFAULT, ...change })).toEqual(places(DEFAULT))
   })
 
   it('shifts the lines by none to a whole key', () => {
@@ -181,7 +181,8 @@ describe('the thumb keyboard', () => {
   })
 
   it('reads any stored shape as one inside the measures', () => {
-    expect(sanitizeKeyboardShape({ pitch: 99, bend: 'x', angle: 45 })).toEqual({ ...DEFAULT, pitch: 16, angle: 45 })
+    expect(sanitizeKeyboardShape({ pitch: 99, keySize: 99, bend: 'x', angle: 45 })).toEqual({ ...DEFAULT, pitch: 12, keySize: 12, angle: 45 })
+    expect([undefined, null, 'x', 0, 7.4, 99].map((radius) => sanitizeKeyboardShape({ radius }).radius)).toEqual([null, null, null, 0, 7, 24])
   })
 })
 

@@ -23,18 +23,25 @@ import { KEYBOARD_MEASURES, type KeyboardShape } from './keyboardShape'
 import { TAP_MARK_MEASURES } from './tapMarks'
 
 const percent = (value: number) => `${Math.round(value * 100)}%`
+/** Two to a row, never more (Joe, 2027-01-01). */
 const SLIDER_ROWS: readonly (readonly { name: keyof KeyboardShape; trackLabel: string; ariaLabel: string; formatValue?: (value: number) => string }[])[] = [
   [
     { name: 'keySize', trackLabel: 'keys', ariaLabel: 'How large the keys are drawn' },
     { name: 'touch', trackLabel: 'touch', ariaLabel: 'How near the middle of a key a touch must be', formatValue: percent },
   ],
   [
-    { name: 'pitch', trackLabel: 'gap', ariaLabel: 'Distance between the keys of a line' },
-    { name: 'lineGap', trackLabel: 'lines', ariaLabel: 'Distance between the lines' },
-    { name: 'shift', trackLabel: 'shift', ariaLabel: 'How far each line starts beyond the one above it', formatValue: percent },
+    { name: 'letterSize', trackLabel: 'letters', ariaLabel: 'How large the letters are, as a share of their key', formatValue: percent },
+    { name: 'radius', trackLabel: 'radius', ariaLabel: 'How round the corners of the keys are, in pixels' },
   ],
   [
+    { name: 'pitch', trackLabel: 'gap', ariaLabel: 'Distance between the keys of a line' },
+    { name: 'lineGap', trackLabel: 'lines', ariaLabel: 'Distance between the lines' },
+  ],
+  [
+    { name: 'shift', trackLabel: 'shift', ariaLabel: 'How far each line starts beyond the one above it', formatValue: percent },
     { name: 'edgeGap', trackLabel: 'edge', ariaLabel: "Distance from the screen's sides" },
+  ],
+  [
     { name: 'bend', trackLabel: 'bend', ariaLabel: 'Bend of the lines', formatValue: percent },
     { name: 'angle', trackLabel: 'slope', ariaLabel: 'Slope of the lines in degrees' },
   ],
@@ -48,18 +55,23 @@ const MARK_SLIDERS = [
 const showTouch = () => setKeyTouchShown(true)
 const hideTouch = () => setKeyTouchShown(false)
 
-function ShapeSliders() {
+function ShapeSliders({ layoutRadiusPx }: { layoutRadiusPx: number }) {
   const { shape, slantedLetters, tapMarks } = useKeyboard()
   useEffect(() => hideTouch, [])
+  const change = (name: keyof KeyboardShape, value: number) => {
+    // Set to the layout's own radius, the keys keep to the layout's.
+    const next = name === 'radius' && value === layoutRadiusPx ? null : KEYBOARD_MEASURES[name].fit(value)
+    editKeyboard((now) => ({ shape: { ...now.shape, [name]: next } }))
+  }
   return (
     <>
       {SLIDER_ROWS.map((row) => (
         <div key={row[0].name} className="typography-sliders">
           {row.map(({ name, ...slider }) => {
-            const { min, max, step, initial, fit } = KEYBOARD_MEASURES[name]
+            const { min, max, step, initial } = KEYBOARD_MEASURES[name]
             return (
               <div key={name} className="typography-slider" {...(name === 'touch' ? { onPointerDown: showTouch, onPointerUp: hideTouch, onPointerCancel: hideTouch } : {})}>
-                <CompactScrollbarSlider {...slider} id={`keyboard-${name}`} min={min} max={max} step={step} value={shape[name]} defaultValue={initial} onCommit={(value) => editKeyboard((now) => ({ shape: { ...now.shape, [name]: fit(value) } }))} />
+                <CompactScrollbarSlider {...slider} id={`keyboard-${name}`} min={min} max={max} step={step} value={shape[name] ?? layoutRadiusPx} defaultValue={name === 'radius' ? layoutRadiusPx : initial} onCommit={(value) => change(name, value)} />
               </div>
             )
           })}
@@ -120,7 +132,8 @@ function HapticOptions() {
   )
 }
 
-export function KeyboardSettings() {
+/** `layoutRadiusPx`: how round the layout's corners are, which the keys' are until they are set. */
+export function KeyboardSettings({ layoutRadiusPx }: { layoutRadiusPx: number }) {
   const { keyboards } = useNotes()
   const { sound } = useKeyboard()
   const picking = useSyncExternalStore(subscribeIconPick, readIconPick) !== null
@@ -133,7 +146,7 @@ export function KeyboardSettings() {
       <div style={{ display: picking ? 'none' : 'contents' }}>
         <OptionsFixedSection heading="Your Keyboards" iconClass="fa-star"><OwnKeyboards /></OptionsFixedSection>
         <AccordionGroup>
-          <AccordionSection ariaLabel="Shape" heading="Shape" iconClass="fa-keyboard" defaultOpen><ShapeSliders /></AccordionSection>
+          <AccordionSection ariaLabel="Shape" heading="Shape" iconClass="fa-keyboard" defaultOpen><ShapeSliders layoutRadiusPx={layoutRadiusPx} /></AccordionSection>
           <AccordionSection ariaLabel="Channels" heading="Channels" iconClass="fa-layer-group"><KeystrokeChannelOptions settings={sound} onChange={(channels) => edit({ channels })} /></AccordionSection>
           <AccordionSection ariaLabel="Mix" heading="Mix" iconClass="fa-sliders"><KeystrokeMixOptions settings={sound} onChange={edit} /></AccordionSection>
           <AccordionSection ariaLabel="Haptic Feedback" heading="Haptic Feedback" iconClass="fa-hand-pointer"><HapticOptions /></AccordionSection>

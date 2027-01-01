@@ -313,7 +313,8 @@ export function ThumbKeyboard({ shape, slantedLetters, showsTouch, tapMarks, pic
                 width: `${2 * (key.stretch + key.halfHeight)}%`,
                 height: `${2 * key.halfHeight}cqw`,
                 rotate: `${key.turn}deg`,
-                fontSize: `${key.halfHeight * (characters ? 1 : action === 'page' ? 0.65 : 0.8)}cqw`,
+                borderRadius: shape.radius === null ? undefined : shape.radius,
+                fontSize: `${2 * key.halfHeight * shape.letterSize * (characters ? 1 : action === 'page' ? 0.65 : 0.8)}cqw`,
               }}
             >
               {face ? (
