@@ -19,7 +19,7 @@ import { useNonPassiveWheel } from '@thockdown/interaction/useNonPassiveWheel'
 // versions had one, positioned with a different formula than the marks, so
 // the two could only ever coincide by coincidence. The viewed mark's own
 // inner fill is the selection indicator, so there's nothing to keep in sync.
-// What a mark's layers mean is written once, at .timeline-mark in packages/interaction/interaction.css.
+// What a mark's layers mean is written once, at .timeline-mark in editor.css.
 
 export type SnapshotTimelineSliderProps = {
   sourceNoteId: string
@@ -35,7 +35,7 @@ export type SnapshotTimelineSliderProps = {
   onTrackLengthChange?: (trackLength: number) => void
 }
 
-// A mark is the rail's thickness less 2px at each side (interaction.css's
+// A mark is the rail's thickness less 2px at each side (editor.css's
 // --timeline-mark-size, which this restates for the spacing arithmetic, from
 // the measured rail, so the two read the same number). A mark's centre is pulled in from each rail end by half
 // the rail's height plus 2px, which keeps the end marks clear of the ends.

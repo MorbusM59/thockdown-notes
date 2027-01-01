@@ -148,11 +148,14 @@ export function createShownPage(): ShownPage {
   }
 }
 
+/** Where a page is to be: to start with the line that holds `place`, or to end with it. */
+export interface PagePlace { place?: ReaderPlace; ends?: boolean }
+
 export interface ReaderPages {
   /** Shows the next page or the one before. False when there is none. */
   turn: (direction: -1 | 1) => boolean
-  /** Starts a page at the line nearest to where the reader stands: after a landing, which may be anywhere in the note. With `place`, at the line that holds it, if that is laid out. With `fill`, a page that would end early, with the note or a chapter, starts as far before that end as it has room for. */
-  settle: (at?: { place?: ReaderPlace; fill?: boolean }) => void
+  /** Starts a page at the line nearest to where the reader stands: after a landing, which may be anywhere in the note. With `place`, at the line that holds it, if that is laid out, or, with `ends`, as far before it as the page has room for. */
+  settle: (at?: PagePlace) => void
   /** The page is laid out anew in the next frame, the reader being where they were: more of the note was mounted, a picture arrived, the pane has another height. */
   refresh: () => void
   stop: () => void
@@ -167,6 +170,8 @@ export function createReaderPages({ scroller, chapterLines, isAtDocumentEdge, re
   let shownAt = 0
   /** Where the page shown starts in the note, which no layout moves. Undefined while none is. */
   let shownFrom: ReaderPlace | undefined
+  /** What a page was asked for that could not be shown yet. */
+  let wanted: PagePlace | null = null
   let rest = 0
   let again = 0
 
@@ -267,7 +272,7 @@ export function createReaderPages({ scroller, chapterLines, isAtDocumentEdge, re
     })
   }
 
-  const settle = ({ place, fill = false }: { place?: ReaderPlace; fill?: boolean } = {}) => {
+  const settle = ({ place, ends = false }: PagePlace = {}) => {
     window.clearTimeout(rest)
     rest = 0
     const { box, top, height } = frame()
@@ -282,14 +287,11 @@ export function createReaderPages({ scroller, chapterLines, isAtDocumentEdge, re
       let at = placed === null ? nearestRow(rows, top) : rowAt(rows, top, readPreviewLineHeightPx(scroller) / 3)
       // Past the last line, where a scroll can lead: back to the last page.
       if (rows[rows.length - 1].bottom < top + SAME_PX) at = pageStart(rows, rows.length, height)
-      else if (fill) {
-        const end = pageEnd(rows, at, height)
-        if (end >= rows.length || rows[end].startsChapter) at = Math.min(at, pageStart(rows, end, height))
-      }
+      else if (ends && placed !== null) at = pageStart(rows, at + 1, height)
       moveBy(rows[at].top - top)
     }
     show()
-    if (isShort) shownFrom = place
+    wanted = isShort ? { place, ends } : null
   }
 
   // A scroll by anything else (a wheel, a link's journey): the whole
@@ -335,7 +337,7 @@ export function createReaderPages({ scroller, chapterLines, isAtDocumentEdge, re
     refresh: () => {
       if (again === 0) again = requestAnimationFrame(() => {
         again = 0
-        if (rest === 0) settle({ place: shownFrom })
+        if (rest === 0) settle(wanted ?? { place: shownFrom })
       })
     },
     stop: () => {

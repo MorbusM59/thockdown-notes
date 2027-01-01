@@ -4,16 +4,14 @@ import { outlineOf, shownSpan } from './readerOutline'
 import { placeOfRow, type PageRow } from './readerPages'
 
 const outline = (text: string) => outlineOf(text, listChapters(text))
-/** What a bar's marks stand at, the minor ones in brackets. */
-const marks = (text: string, span: { marks: readonly { at: number; minor: boolean }[] } | null | undefined) =>
-  span?.marks.map(({ at, minor }) => { const line = text.slice(at).split('\n')[0]; return minor ? `(${line})` : line })
+/** The first line of each chapter. */
+const starts = (text: string) => outline(text).chapters.map(({ from }) => text.slice(from).split('\n')[0])
 
 describe('the outline of a text', () => {
-  const book = '# Book\n\nBy nobody.\n\n## One\n\n### A\n\nText.\n\n#### a\n\n##### deeper\n\n## Two\n\nThe end.\n\n'
-  it('marks the chapters in the book, and the sections in their chapter', () => {
-    const { book: whole, chapters } = outline(book)
-    expect(marks(book, whole)).toEqual(['## One', '## Two'])
-    expect(chapters.map((chapter) => marks(book, chapter))).toEqual([[], ['### A', '(#### a)'], []])
+  const book = '# Book\n\nBy nobody.\n\n## One\n\n### A\n\nText.\n\n#### a\n\n## Two\n\nThe end.\n\n'
+  it('has a chapter for every ##, and one for what stands before the first', () => {
+    expect(starts(book)).toEqual(['# Book', '## One', '## Two'])
+    expect(starts('## One\na\n## Two\nb')).toEqual(['## One', '## Two'])
   })
   it('has the chapters cover the text without a gap, from its first words to its last', () => {
     for (const text of [book, '\n\nA foreword.\n## One\n## Two\nEnd.', '# One\na\n# Two\nb', 'Plain.\n', '### A\n### B\n']) {
@@ -24,21 +22,11 @@ describe('the outline of a text', () => {
       chapters.slice(1).forEach(({ from }, index) => expect(from).toBe(chapters[index].to))
     }
   })
-  it('is one chapter without any ##, marked with the lesser headings', () => {
-    const text = '# Title\n\n### A\n\nText.\n\n#### a\n\n### B\n'
-    const { book: whole, chapters } = outline(text)
-    expect(marks(text, whole)).toEqual([])
-    expect(chapters.map((chapter) => marks(text, chapter))).toEqual([['### A', '(#### a)', '### B']])
+  it('is one chapter without any ##', () => {
+    expect(starts('# Title\n\n### A\n\nText.\n\n#### a\n\n### B\n')).toEqual(['# Title'])
   })
-  it('takes a # for every chapter, and the levels below it for the sections', () => {
-    const text = '# One\n\n## A\nText.\n\n### a\n\n# Two\n'
-    const { book: whole, chapters } = outline(text)
-    expect(marks(text, whole)).toEqual(['# One', '# Two'])
-    expect(marks(text, chapters[0])).toEqual(['## A', '(### a)'])
-  })
-  it('marks a subsection right under its section\'s heading with the section alone', () => {
-    const text = '## One\n\n### A\n\n#### a\n\n#### b\n'
-    expect(marks(text, outline(text).chapters[0])).toEqual(['### A', '(#### b)'])
+  it('takes a # for every chapter', () => {
+    expect(starts('# One\n\n## A\nText.\n\n# Two\n')).toEqual(['# One', '# Two'])
   })
   it('has nothing to show of an empty text', () => {
     expect(outline(' \n').book).toBeNull()

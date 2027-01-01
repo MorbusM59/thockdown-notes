@@ -26,9 +26,9 @@ import { readPreviewLineHeightPx } from '@thockdown/notes/reader/previewBlockGeo
 import { createPreviewSettleGate } from '@thockdown/notes/reader/previewSettleGate'
 import { readerFontStyle } from '@thockdown/notes/reader/readerFont'
 import { outlineOf, type OutlineSpan } from '@thockdown/notes/reader/readerOutline'
-import { createReaderPages, createShownPage, type ReaderPages } from '@thockdown/notes/reader/readerPages'
-import { ReaderProgressBar, type ReaderSpot } from '@thockdown/notes/reader/ReaderProgressBar'
-import { captureReaderPlace, distanceToReaderPlace, RESTORE_OFFSET_LINES, START_OF_NOTE, type ReaderPlace } from '@thockdown/notes/reader/readerPlace'
+import { createReaderPages, createShownPage, type PagePlace, type ReaderPages } from '@thockdown/notes/reader/readerPages'
+import { ReaderProgressBar } from '@thockdown/notes/reader/ReaderProgressBar'
+import { captureReaderPlace, distanceToReaderPlace, RESTORE_OFFSET_LINES, START_OF_NOTE } from '@thockdown/notes/reader/readerPlace'
 import { readReaderBridgeStyle, prewarmScrollBridge, registerScrollBridge, type ScrollBridgeSurface } from '@thockdown/notes/reader/scrollBridge'
 import { useReaderPane, type PreviewScrollToSourceLineFn, type ReaderPane } from '@thockdown/notes/reader/useReaderPane'
 import { installSpeedReadingKeys } from '@thockdown/notes/speedReading/speedReadingKeys'
@@ -113,8 +113,8 @@ export default function MobileReader({ note, dock, onTapMiddle }: { note: OpenNo
   const sessionRef = useRef<SpeedReadingSession | null>(null)
   const landingRef = useRef<AbortController | null>(null)
 
-  /** Puts the page at the note's place, or at another `place`, which is not remembered before the page rests there. Page by page, a page starts there (`ReaderPages.settle`, whose `fill` it is). */
-  const land = useCallback((onLanded: () => void, { place = notePlace(note.id), fill = false }: { place?: ReaderPlace; fill?: boolean } = {}) => {
+  /** Puts the page at the note's place, or at another `place`, which is not remembered before the page rests there. Page by page, a page starts there, or `ends` there (`ReaderPages.settle`). */
+  const land = useCallback((onLanded: () => void, { place = notePlace(note.id), ends = false }: PagePlace = {}) => {
     const scroller = scrollerRef.current
     if (!scroller) return
     landingRef.current?.abort()
@@ -127,7 +127,7 @@ export default function MobileReader({ note, dock, onTapMiddle }: { note: OpenNo
       const distance = distanceToReaderPlace(scroller, place)
       if (distance !== null && Math.abs(distance) >= 1) scroller.scrollTop += distance
       landedRef.current = true
-      pagesRef.current?.settle({ place, fill })
+      pagesRef.current?.settle({ place, ends })
       startSpeedReadingRef.current?.()
       onLanded()
     }
@@ -283,20 +283,18 @@ export default function MobileReader({ note, dock, onTapMiddle }: { note: OpenNo
   const outline = useMemo(() => (paged ? outlineOf(readNoteText(), chapters) : null), [paged, textKey, chapters])
   const outlineRef = useRef(outline)
   outlineRef.current = outline
-  /** Shows the page that holds `at`: the one on screen, the one beside it, or else one that starts there. */
-  const showSpot = useCallback(({ at, isMark }: ReaderSpot) => {
+  /** Shows the page that holds `at`: the one on screen, the one beside it, or else one that ends there. */
+  const showSpot = useCallback((at: number) => {
     const text = outlineRef.current
     const readPage = () => { const page = shownPage.read(); return page && text && text.spanOf(page.from, page.to) }
     const holds = (page: OutlineSpan | null) => page !== null && at >= page.from && at < page.to
     const shown = readPage()
     if (!text || !shown) return
-    if (!isMark) {
-      if (holds(shown)) return
-      const beside = at >= shown.to ? 1 : -1
-      const away = beside === 1 ? at - shown.to : shown.from - at
-      if (away < shown.to - shown.from && pagesRef.current?.turn(beside) && holds(readPage())) return
-    }
-    land(() => {}, { place: text.placeOf(at), fill: !isMark })
+    if (holds(shown)) return
+    const beside = at >= shown.to ? 1 : -1
+    const away = beside === 1 ? at - shown.to : shown.from - at
+    if (away < shown.to - shown.from && pagesRef.current?.turn(beside) && holds(readPage())) return
+    land(() => {}, { place: text.placeOf(at), ends: true })
   }, [land, shownPage])
 
   // A finger scrolls the text, or turns its pages.

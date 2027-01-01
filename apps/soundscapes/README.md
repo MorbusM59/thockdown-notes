@@ -603,10 +603,10 @@ music's: Android keeps at most 512 for an app, and a folder counts as one.
   when it is shown, from where it starts; there are no page numbers, since a
   book is never laid out whole. `pageTouch.ts` is its fingers.
   Nothing scrolls there, so there is no scrollbar: two bars frame the page
-  (`ReaderProgressBar.tsx`), the whole text with its chapters above, the
-  chapter with its sections below. They count the source's characters
-  (`readerOutline.ts`), which no font or screen changes, and going somewhere by
-  them shows the page there at once, without a journey.
+  (`ReaderProgressBar.tsx`), the whole text above, the chapter
+  below, each filled as far as the page shown ends. They count the source's
+  characters (`readerOutline.ts`), which no font or screen changes, and going
+  somewhere by them shows the page there at once, without a journey.
 - FULL SCREEN goes through `useDisplayMode.ts` like the visualizer, and
   Android's bars are hidden the same way; the dock then lies over the text,
   which does not move, while a tap in the middle has it shown. The text ends

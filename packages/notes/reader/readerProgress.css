@@ -1,5 +1,5 @@
 /* THE PAGED READER'S BARS (ReaderProgressBar.tsx), above and below the page:
-   the timeline's rail and marks (interaction.css) and a slider's handle. */
+   a slider's rail and handle (interaction.css), the handle being the fill. */
 .reader-progress {
   position:     relative;
   flex:         0 0 auto;
@@ -21,48 +21,17 @@
 .reader-progress.is-book::before    { bottom: calc(-3 * var(--spacing-regular)); }
 .reader-progress.is-chapter::before { top:    calc(-3 * var(--spacing-regular)); }
 
-/* Positions are of a middle: that of a mark, or of either rounded end of the
-   handle. Both ends of the rail keep room for half a handle. All edges are
-   whole pixels. */
+/* `--to` is the middle of the fill's round end. Both ends of the rail keep room
+   for half of one. All edges are whole pixels. */
 .reader-progress-rail {
-  --handle:         calc(var(--canonical-scroll-thickness) - 6px);
+  --fill:           calc(var(--canonical-scroll-thickness) - 6px);
   --progress-inset: calc(var(--canonical-scroll-thickness) / 2 - 1px);
-  --progress-span:  calc(100% - 2 * var(--progress-inset));
-  container-type:   inline-size;
 }
 
-.reader-progress-page {
+.reader-progress-fill {
   top:    2px;
-  left:   round(calc(var(--progress-inset) + var(--from) * var(--progress-span) - var(--handle) / 2), 1px);
-  right:  round(calc(var(--progress-inset) + (1 - var(--to)) * var(--progress-span) - var(--handle) / 2), 1px);
+  left:   2px;
+  right:  round(calc(var(--progress-inset) + (1 - var(--to)) * (100% - 2 * var(--progress-inset)) - var(--fill) / 2), 1px);
   width:  auto;
-  height: var(--handle);
-}
-
-/* A round dot, filled, the one the page is in stronger. A section's is as large
-   as the handle's inside, a subsection's half that, and all are smaller where
-   there are so many that they would run into each other; by whole pixels on
-   either side, so that they stay centered. */
-.reader-progress-mark {
-  --size-full:            calc(var(--handle) - 2px);
-  --size-room:            max(4px, calc(100cqw / var(--marks) - 3px));
-  --timeline-mark-size:   calc(var(--size-full) - round(up, max(0px, calc(var(--size-full) - var(--size-room))), 2px));
-  --timeline-mark-band:   0px;
-  position:       absolute;
-  z-index:        2;
-  top:            calc((var(--canonical-scroll-thickness) - 2px - var(--timeline-mark-size)) / 2);
-  left:           round(calc(var(--progress-inset) + var(--at) * var(--progress-span) - var(--timeline-mark-size) / 2), 1px);
-  border:         0;
-  pointer-events: none;
-}
-
-.reader-progress-mark::after {
-  border-radius: 50%;
-  background:    var(--color-text-30);
-}
-
-.reader-progress-mark.has-inner-fill { --timeline-mark-fill: var(--timeline-mark-line); }
-
-.reader-progress-mark.is-minor {
-  --size-full: calc(var(--handle) - 2px - round(down, calc(var(--handle) / 2 - 1px), 2px));
+  height: var(--fill);
 }
