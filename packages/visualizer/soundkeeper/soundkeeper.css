@@ -98,6 +98,23 @@
   min-width: 0;
 }
 
+/* On the phone the song's position stands between previous and next, as one
+   piece: nothing is rounded where they meet, the position not at all. */
+.soundkeeper-dashboard-dock:not([data-desktop]) > .soundkeeper-dock-position,
+.soundkeeper-dashboard-dock:not([data-desktop]) > .soundkeeper-dock-position .utility-setting-scrollbar-shell * {
+  border-radius: 0;
+}
+
+.sidebar-plain-dock .soundkeeper-dashboard-dock:not([data-desktop]) > :has(+ .soundkeeper-dock-position) {
+  border-start-end-radius: 0;
+  border-end-end-radius:   0;
+}
+
+.sidebar-plain-dock .soundkeeper-dashboard-dock:not([data-desktop]) > .soundkeeper-dock-position + * {
+  border-start-start-radius: 0;
+  border-end-start-radius:   0;
+}
+
 /* The song: one line of title and one of "artist (album)", neither
    wrapped, each cut with an ellipsis. Every line's box is 1.2em tall, so
    descenders sit inside it and are never cut by the clip. The font is the

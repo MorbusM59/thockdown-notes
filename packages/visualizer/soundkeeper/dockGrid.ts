@@ -22,9 +22,9 @@ export const at = (row: number, column: number, width = 1, height = 1): CSSPrope
  *             buttons there (ThockQuest's) takes `TOP_PAIR` instead
  *   rows 2-3  leadFull (2 x 2), title (8 x 2), trailFull (2 x 2)
  *   row 4     leadChip (2), middle (8), trailChip (2)
- *   rows 5-6  leadCorner (2 x 2), leadUpper over leadLower (2), previous
- *             (1 x 2), play (2 x 2), next (1 x 2), trailUpper over trailLower
- *             (2), trailCorner (2 x 2)
+ *   rows 5-6  leadCorner (2 x 2), leadUpper over leadLower (2), play
+ *             (4 x 2, `widePlay`), trailUpper over trailLower (2),
+ *             trailCorner (2 x 2)
  *
  * FOLDS replace pieces with others in the same cells:
  * - `top` gives the whole of row 1 to a row of choices (`topRow`);
@@ -32,7 +32,7 @@ export const at = (row: number, column: number, width = 1, height = 1): CSSPrope
  *   leadChip and trailChip;
  * - leadLower and trailLower each open six chips in row 6 (`foldChoice`),
  *   beside the pressed toggle and over the other one's place, while
- *   previous, play and next shrink to row 5 (`stepsAndPlay(true)`);
+ *   play shrinks to row 5 (`widePlay(true)`);
  * - trailCorner on the phone, a hold of play on the desktop, gives rows 5 and 6
  *   to six full buttons (`holdChoice`).
  *
@@ -72,13 +72,7 @@ export const DESKTOP_DOCK = {
   playback: at(6, 1, 12, 2),
 } as const
 
-/** Previous, play and next: two rows tall, or row 5 alone while a bottom fold holds row 6. */
-export function stepsAndPlay(folded: boolean): { previous: CSSProperties; play: CSSProperties; next: CSSProperties } {
-  const height = folded ? 1 : 2
-  return { previous: at(5, 5, 1, height), play: at(5, 6, 2, height), next: at(5, 8, 1, height) }
-}
-
-/** Play alone, over previous's and next's places too: a dock that steps by other means (ThockQuest's). */
+/** Play: two rows tall, or row 5 alone while a bottom fold holds row 6. */
 export const widePlay = (folded: boolean): CSSProperties => at(5, 5, 4, folded ? 1 : 2)
 
 /** The most choices `DOCK.topRow` has room for. */

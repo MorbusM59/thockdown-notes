@@ -299,7 +299,7 @@ describe('the dashboard dock as drawn', () => {
     await checkSongPreviews(page, true)
   }, 120_000)
 
-  it('phone: the guide opens on tap, ThockQuest takes the dashboard on hold, and its dock is the dashboard\'s but for play, in every state', async () => {
+  it('phone: the guide opens on tap, ThockQuest takes the dashboard on hold, and its dock is the dashboard\'s', async () => {
     const page = await open(await serve('soundscapes', 'development'), { width: 360, height: 740 }, true)
     await page.locator('button[aria-label="User guide"]').tap()
     await page.locator('button[aria-label="Close the user guide"]').tap()
@@ -345,24 +345,14 @@ describe('the dashboard dock as drawn', () => {
       }
       return states
     }
-    const dashboard = await statesOf(DOCK, { lead: 'Filter', trail: 'Choose play order' })
+    const dashboard = await geometry()
 
     const enter = () => hold('button[aria-label="User guide"]', '.quest-dock')
     await enter()
     const confirm = page.getByLabel('Confirm choice')
     await confirm.tap()
     const quest = await statesOf('.quest-dock', { lead: 'Armor', trail: 'Tier', lower: 'Stats', upper: 'Auto play limit' })
-    // The one difference: ThockQuest's play fills previous's, play's and next's places.
-    for (const [state, theirs] of Object.entries(dashboard)) {
-      const own = quest[state]!
-      const steps = theirs.filter((box) => !own.includes(box)).map((box) => box.split(' ').map(Number)).sort((a, b) => a[0]! - b[0]!)
-      const play = own.filter((box) => !theirs.includes(box)).map((box) => box.split(' ').map(Number))
-      expect({ state, steps: steps.length, play: play.length }).toEqual({ state, steps: 3, play: 1 })
-      const [x, y, w, h] = play[0]!
-      const [previous, , next] = steps
-      expect([x, y, h]).toEqual([previous![0], previous![1], previous![3]])
-      expect(Math.abs(x! + w! - next![0]! - next![2]!)).toBeLessThanOrEqual(1)
-    }
+    expect(quest['at rest']).toEqual(dashboard)
 
     // Drag away from the left corner to step through the choices, back to
     // return to the first; lifting takes nothing, a tap takes the one shown.
