@@ -56,8 +56,11 @@ section says so.
   or the listener's music playing.
 - **T2** It counts the whole duration from a start, a change of soundscape, or a resume. Pause ends
   the countdown (no remaining time is kept).
-- **T3** At the end it fades out over the timer's fade and regular mode becomes STOPPED, handing
-  back to the schedule. The music ends with it, over the same fade. The fade is timed by when it is
+- **T3** The timer's end is the same event as the listener's pause (P2): it fades out over the
+  timer's fade, then the soundscape and the music are PAUSED, and the next play carries on with the
+  same song at the same place (Joe, 2027-01-01). With a scheduled run in force regular mode becomes
+  STOPPED instead and the run is heard; unlike a pause, the timer's end never switches the schedule
+  off. The fade is timed by when it is
   HEARD: it reaches silence as heard at the timer's end (on the phone it is made in the mix one
   output lead early, because the end drops the device buffer).
 - **T4** If a scheduled run is in force at the timer's end, the timer's fade is at least the long

@@ -953,8 +953,9 @@ final class MusicSession {
 
     /**
      * THE TIMER (SoundscapeSession's) ends the listener's music with the
-     * soundscape: it fades out over the timer's fade, and stops when the
-     * timer runs out, handing over to the schedule's music if a run is due.
+     * soundscape: it fades out over the timer's fade, and is paused when the
+     * timer runs out, as by the listener's own pause (the song and the place
+     * in it stay), handing over to the schedule's music if a run is due.
      * A scheduled run is the schedule's and is left alone.
      */
     synchronized void timerFade(double fadeSec, long endsAtMillis) {
@@ -1013,7 +1014,8 @@ final class MusicSession {
             return;
         }
         if (output == null || scheduledRun) return;
-        stop();
+        pause();
+        // A run due takes over paused music.
         applySchedule(SoundscapeSession.HANDOVER_FADE_SEC);
     }
 

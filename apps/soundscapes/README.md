@@ -257,7 +257,7 @@ read as playing, and is not rendered either (`OutputLane`, UNHEARD). A set or a 
 since its rules run in the music renderer. Play with no session plays the
 soundscape last chosen, or the first. The song and
 the place in it outlive the process too (`MusicPlace.java`: written on a
-pause, another song and a seek, and every 15 seconds of playing), shown
+pause, the timer's end being one, another song and a seek, and every 15 seconds of playing), shown
 paused by the next start and played on from there. Because the car may connect
 before the page has run since the process started, the session STORES the
 published list and the last choice (`saveLibrary`/`loadLibrary`). Before
