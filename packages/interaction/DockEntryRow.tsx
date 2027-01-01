@@ -183,7 +183,7 @@ function EntryName({ name, nameSuffix, takenNames, onRename, detail }: { name: s
       type="button"
       className={`options-curve-cell options-curve-display options-dock-entry-name${detail ? ' has-detail' : ''}${nameSuffix ? ' has-suffix' : ''}`}
       data-tooltip="Rename"
-      aria-label={`${nameSuffix ? `${name} ${nameSuffix}` : name}; right-click to rename`}
+      aria-label={`${nameSuffix ? `${name} ${nameSuffix}` : name}; ${place ? 'tap' : 'right-click'} to rename`}
       data-secondary-press="action"
       onPointerDown={(event) => {
         event.stopPropagation()

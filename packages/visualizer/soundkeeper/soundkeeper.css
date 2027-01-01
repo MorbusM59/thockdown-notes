@@ -217,7 +217,7 @@
   box-sizing:    border-box;
 }
 
-/* The three play orders share the position's row equally. */
+/* Choices in a part of a row share it equally (dockPieces.tsx's DockChoiceRow). */
 .soundkeeper-dock-sort {
   display: flex;
   gap:     var(--toolbar-options-gap);
@@ -231,11 +231,10 @@
   font-size:    inherit;
 }
 
-/* The pool filter's field, in that row while the filter is on. One row
+/* A field in the phone's bar: a name, or the pool's filter. One row
    tall: the font is capped so its 1.2em line box fits the chip. */
 .sidebar-plain-dock .soundkeeper-bar-field > .options-curve-input,
-.sidebar-plain-dock .soundkeeper-dock-bar .soundkeeper-dock-field,
-.sidebar-plain-dock .soundkeeper-dashboard-dock > .soundkeeper-dock-field {
+.sidebar-plain-dock .soundkeeper-dock-bar .soundkeeper-dock-field {
   font-size:   min(calc(15px * var(--ui-font-scale)), calc((var(--dock-chip) - 2px) / 1.2));
   line-height: 1.2;
   padding:    0 var(--spacing-large);
