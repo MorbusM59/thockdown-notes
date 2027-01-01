@@ -16,11 +16,10 @@ import { useConnectedKeyboard } from '../connectedKeyboard'
 import { useTypedField } from '../typedField'
 import { PAGE_KEY } from './keyBar'
 import { Keys, type KeyboardSetup } from './Keys'
-import { sanitizeKeyboardShape } from './keyboardShape'
 
-/** The shape every preset starts from, its lines starting in one column. */
+/** Its own, whatever the presets start from: it just fits below a field in the dock. */
 const FIELD_SETUP: KeyboardSetup = {
-  shape: { ...sanitizeKeyboardShape(null), shift: 0 },
+  shape: { keySize: 8.6, letterSize: 0.5, radius: null, touch: 1, pitch: 11.5, lineGap: 9.6, shift: 0, bend: 0, angle: 0, edgeGap: 6.5 },
   slantedLetters: true,
   keyBar: [PAGE_KEY, PAGE_KEY, ' ', ' ', ' ', ' ', 'Backspace', 'Enter'].map((tap) => ({ tap })),
 }

@@ -23,7 +23,7 @@ export interface BarKey {
   readonly face?: string
 }
 
-/** Turns the letters' keys to numbers and symbols, and back. The bar above the keys has it, except in the place of the text formats (KeyPageButton.tsx); a section can have it as well. */
+/** Turns the letters' keys to numbers and symbols, and back. The Editor's bar above the keys has it, except in the place of the text formats (KeyboardDock.tsx); a section can have it as well. */
 export const PAGE_KEY = 'page'
 
 const TYPING_KEYS: readonly BarKey[] = [
@@ -58,7 +58,7 @@ export const isForTextAlone = (id: string): boolean => textOnly.has(id)
 /** Without these there is no typing: each keeps a section. */
 const NEEDED = ['Backspace', ' ', 'Enter']
 
-export const DEFAULT_KEY_BAR: KeyBar = ['Backspace', 'Backspace', '#', ' ', ' ', '-', 'Enter', 'Enter'].map((tap) => ({ tap }))
+export const DEFAULT_KEY_BAR: KeyBar = ['-', '#', ' ', ' ', ' ', 'Backspace', 'Backspace', 'Enter'].map((tap) => ({ tap }))
 export const BAR_SECTIONS = DEFAULT_KEY_BAR.length
 
 /** The needed key `bar` lacks, if any. */

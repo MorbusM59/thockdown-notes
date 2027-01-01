@@ -48,7 +48,7 @@ export function KeyboardButtonRow({ buttons, last }: { buttons: readonly Keyboar
 }
 
 /** One of them. What holds it must take its touch (takeTouch.ts). */
-export function RowButton({ label, icon, face, active, dimmed, onTap }: KeyboardButton) {
+function RowButton({ label, icon, face, active, dimmed, onTap }: KeyboardButton) {
   return (
     <button
       type="button"

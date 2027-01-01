@@ -137,10 +137,6 @@ body {
   grid-auto-rows:        var(--section-row-height);
 }
 
-/* With the keyboard's "123" before it, in the same eight cells as the other bars over the keys. */
-.mobile-app-shell .sidebar-section-row .preset-dock-row:has(> .mobile-key-page) { grid-template-columns: repeat(8, minmax(0, 1fr)); }
-.mobile-app-shell .sidebar-section-row .preset-dock-row:has(> .mobile-key-page) > .options-dock-entry-name { grid-column: span 4; }
-
 .mobile-app-shell .sidebar-section-row .preset-dock-row > * {
   aspect-ratio: auto;
 }

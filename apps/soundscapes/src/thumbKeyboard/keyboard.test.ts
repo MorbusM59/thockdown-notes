@@ -136,7 +136,7 @@ describe('the thumb keyboard', () => {
     const whole = layOut(DEFAULT, runsOf(DEFAULT_KEY_BAR, true), 1)
     const split = inCorners(whole, scale)
     expect(split.keys.filter(({ slot }) => slot.kind === 'bar').map(({ slot }) => slot.kind === 'bar' && [slot.tap, slot.first, slot.count]))
-      .toEqual([['Backspace', 0, 2], ['#', 2, 1], [' ', 3, 1], [' ', 4, 1], ['-', 5, 1], ['Enter', 6, 2]])
+      .toEqual([['-', 0, 1], ['#', 1, 1], [' ', 2, 2], [' ', 4, 1], ['Backspace', 5, 2], ['Enter', 7, 1]])
     for (const { x, y, touch, stretch } of split.keys) {
       const half = Math.max(touch, stretch)
       expect(x + half <= 50 * scale + 1e-6 || x - half >= 100 - 50 * scale - 1e-6).toBe(true)
@@ -230,19 +230,19 @@ describe('the thumb keyboard', () => {
 
 describe('the key bar', () => {
   it('makes neighbors with the same key one, and no others', () => {
-    expect(runsOf(DEFAULT_KEY_BAR).map(({ tap, first, count }) => [tap, first, count])).toEqual([['Backspace', 0, 2], ['#', 2, 1], [' ', 3, 2], ['-', 5, 1], ['Enter', 6, 2]])
+    expect(runsOf(DEFAULT_KEY_BAR).map(({ tap, first, count }) => [tap, first, count])).toEqual([['-', 0, 1], ['#', 1, 1], [' ', 2, 3], ['Backspace', 5, 2], ['Enter', 7, 1]])
     expect(runsOf(barOf('Space # Space Space Space Backspace Enter Space')).map(({ count }) => count)).toEqual([1, 1, 3, 1, 1, 1])
   })
 
   it('keeps a place for the keys there is no typing without', () => {
-    expect(assignSections(DEFAULT_KEY_BAR, { from: 6, to: 6 }, 'bold')).toEqual({ bar: barOf('Backspace Backspace # Space Space - bold Enter') })
-    expect(assignSections(DEFAULT_KEY_BAR, { from: 5, to: 7 }, 'bold')).toEqual({ gone: 'Enter' })
-    expect(assignSections(DEFAULT_KEY_BAR, { from: 6, to: 7 }, 'Enter')).toEqual({ bar: DEFAULT_KEY_BAR })
+    expect(assignSections(DEFAULT_KEY_BAR, { from: 6, to: 6 }, 'bold')).toEqual({ bar: barOf('- # Space Space Space Backspace bold Enter') })
+    expect(assignSections(DEFAULT_KEY_BAR, { from: 7, to: 7 }, 'bold')).toEqual({ gone: 'Enter' })
+    expect(assignSections(DEFAULT_KEY_BAR, { from: 7, to: 7 }, 'Enter')).toEqual({ bar: DEFAULT_KEY_BAR })
   })
 
   it('reads any stored bar as one to type on', () => {
     for (const stored of [undefined, 'x', [], barOf('# # # # # # # #')]) expect(sanitizeKeyBar(stored)).toEqual(DEFAULT_KEY_BAR)
-    const own = barOf('undo Backspace heading2 Space Space page ArrowLeft Enter')
+    const own = barOf('undo bold heading2 Space Backspace page ArrowLeft Enter')
     expect(sanitizeKeyBar(JSON.parse(JSON.stringify(own)))).toEqual(own)
     expect(sanitizeKeyBar([null, { tap: 'gone' }, ...own.slice(2)])).toEqual([DEFAULT_KEY_BAR[0], DEFAULT_KEY_BAR[1], ...own.slice(2)])
   })
