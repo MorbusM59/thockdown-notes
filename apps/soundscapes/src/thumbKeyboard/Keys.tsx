@@ -66,7 +66,7 @@ export function Keys({ shown, forField = false, split = false }: { shown: boolea
   const { shape, slantedLetters, keyBar, tapMarks } = useKeyboard()
   const takeKeys = useKeyFeedback(shown)
   const isForField = useTypedField() !== null || forField
-  useEffect(() => showLetters, [])
+  useEffect(() => { showLetters(); return showLetters }, [])
   return (
     <ThumbKeyboard
       shape={shape}

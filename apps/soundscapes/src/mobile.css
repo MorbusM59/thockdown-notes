@@ -782,8 +782,9 @@ html[data-beat-pane] .visualizer-page > .editor-beat-pane.has-grid {
 .mobile-app-shell .is-landscape .mobile-reader-dock-row.is-editor > .mobile-editor-spare { grid-area: 3 / 12 / span 2 / span 2; font-size: var(--mobile-button-icon-size); }
 
 /* A note read full screen has all of it there, too. */
+/* Text under the camera could not be read, and there is no dock to make the narrower. */
 .is-landscape.is-reader-full .sidebar-scroll-frame {
-  margin-inline: 0;
+  margin-inline: max(env(safe-area-inset-left), env(safe-area-inset-right));
   padding-block: 0;
 }
 

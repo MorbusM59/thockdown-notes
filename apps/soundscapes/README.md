@@ -507,7 +507,7 @@ music's: Android keeps at most 512 for an app, and a folder counts as one.
   Editor, below a context bar of eight buttons (`KeyboardButtonRow.tsx`; three are
   placeholders); the third button of Notes' section bar puts it there and takes it away. The bar's first is
   the "123", which turns the letters to the numbers and back (`keyPage.ts`), as it is
-  in every bar above the keys: a text field's, which has nothing else, and the Keyboard
+  in the other bars above the keys: a text field's, which has nothing else, and the Keyboard
   tab's presets. Its last one puts the text formats in the others' place, in two
   rows, the keys staying where they are; every other text field gets it from `FieldKeyboard.tsx` ("The
   keyboard for text fields", below). No touch size of the keys takes those away, since they lead to the settings. The letters' keys are turned to run along their

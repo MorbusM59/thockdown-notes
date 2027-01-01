@@ -233,9 +233,11 @@ await runPhoneNotesCheck(5431, async ({ page, check, settle, shot, tab, start, a
       const keys = document.querySelector('.is-over-visualizer .thumb-keyboard-board')?.getBoundingClientRect()
       const input = document.activeElement.getBoundingClientRect()
       const hit = document.elementFromPoint(input.left + input.width / 2, input.top + input.height / 2)
-      return { turned: document.querySelector('.app-saturate-wrapper').className, on: hit === document.activeElement, keys: keys && [keys.left, keys.top, keys.right, keys.bottom].map(Math.round), screen: [innerWidth, innerHeight] }
+      const bar = document.querySelector('.is-over-visualizer .sidebar-section-row').getBoundingClientRect()
+      return { bar: Math.round(Math.min(bar.width, bar.height)), turned: document.querySelector('.app-saturate-wrapper').className, on: hit === document.activeElement, keys: keys && [keys.left, keys.top, keys.right, keys.bottom].map(Math.round), screen: [innerWidth, innerHeight] }
     })
     check(`visualizer at ${turn}: the field is in sight, the keys on screen`, seen.on && seen.keys && seen.keys[0] >= -1 && seen.keys[1] >= -1 && seen.keys[2] <= seen.screen[0] + 1 && seen.keys[3] <= seen.screen[1] + 1, JSON.stringify(seen))
+    check(`visualizer at ${turn}: the bar is one low row`, seen.bar < 60, String(seen.bar))
     if (!seen.keys) continue
     await type('pl')
     check(`visualizer at ${turn}: types`, await filter.inputValue() === 'pl', await filter.inputValue())

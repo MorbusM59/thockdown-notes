@@ -189,6 +189,19 @@
   margin-inline: auto;
 }
 
+/* The bar over the visualizer, outside the page whose bars it is like. */
+.mobile-app-shell .mobile-field-keyboard.is-over-visualizer > .sidebar-section-row > .options-loadout-grid {
+  flex:                  1 1 auto;
+  grid-template-columns: repeat(var(--section-row-cells), minmax(0, 1fr));
+  grid-auto-rows:        var(--section-row-height);
+}
+
+.mobile-app-shell .mobile-field-keyboard.is-over-visualizer .options-loadout-btn {
+  width:        100%;
+  min-width:    0;
+  aspect-ratio: auto;
+}
+
 /* There the height is the phone's width: the bar would leave the field none, so
    its one button stands beside the keys. */
 :is(.is-frame-turned-90, .is-frame-turned-270) .mobile-field-keyboard > .sidebar-section-row {
@@ -198,8 +211,9 @@
   width:    calc(100vmin / 7);
 }
 
-:is(.is-frame-turned-90, .is-frame-turned-270) .mobile-field-keyboard > .sidebar-section-row > .options-loadout-grid {
+:is(.is-frame-turned-90, .is-frame-turned-270) .mobile-app-shell .mobile-field-keyboard > .sidebar-section-row > .options-loadout-grid {
   grid-template-columns: 1fr;
+  grid-auto-rows:        calc(100vmin / 10);
 }
 
 :is(.is-frame-turned-90, .is-frame-turned-270) .mobile-field-keyboard > .sidebar-section-row > .options-loadout-grid > :not(:first-child) {
