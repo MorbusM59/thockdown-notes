@@ -60,12 +60,16 @@ function press(pressed: KeyPress, into: typeof TEXT): TypedKey | null {
   }
 }
 
-/** `shown`: whether nothing is drawn over it, as the visualizer is. `forField`: they never type into the Editor. `split`: in two halves, for a screen on its side. */
-export function Keys({ shown, forField = false, split = false }: { shown: boolean; forField?: boolean; split?: boolean }) {
+/** What may differ from one keyboard to another: where its keys stand, and what its key bar holds. */
+export type KeyboardSetup = Pick<ReturnType<typeof useKeyboard>, 'shape' | 'slantedLetters' | 'keyBar'>
+
+/** `shown`: whether nothing is drawn over it, as the visualizer is. `forField`: the setup of keys that are there for a field alone and never type into the Editor; without it, the reader's. `split`: in two halves, for a screen on its side. */
+export function Keys({ shown, forField, split = false }: { shown: boolean; forField?: KeyboardSetup; split?: boolean }) {
   const { keyTouchShown, barEdit, pickedAccents } = useNotes()
-  const { shape, slantedLetters, keyBar, tapMarks } = useKeyboard()
+  const own = useKeyboard()
+  const { shape, slantedLetters, keyBar } = forField ?? own
   const takeKeys = useKeyFeedback(shown)
-  const isForField = useTypedField() !== null || forField
+  const isForField = useTypedField() !== null || forField !== undefined
   useEffect(() => { showLetters(); return showLetters }, [])
   return (
     <ThumbKeyboard
@@ -78,7 +82,7 @@ export function Keys({ shown, forField = false, split = false }: { shown: boolea
       onSectionsChosen={chooseSections}
       forField={isForField}
       showsTouch={keyTouchShown}
-      tapMarks={tapMarks}
+      tapMarks={own.tapMarks}
       pickedAccents={pickedAccents}
       onAccentPicked={pickAccent}
       onPress={forField ? pressForField : pressForAny}

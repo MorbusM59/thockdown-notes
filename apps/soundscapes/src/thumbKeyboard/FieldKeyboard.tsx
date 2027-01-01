@@ -1,26 +1,65 @@
 /**
  * THE THUMB KEYBOARD FOR A TEXT FIELD, wherever one is typed into and the dock
- * has no keyboard already: the lowest thing on the screen, under the dock, or
- * over the foot of the visualizer. The page gives way to it, and the field is
- * brought to where it can be seen. With a connected keyboard there is none.
+ * has no keyboard already. In the dock it takes the place of what is below the
+ * field, or below the context bar for a field in the page: that stays exactly
+ * where it is, and the dock only grows where there is less room than the keys
+ * need. Over the visualizer it lies on its foot. With a connected keyboard
+ * there is none.
+ *
+ * It is the same keyboard as the Editor's with a setup of its own, which the
+ * reader is not offered; sound, feel and colors are the reader's.
  */
 import { useLayoutEffect, useRef } from 'react'
 import { frameRect } from '@thockdown/interaction/screenFrame'
 import { writeScrollTop } from '@thockdown/interaction/scrollWrites'
 import { useConnectedKeyboard } from '../connectedKeyboard'
 import { useTypedField } from '../typedField'
-import { KeyboardButtonRow } from './KeyboardButtonRow'
-import { useKeyPageButton } from './keyPage'
-import { Keys } from './Keys'
+import { PAGE_KEY } from './keyBar'
+import { Keys, type KeyboardSetup } from './Keys'
+import { sanitizeKeyboardShape } from './keyboardShape'
+
+/** The shape every preset starts from, laid flat. */
+const FIELD_SETUP: KeyboardSetup = {
+  shape: { ...sanitizeKeyboardShape(null), shift: 0, bend: 0, angle: 0 },
+  slantedLetters: true,
+  keyBar: [PAGE_KEY, PAGE_KEY, ' ', ' ', ' ', ' ', 'Backspace', 'Enter'].map((tap) => ({ tap })),
+}
 
 /** Kept free between the field and what would cover it. */
 const FIELD_GAP_PX = 8
+
+/** Lays `keyboard` over the part of `dock` that gives way to it; what it returns undoes that. */
+function takePlaceIn(dock: HTMLElement, keyboard: HTMLElement, field: HTMLElement): () => void {
+  const place = () => {
+    const kept = dock.contains(field) ? field.closest('.sidebar-section-row') ?? field : dock.querySelector('.soundkeeper-dock-bar')
+    const { top, height } = frameRect(dock)
+    const keptTo = kept ? frameRect(kept) : { top, height: 0 }
+    const freed = Math.max(0, top + height - (keptTo.top + keptTo.height))
+    dock.style.clipPath = `inset(0 0 ${freed}px 0)`
+    keyboard.style.marginTop = `${-freed}px`
+    // Out to the screen's edge, beyond where the dock ends.
+    keyboard.style.minHeight = `calc(${freed}px + var(--spacing-regular))`
+  }
+  place()
+  const observer = new ResizeObserver(place)
+  observer.observe(dock)
+  return () => {
+    observer.disconnect()
+    dock.style.removeProperty('clip-path')
+  }
+}
 
 export function FieldKeyboard({ over }: { over: 'dock' | 'visualizer' }) {
   const field = useTypedField()
   const isConnected = useConnectedKeyboard()
   const ref = useRef<HTMLDivElement | null>(null)
   const shown = field !== null && !isConnected
+  useLayoutEffect(() => {
+    const keyboard = ref.current
+    const dock = over === 'dock' ? keyboard?.previousElementSibling : null
+    return field && keyboard && dock instanceof HTMLElement ? takePlaceIn(dock, keyboard, field) : undefined
+  }, [field, shown, over])
+  // After that, which decides what is in sight.
   useLayoutEffect(() => {
     if (!shown) return undefined
     const at = frameRect(field)
@@ -44,13 +83,7 @@ export function FieldKeyboard({ over }: { over: 'dock' | 'visualizer' }) {
   if (!shown) return null
   return (
     <div ref={ref} className={`mobile-field-keyboard is-over-${over}`}>
-      <FieldBar />
-      <Keys shown forField />
+      <Keys shown forField={FIELD_SETUP} />
     </div>
   )
-}
-
-/** The bar above the keys, with what a field has a use for. */
-function FieldBar() {
-  return <KeyboardButtonRow buttons={[useKeyPageButton()]} />
 }
