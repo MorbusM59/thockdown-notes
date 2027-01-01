@@ -164,11 +164,9 @@ export function PresetIconPicker<S>({ kind, list, onChange, pickKind, query }: P
  * The active entry's dock. `resetTo` is what the reset writes into it (as an
  * edit like any other).
  */
-export function PresetDock<S>({ kind, list, onChange, pickKind, resetTo, leading }: PresetListHostProps<S> & {
+export function PresetDock<S>({ kind, list, onChange, pickKind, resetTo }: PresetListHostProps<S> & {
   pickKind: PresetPickKind
   resetTo: S
-  /** A cell of the host's before the mark. */
-  leading?: ReactNode
 }) {
   const pick = useSyncExternalStore(subscribeIconPick, readIconPick)
   const preset = activePreset(kind, list)
@@ -185,7 +183,6 @@ export function PresetDock<S>({ kind, list, onChange, pickKind, resetTo, leading
     <div className="options-curve-rows options-dock-rows">
       <DockEntryRow
         className="preset-dock-row"
-        leading={leading}
         entryId={preset.id}
         name={preset.name}
         takenNames={presetsOf(kind, list).filter((other) => other.id !== preset.id).map((other) => other.name)}
