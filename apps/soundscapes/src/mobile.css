@@ -695,9 +695,11 @@ html[data-beat-pane] .visualizer-page > .editor-beat-pane.has-grid {
 }
 
 .is-landscape .sidebar-content {
-  border-left:   var(--backdrop-surface-border);
-  border-radius: var(--border-radius-regular);
+  border-left: var(--backdrop-surface-border);
 }
+
+/* The panel's ground and shadow, whose left side meets the screen's edge upright. */
+.is-landscape :is(.sidebar-content, .sidebar-wrapper) { border-radius: var(--border-radius-regular); }
 
 .is-landscape .sidebar-plain-dock {
   position:       absolute;
