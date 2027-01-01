@@ -566,6 +566,7 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
     : scheduleShown && editingEntryId !== null ? () => setEditingEntryId(null)
     : tab === 'keyboard' && settingsFromNote ? () => selectTab('editor')
     : dockRowOpen && tab === 'dashboard' ? () => setDockFolds({ stages: false, presets: false })
+    : poolFieldsOpen && dashboardPage === 'tags' && tab === 'dashboard' ? () => { showDashboardPage('songs'); setDockFolds({ pool: 'line' }) }
     : dashboardPage !== 'songs' && tab === 'dashboard' ? () => showDashboardPage('songs')
     : poolFieldsOpen && tab === 'dashboard' ? () => setDockFolds({ pool: 'line' })
     : tab !== 'dashboard' ? () => selectTab('dashboard')

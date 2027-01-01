@@ -277,8 +277,6 @@ describe('the dashboard dock as drawn', () => {
     await expectSound(page, 'phone pool filter being written')
     await input.press('Enter')
     await filterField.waitFor()
-    await page.locator('button[aria-label="Back to what plays"]').click()
-    await page.locator('.soundkeeper-dock-bar .soundkeeper-dock-line').waitFor()
 
     await dock.locator('button[aria-label="Play presets"]').click()
     await page.locator('.soundkeeper-dock-presets').waitFor()

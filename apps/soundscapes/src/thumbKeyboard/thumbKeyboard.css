@@ -177,6 +177,9 @@
   margin:          0 calc(-1 * var(--spacing-regular)) calc(-1 * var(--spacing-regular)) 0;
 }
 
+/* What is typed into above the keys is one row tall, which leaves them the other. */
+.sidebar-plain-dock:has(+ .mobile-field-keyboard) .soundkeeper-bar-field { height: var(--section-row-height); }
+
 .mobile-field-keyboard.is-over-visualizer {
   position:       fixed;
   inset:          auto 0 0;

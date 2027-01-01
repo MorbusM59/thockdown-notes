@@ -216,8 +216,8 @@ function PoolSources({ sources, open, style, onTap }: { sources: string; open: b
 /**
  * The phone's two FIELDS narrowing the pool, in the place of the line naming it
  * once that is tapped: the FILTER, its text while one is on, and the TAGS
- * picked, by name, each its icon while there is none; the button between them
- * brings the line back, and the song list with it. A tap on the filter turns
+ * picked, by name, each its icon while there is none. The back gesture brings
+ * the line back, and the song list with it. A tap on the filter turns
  * the whole row into its input, which returns here when it is left; a tap on
  * the tags opens them as the dashboard's page, and closes it again.
  */
@@ -236,17 +236,6 @@ function PoolFields({ writing, tagsOpen }: { writing: boolean; tagsOpen: boolean
         setDockFolds({ pool: 'filter' })
       }}>
         {face(query, 'fa-filter')}
-      </button>
-      <button
-        type="button"
-        className={CHIP}
-        aria-label="Back to what plays"
-        onClick={() => {
-          if (tagsOpen) showDashboardPage('songs')
-          setDockFolds({ pool: 'line' })
-        }}
-      >
-        <span className="fa-solid fa-reply" aria-hidden="true" />
       </button>
       <button type="button" className={`${CHIP}${tagsOpen ? ' is-active' : ''}`} aria-pressed={tagsOpen} aria-label={`Tags: ${names || 'none'}. Tap to ${tagsOpen ? 'close' : 'choose'} them`} onClick={() => toggleDashboardPage('tags')}>
         {face(names, 'fa-tag')}
