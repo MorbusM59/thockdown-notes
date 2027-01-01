@@ -222,7 +222,10 @@ phone's volume per entry and puts it back when no run is left, unless the
 listener moved it meanwhile). The entry docked for editing is AUDITIONED:
 heard as it would play, overruling everything, every edit at once, and the
 sound before it brought back over the short switch fade when the dock
-closes (`SoundscapeSession.audition`, `MusicSession.audition`). The
+closes (`SoundscapeSession.audition`, `MusicSession.audition`). A song tapped
+in the song sets is an audition too, played by `SongPreview.java` beside the
+regular music, which is held where it is: never by the page, whose sound is
+another app's to Android and takes the audio focus from the service. The
 renderer skips a configuration identical to the one in force, so the page following the session changes
 nothing audible.
 

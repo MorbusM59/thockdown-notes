@@ -43,6 +43,8 @@ public class SongPreviewTest {
 
     @Before
     public void playTheLastSong() throws Exception {
+        PlaybackLog.setOn(context, true);
+        PlaybackLog.clear();
         SoundscapeSchedule.save(context, new JSONObject("{\"enabled\":false,\"masterVolume\":1,\"events\":[],\"entries\":[]}"));
         connection.resume(-1);
         JSONObject unset = PacedRefillTest.entry(SHORT, shortSong());
@@ -74,6 +76,7 @@ public class SongPreviewTest {
         soundscape.setTimer(0, 0);
         soundscape.controlStop();
         music.stop();
+        PlaybackLog.setOn(context, false);
     }
 
     @Test
@@ -265,9 +268,13 @@ public class SongPreviewTest {
         return Uri.fromFile(file);
     }
 
-    private static void await(String what, BooleanSupplier reached) throws InterruptedException {
+    /** Fails naming what it waited for, with the playback log of how it got there. */
+    private void await(String what, BooleanSupplier reached) throws InterruptedException {
         long until = System.currentTimeMillis() + 30_000;
         while (!reached.getAsBoolean() && System.currentTimeMillis() < until) Thread.sleep(50);
-        assertTrue("not within 30 s: " + what, reached.getAsBoolean());
+        if (reached.getAsBoolean()) return;
+        throw new AssertionError("not within 30 s: " + what + "; heard song " + music.heardSong() + " at " + music.heardPosition()
+            + ", playing " + music.isPlaying() + ", connected " + connection.isConnected() + ", heard " + AudioOutput.isHeard() + "; "
+            + music.diagnostics() + "\n" + PlaybackLog.text());
     }
 }

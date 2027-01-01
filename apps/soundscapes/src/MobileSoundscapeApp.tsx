@@ -635,10 +635,11 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
   const musicSets = useNowPlaying((now) => now.musicSets)
   const songsShown = tab === 'songs' && !questOpen && !visualizerOpen
   const previewVolume = () => readNowPlaying().levels?.volume ?? 1
-  // On the phone the song is part of the audition below; only a plain browser plays it in the page.
+  // On the phone the song is part of the audition below; the page plays it only where the page plays everything (no native session).
+  const pagePlays = nativeSoundscape === null || native === false
   const nativePreview = useNativeSongPreview(nativeSoundscape, songsShown, previewVolume)
-  const pagePreview = useSongPreview(songsShown && nativeSoundscape === null, songUrl, previewVolume)
-  const previewSong = nativeSoundscape === null ? pagePreview.previewSong : nativePreview.previewSong
+  const pagePreview = useSongPreview(songsShown && pagePlays, songUrl, previewVolume)
+  const previewSong = pagePlays ? pagePreview.previewSong : nativePreview.previewSong
   const previewedSong = nativePreview.song
   useEffect(() => {
     if (!libraryLoaded) return
