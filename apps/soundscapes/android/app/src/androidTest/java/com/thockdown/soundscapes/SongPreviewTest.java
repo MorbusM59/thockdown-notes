@@ -46,6 +46,9 @@ public class SongPreviewTest {
         PlaybackLog.setOn(context, true);
         PlaybackLog.clear();
         SoundscapeSchedule.save(context, new JSONObject("{\"enabled\":false,\"masterVolume\":1,\"events\":[],\"entries\":[]}"));
+        // What a test run before this one left on disk: its timer, and the place of its song.
+        soundscape.setTimer(0, 0);
+        music.stop();
         connection.resume(-1);
         JSONObject unset = PacedRefillTest.entry(SHORT, shortSong());
         music.setCatalog(new JSONObject()
