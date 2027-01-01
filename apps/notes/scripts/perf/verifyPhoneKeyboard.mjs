@@ -105,7 +105,7 @@ await runPhoneNotesCheck(5397, async ({ page, check, settle, shot, button, tab, 
   const row = page.locator('.mobile-keyboard-dock .sidebar-section-row button')
   const cells = await Promise.all((await row.all()).map((cell) => cell.boundingBox()))
   const boardBox = await board.boundingBox()
-  check('eight buttons stand in a row above the keys, half of them blank', cells.length === 8 && await row.and(page.locator(':disabled')).count() === 4 && cells.every(({ y, height, x }, i) => y === cells[0].y && y + height < boardBox.y && (i === 0 || x > cells[i - 1].x + cells[i - 1].width)), JSON.stringify(cells))
+  check('eight buttons stand in a row above the keys, three of them blank', cells.length === 8 && await row.and(page.locator(':disabled')).count() === 3 && cells.every(({ y, height, x }, i) => y === cells[0].y && y + height < boardBox.y && (i === 0 || x > cells[i - 1].x + cells[i - 1].width)), JSON.stringify(cells))
   // A thumb still on a key takes no button from the other.
   await clear()
   await type('a')
@@ -323,6 +323,24 @@ await runPhoneNotesCheck(5397, async ({ page, check, settle, shot, button, tab, 
   await settle(400)
   await button('Keyboard').tap()
   await settle(500)
+  const [keysAt, toggleAt] = [await board.boundingBox(), await button('Text formats').boundingBox()]
+  const lineAtCaret = () => page.evaluate(() => {
+    const caret = document.querySelector('.mobile-reader .thockdown-block-caret').getBoundingClientRect()
+    return [...document.querySelectorAll('.mobile-reader .cm-line')].find((element) => element.getBoundingClientRect().bottom > caret.top + 2).textContent
+  })
+  const plain = await lineAtCaret()
+  await tap('Text formats')
+  await settle(200)
+  await shot('formats')
+  check('the text formats take the place of the bar\'s buttons', await button('Keyboard buttons').count() === 0 && await page.locator('[aria-label="Keyboard buttons"] button').count() === 16 && await button('Paste').count() === 0)
+  check('the keys and the toggle staying where they are', (await board.boundingBox()).y === keysAt.y && (await button('Text formats').boundingBox()).y === toggleAt.y, JSON.stringify([keysAt, await board.boundingBox(), toggleAt, await button('Text formats').boundingBox()]))
+  await tap('Checklist')
+  await settle(200)
+  check('a format works on the line with the caret, and is pressed in', (await lineAtCaret()) === `- [ ] ${plain}` && await button('Checklist').getAttribute('aria-pressed') === 'true', `${plain} | ${await lineAtCaret()}`)
+  await tap('Checklist')
+  await tap('Text formats')
+  await settle(300)
+  check('and the usual buttons come back', await lineAtCaret() === plain && await button('Paste').isVisible())
   const [noteBefore, viewBefore] = [await noteText(), await view()]
   await tap('Keyboard settings')
   await strip.locator('.thockdown-block-caret').waitFor()

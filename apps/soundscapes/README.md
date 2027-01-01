@@ -489,8 +489,9 @@ music's: Android keeps at most 512 for an app, and a folder counts as one.
   `ThumbKeyboard.tsx` draws the keys and types as the thumb lands. It knows
   nothing of what it types into: `Keys.tsx` gives it the reader's settings and
   the text, a field's or the Editor's. `KeyboardDock.tsx` puts it under the
-  Editor, below a context bar of eight buttons (`KeyboardButtonRow.tsx`; four are
-  placeholders); every other text field gets it from `FieldKeyboard.tsx` ("The
+  Editor, below a context bar of eight buttons (`KeyboardButtonRow.tsx`; three are
+  placeholders), whose last one puts the text formats in the others' place, in two
+  rows, the keys staying where they are; every other text field gets it from `FieldKeyboard.tsx` ("The
   keyboard for text fields", below). No touch size of the keys takes those away, since they lead to the settings. The letters' keys are turned to run along their
   lines, and what is drawn on them turns too unless the reader wants it
   upright (`slantedLetters`). THERE IS NO SHIFT: a thumb that slides on its key

@@ -1,6 +1,7 @@
 /**
- * THE ROW OF EIGHT BUTTONS ABOVE THE THUMB KEYBOARD, a section row as the one
- * under the tabs. Cells nothing has been given to yet are drawn blank.
+ * THE CONTEXT BAR ABOVE THE THUMB KEYBOARD: eight buttons, a section row as the
+ * one under the tabs. Cells nothing has been given to yet are drawn blank. More
+ * buttons than eight stand in rows above, so that the last cell keeps its place.
  *
  * A finger's tap is read from its own pointer rather than from a click, which
  * a browser gives only to the first finger down: a button works while the
@@ -17,7 +18,10 @@ const CELLS = 8
 
 export interface KeyboardButton {
   label: string
-  icon: string
+  icon?: string
+  /** Written on it in the place of an icon. */
+  face?: string
+  active?: boolean
   dimmed?: boolean
   onTap: () => void
 }
@@ -27,30 +31,36 @@ const isInside = ({ currentTarget, clientX, clientY }: PointerEvent) => {
   return clientX >= left && clientX <= right && clientY >= top && clientY <= bottom
 }
 
-export function KeyboardButtonRow({ buttons }: { buttons: readonly KeyboardButton[] }) {
+/** `last` is in the last cell, whatever the others are. */
+export function KeyboardButtonRow({ buttons, last }: { buttons: readonly KeyboardButton[]; last: KeyboardButton }) {
   const rowRef = useRef<HTMLDivElement | null>(null)
   useTakesTouch(rowRef)
   return (
     <SectionRow>
       <div ref={rowRef} className="options-loadout-grid" style={{ '--section-row-cells': CELLS } as CSSProperties} role="group" aria-label="Keyboard buttons">
-        {buttons.map(({ label, icon, dimmed, onTap }) => (
-          <button
-            key={label}
-            type="button"
-            className={`btn-icon options-chip options-loadout-btn${dimmed ? ' is-dimmed' : ''}`}
-            aria-label={label}
-            aria-disabled={dimmed}
-            // Felt as the keys are.
-            onPointerDown={() => hapticTap(readKeyboard().haptics)}
-            onPointerUp={(event) => { if (event.pointerType === 'touch' && isInside(event)) onTap() }}
-            // A mouse's, or a screen reader's.
-            onClick={onTap}
-          >
-            <span className={`fa-solid ${icon}`} aria-hidden="true" />
-          </button>
-        ))}
-        <SectionRowBlanks filled={buttons.length} cells={CELLS} />
+        {buttons.map((button) => <RowButton key={button.label} {...button} />)}
+        <SectionRowBlanks filled={buttons.length + 1} cells={CELLS} />
+        <RowButton {...last} />
       </div>
     </SectionRow>
+  )
+}
+
+function RowButton({ label, icon, face, active, dimmed, onTap }: KeyboardButton) {
+  return (
+    <button
+      type="button"
+      className={`btn-icon options-chip options-loadout-btn${active ? ' is-active' : ''}${dimmed ? ' is-dimmed' : ''}`}
+      aria-label={label}
+      aria-disabled={dimmed}
+      aria-pressed={active}
+      // Felt as the keys are.
+      onPointerDown={() => hapticTap(readKeyboard().haptics)}
+      onPointerUp={(event) => { if (event.pointerType === 'touch' && isInside(event)) onTap() }}
+      // A mouse's, or a screen reader's.
+      onClick={onTap}
+    >
+      {icon ? <span className={`fa-solid ${icon}`} aria-hidden="true" /> : <span className="mobile-bar-key-face" aria-hidden="true">{face}</span>}
+    </button>
   )
 }
