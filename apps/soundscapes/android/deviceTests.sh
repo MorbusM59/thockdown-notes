@@ -27,6 +27,8 @@ adb shell appops set "$APP" SCHEDULE_EXACT_ALARM allow
 run ScheduleWithExactAlarmsTest
 # Along a chain of three entries the phone volume only steps up, the rest made up in the mix (needs exact alarms: the schedule is in force).
 run ScheduleChainVolumeTest
+# The timer's end keeps the song and the place in it, as a pause does, and a run in force still takes over (exact alarms again).
+run TimerEndTest
 # Revoked in the system settings: the system cancels the alarm, and the schedule must read off.
 adb shell appops set "$APP" SCHEDULE_EXACT_ALARM deny
 run ScheduleWithoutExactAlarmsTest || { adb shell dumpsys alarm | grep -n -i "soundscapes\|history" | head -40; exit 1; }
