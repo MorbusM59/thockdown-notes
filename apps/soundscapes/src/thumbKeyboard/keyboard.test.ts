@@ -154,18 +154,6 @@ describe('the thumb keyboard', () => {
     for (const { x, slot, stretch } of split.keys) if (slot.kind === 'bar') expect([sectionAt(split, x - stretch + 0.1), sectionAt(split, x + stretch - 0.1)]).toEqual([slot.first, slot.first + slot.count - 1])
   })
 
-  it('has the page key where the letters leave room, and none once the bar has it', () => {
-    const pageKey = (shape: KeyboardShape, bar?: KeyBar) => layOutKeyboard(shape, bar).keys.find(({ slot }) => slot.kind === 'page')
-    expect(pageKey(DEFAULT)?.x).toBe(DEFAULT.edgeGap)
-    expect(pageKey({ ...DEFAULT, angle: -52 })?.x).toBeGreaterThan(40)
-    const onBar = barOf('page Backspace # Space Space - Enter Enter')
-    expect(pageKey(DEFAULT, onBar)).toBeUndefined()
-    const flat = { ...DEFAULT, angle: 0, shift: 0 }
-    // In the place the shortest line leaves in the middle, so it takes no height.
-    expect(pageKey(flat)?.x).toBeGreaterThan(40)
-    expect(layOutKeyboard(flat).height).toBeCloseTo(layOutKeyboard(flat, onBar).height)
-  })
-
   it('turns each letter to run along its line, the right half mirrored', () => {
     for (const bend of [-0.5, 0, 0.6]) {
       const { keys } = layOutKeyboard({ ...DEFAULT, bend })

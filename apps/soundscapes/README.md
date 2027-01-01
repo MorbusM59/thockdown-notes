@@ -148,7 +148,9 @@ visualizer: so its home gesture is below the keyboard and the keys are heard and
 felt natively as ever. What is drawn goes by how the screen stands
 (`useWideScreen`), never by what was asked, since the turn comes some frames
 later. It is one class, `is-landscape`, and one block of `mobile.css`: the note
-between two side docks, each as wide as half the upright screen, the section bar
+between two side docks, each as wide as half the upright screen and out to the
+screen's edge: a camera in it is ignored on purpose, or one dock would be the
+narrower (`MainActivity.layOutUnderCamera`). The section bar is
 split over their tops and the dock over their feet. The keyboard is laid out as
 upright and its halves moved into the corners (`keyboardLayout.ts`'s `split` and
 `inCorners`), as large as upright unless it is too tall. The visualizer, the
@@ -503,7 +505,10 @@ music's: Android keeps at most 512 for an app, and a folder counts as one.
   nothing of what it types into: `Keys.tsx` gives it the reader's settings and
   the text, a field's or the Editor's. `KeyboardDock.tsx` puts it under the
   Editor, below a context bar of eight buttons (`KeyboardButtonRow.tsx`; three are
-  placeholders), whose last one puts the text formats in the others' place, in two
+  placeholders); the third button of Notes' section bar puts it there and takes it away. The bar's first is
+  the "123", which turns the letters to the numbers and back (`keyPage.ts`), as it is
+  in the other bars above the keys: a text field's, which has nothing else, and the Keyboard
+  tab's presets. Its last one puts the text formats in the others' place, in two
   rows, the keys staying where they are; every other text field gets it from `FieldKeyboard.tsx` ("The
   keyboard for text fields", below). No touch size of the keys takes those away, since they lead to the settings. The letters' keys are turned to run along their
   lines, and what is drawn on them turns too unless the reader wants it
@@ -521,8 +526,7 @@ music's: Android keeps at most 512 for an app, and a folder counts as one.
   reader gave it: one to type with, a character, or something that is done to the
   Editor's text (idle in a text field). Neighbors with the same key are one. A
   section is stored as `{ tap }`, so that slides can join it. Backspace, Space and
-  Enter cannot be given away, and the key to the other page stands among the
-  letters for as long as the bar has none. The bar is no matter of the shape: it
+  Enter cannot be given away, and the key to the other page may have a section as well. The bar is no matter of the shape: it
   lies flat, and a touch anywhere on a section counts, whatever the touch size.
   While keys are assigned (`barEdit` in `noteStore.ts`, `KeyBarOptions.tsx`) its
   sections stand apart and choose themselves instead of typing.
@@ -661,7 +665,7 @@ desktop).
 thumb keyboard, the lowest thing on the screen, under the dock or over the foot
 of the visualizer (`src/thumbKeyboard/FieldKeyboard.tsx`). ANDROID'S KEYBOARD
 NEVER COMES UP: `src/typedField.ts` sets `inputMode` to `none` on every field as it
-takes the focus. It finds the field by the focus alone, so a new field needs
+takes the focus. Its bar above the keys holds the "123"; in a visualizer turned on its side, which has no height to spare, that button is beside the keys. It finds the field by the focus alone, so a new field needs
 nothing. A key is offered to the field as a `keydown` first, so what the field does
 with Enter stands; an Enter it has no use for leaves it, as the back gesture does (from a name
 that is already taken, the second one, giving the change up).

@@ -37,10 +37,15 @@ await runPhoneNotesCheck(5431, async ({ page, check, settle, shot, tab, start, a
       if (keys.length !== 1 || !(input instanceof HTMLInputElement)) return { keys: keys.length, input: input?.tagName }
       const [a, b] = [input.getBoundingClientRect(), keys[0].getBoundingClientRect()]
       const hit = document.elementFromPoint(a.left + a.width / 2, a.top + a.height / 2)
-      return { keys: 1, mode: input.inputMode, field: [a.top, a.bottom], board: [b.top, b.bottom], screen: innerHeight, hit: hit === input || hit?.className }
+      const lowest = Math.max(...[...keys[0].querySelectorAll('.thumb-key')].map((key) => key.getBoundingClientRect().bottom))
+      return { keys: 1, lowest, mode: input.inputMode, field: [a.top, a.bottom], board: [b.top, b.bottom], screen: innerHeight, hit: hit === input || hit?.className }
     })
-    check(`${label}: the keyboard is up, the field in sight above it`, seen.keys === 1 && seen.mode === 'none' && seen.hit === true && seen.field?.[1] <= seen.board?.[0] && seen.board[1] <= seen.screen + 1, JSON.stringify(seen))
+    check(`${label}: the keyboard is up, the field in sight above it`, seen.keys === 1 && seen.mode === 'none' && seen.hit === true && seen.field?.[1] <= seen.board?.[0] && seen.lowest < seen.screen, JSON.stringify(seen))
     await shot(`field-${label.replaceAll(' ', '-')}`)
+    const turnPage = async () => { await page.locator('[aria-label="Numbers and symbols"]:visible').tap(); await settle(60); return page.evaluate(() => document.activeElement instanceof HTMLInputElement) }
+    const stays = await turnPage()
+    const numbers = await board.locator('[aria-label="1"]').count()
+    check(`${label}: its bar leads to the numbers and back, the field kept`, stays && numbers === 1 && await turnPage() && await board.locator('[aria-label="a"]').count() === 1, `${stays} ${numbers}`)
   }
   const isGone = async (label) => { await settle(250); check(`${label}: the keyboard is gone`, await board.count() === 0) }
 
@@ -186,12 +191,12 @@ await runPhoneNotesCheck(5431, async ({ page, check, settle, shot, tab, start, a
   await page.locator('.mobile-note-row .options-curve-display').nth(1).tap()
   await page.locator('.mobile-reader .editor-text').waitFor()
   await settle(500)
-  await page.locator('.mobile-editor-keyboard').tap()
+  await page.locator('[aria-label="Note"] > [aria-label="Keyboard"]').tap()
   await settle(300)
   check('the Editor has its keyboard', await board.count() === 1)
   await connect(true)
   await isGone('Editor, a keyboard connected')
-  check('its buttons are there', await page.locator('.mobile-editor-keyboard.is-dimmed').count() === 1)
+  check('its buttons are there', await page.locator('[aria-label="Note"] > [aria-label="Keyboard"].is-dimmed').count() === 1)
   await connect(false)
   await settle(300)
   check('and it comes back', await board.count() === 1)
@@ -228,9 +233,11 @@ await runPhoneNotesCheck(5431, async ({ page, check, settle, shot, tab, start, a
       const keys = document.querySelector('.is-over-visualizer .thumb-keyboard-board')?.getBoundingClientRect()
       const input = document.activeElement.getBoundingClientRect()
       const hit = document.elementFromPoint(input.left + input.width / 2, input.top + input.height / 2)
-      return { turned: document.querySelector('.app-saturate-wrapper').className, on: hit === document.activeElement, keys: keys && [keys.left, keys.top, keys.right, keys.bottom].map(Math.round), screen: [innerWidth, innerHeight] }
+      const bar = document.querySelector('.is-over-visualizer .sidebar-section-row').getBoundingClientRect()
+      return { bar: Math.round(Math.min(bar.width, bar.height)), turned: document.querySelector('.app-saturate-wrapper').className, on: hit === document.activeElement, keys: keys && [keys.left, keys.top, keys.right, keys.bottom].map(Math.round), screen: [innerWidth, innerHeight] }
     })
     check(`visualizer at ${turn}: the field is in sight, the keys on screen`, seen.on && seen.keys && seen.keys[0] >= -1 && seen.keys[1] >= -1 && seen.keys[2] <= seen.screen[0] + 1 && seen.keys[3] <= seen.screen[1] + 1, JSON.stringify(seen))
+    check(`visualizer at ${turn}: the bar is one low row`, seen.bar < 60, String(seen.bar))
     if (!seen.keys) continue
     await type('pl')
     check(`visualizer at ${turn}: types`, await filter.inputValue() === 'pl', await filter.inputValue())

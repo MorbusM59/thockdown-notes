@@ -9,6 +9,7 @@ import android.util.Log;
 import android.view.PixelCopy;
 import android.webkit.WebView;
 import java.util.function.IntConsumer;
+import android.os.Build;
 import android.os.Bundle;
 import android.view.Gravity;
 import android.view.View;
@@ -217,8 +218,19 @@ public class MainActivity extends BridgeActivity {
             displayScale = scale;
             applySystemBars();
             setRequestedOrientation(landscape ? ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE : ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
+            layOutUnderCamera(landscape);
             applyDisplayScale(applied);
         });
+    }
+
+    /** On its side the page goes out to both edges of the screen, the camera's as well; upright it is as Android has it. From Android 15 on it is so at any time. */
+    private void layOutUnderCamera(boolean landscape) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return;
+        WindowManager.LayoutParams attributes = getWindow().getAttributes();
+        int mode = landscape ? WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS : WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_DEFAULT;
+        if (attributes.layoutInDisplayCutoutMode == mode) return;
+        attributes.layoutInDisplayCutoutMode = mode;
+        getWindow().setAttributes(attributes);
     }
 
     /** The height of the navigation bar in the page's pixels at x 1, whether or not it is hidden now. */

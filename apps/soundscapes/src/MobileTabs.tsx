@@ -66,8 +66,20 @@ export function MobileSectionRow({ tab, onChange, trailing, children }: { tab: M
   return <SectionRow>{children ?? <SectionSelector sections={sections} selected={tab} onSelect={onChange} ariaLabel="Sections" trailing={trailing} />}</SectionRow>
 }
 
-/** Notes' section bar: what turns the screen on its side for the open note, and what switches the Editor on, the Reader being what shows without it. */
-export function NoteModes({ editing, onEditing, landscape, onLandscape, trailing }: { editing: boolean; onEditing: () => void; landscape: boolean; /** null while there is no note to turn. */ onLandscape: (() => void) | null; trailing: ReactNode }) {
+interface NoteModesProps {
+  editing: boolean
+  onEditing: () => void
+  landscape: boolean
+  /** null while there is no note to turn. */
+  onLandscape: (() => void) | null
+  keyboard: boolean
+  /** null while nothing could be typed on it. */
+  onKeyboard: (() => void) | null
+  trailing: ReactNode
+}
+
+/** Notes' section bar: what turns the screen on its side for the open note, what switches the Editor on, the Reader being what shows without it, and what puts the thumb keyboard in the Editor's dock. */
+export function NoteModes({ editing, onEditing, landscape, onLandscape, keyboard, onKeyboard, trailing }: NoteModesProps) {
   const button = 'btn-icon options-chip options-loadout-btn'
   return (
     <div className="options-loadout-grid" role="group" aria-label="Note">
@@ -77,7 +89,10 @@ export function NoteModes({ editing, onEditing, landscape, onLandscape, trailing
       <button type="button" className={`${button}${editing ? ' is-active' : ''}`} aria-label="Editor" aria-pressed={editing} onClick={onEditing}>
         <span className="fa-solid fa-pen-to-square" aria-hidden="true" />
       </button>
-      <SectionRowBlanks filled={3} />
+      <button type="button" className={`${button}${keyboard ? ' is-active' : ''}${onKeyboard ? '' : ' is-dimmed'}`} aria-label="Keyboard" aria-pressed={keyboard} aria-disabled={!onKeyboard} onClick={() => onKeyboard?.()}>
+        <span className="fa-solid fa-keyboard" aria-hidden="true" />
+      </button>
+      <SectionRowBlanks filled={4} />
       {trailing}
     </div>
   )

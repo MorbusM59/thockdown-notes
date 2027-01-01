@@ -7,7 +7,9 @@
 import { runPhoneNotesCheck } from './phoneNotesHarness.mjs'
 
 await runPhoneNotesCheck(5493, async ({ page, check, settle, shot, button, tab, addNotes, toMode, isOn, drag, scroller, topText, same, both }) => {
-  const upright = page.viewportSize()
+  // A narrow phone, where a side dock has the least room.
+  const upright = { width: 360, height: 804 }
+  await page.setViewportSize(upright)
   const onSide = { width: upright.height, height: upright.width }
   const turnButton = page.locator('[aria-label="Landscape"]')
   const wantsSide = async () => await turnButton.getAttribute('aria-pressed') === 'true'
@@ -79,6 +81,8 @@ await runPhoneNotesCheck(5493, async ({ page, check, settle, shot, button, tab, 
   await button('Keyboard').tap()
   await settle(500)
   await shot('2-keyboard')
+  const bars = await page.locator('.mobile-keyboard-dock .sidebar-section-row').boundingBox()
+  check('both docks reach as far to the screen\'s edge', Math.abs(bars.x - (onSide.width - bars.x - bars.width)) < 1 && bars.x < 12, JSON.stringify(bars))
   check('the keyboard has a half in each side dock', (await misplaced()).length === 0, (await misplaced()).join())
   check('the buttons above it are apart from the section bar', (await overlapping()).length === 0, (await overlapping()).join())
   const keys = await board.locator('.thumb-key').evaluateAll((all) => all.map((key) => key.getBoundingClientRect().top))
@@ -135,7 +139,7 @@ await runPhoneNotesCheck(5493, async ({ page, check, settle, shot, button, tab, 
   check('and the note is turned again after them', await wantsSide())
   await page.setViewportSize(onSide)
   await settle(500)
-  await tap('Editing buttons')
+  await button('Keyboard').tap()
   await button('Back to the list').tap()
   await page.setViewportSize(upright)
   await settle(500)

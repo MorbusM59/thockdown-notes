@@ -10,6 +10,7 @@
  */
 import { useRef, type CSSProperties, type PointerEvent } from 'react'
 import { SectionRow, SectionRowBlanks } from '@thockdown/interaction/SectionSelector'
+import { ON_SCREEN_KEYS } from '@thockdown/interaction/onScreenKeys'
 import { hapticTap } from '../haptics'
 import { readKeyboard } from '../noteStore'
 import { useTakesTouch } from './takeTouch'
@@ -31,22 +32,23 @@ const isInside = ({ currentTarget, clientX, clientY }: PointerEvent) => {
   return clientX >= left && clientX <= right && clientY >= top && clientY <= bottom
 }
 
-/** `last` is in the last cell, whatever the others are. */
-export function KeyboardButtonRow({ buttons, last }: { buttons: readonly KeyboardButton[]; last: KeyboardButton }) {
+/** `last` is in the last cell, whatever the others are; blank without one. */
+export function KeyboardButtonRow({ buttons, last }: { buttons: readonly KeyboardButton[]; last?: KeyboardButton }) {
   const rowRef = useRef<HTMLDivElement | null>(null)
   useTakesTouch(rowRef)
   return (
     <SectionRow>
-      <div ref={rowRef} className={`options-loadout-grid${buttons.length >= CELLS ? ' has-rows' : ''}`} style={{ '--section-row-cells': CELLS } as CSSProperties} role="group" aria-label="Keyboard buttons">
+      <div ref={rowRef} className={`options-loadout-grid${buttons.length >= CELLS ? ' has-rows' : ''}`} style={{ '--section-row-cells': CELLS } as CSSProperties} role="group" aria-label="Keyboard buttons" {...ON_SCREEN_KEYS}>
         {buttons.map((button) => <RowButton key={button.label} {...button} />)}
-        <SectionRowBlanks filled={buttons.length + 1} cells={CELLS} />
-        <RowButton {...last} />
+        <SectionRowBlanks filled={buttons.length + (last ? 1 : 0)} cells={CELLS} />
+        {last ? <RowButton {...last} /> : null}
       </div>
     </SectionRow>
   )
 }
 
-function RowButton({ label, icon, face, active, dimmed, onTap }: KeyboardButton) {
+/** One of them. What holds it must take its touch (takeTouch.ts). */
+export function RowButton({ label, icon, face, active, dimmed, onTap }: KeyboardButton) {
   return (
     <button
       type="button"

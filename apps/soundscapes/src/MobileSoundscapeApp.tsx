@@ -322,7 +322,8 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
   const noteUp = notesShown && !guideOpen && !contentsOpen && !versionsOpen ? openedNote : null
   // The thumb keyboard in place of the Editor's dock, with its text above it.
   const keyboardConnected = useConnectedKeyboard()
-  const typing = keyboardShown && !keyboardConnected && noteUp !== null && noteTab === 'editor' && !speedReading
+  const canType = !keyboardConnected && noteUp !== null && noteTab === 'editor' && !speedReading
+  const typing = keyboardShown && canType
   // Its settings are the Keyboard tab. Come to from the keyboard's own row, the back gesture returns to the note.
   const [settingsFromNote, setSettingsFromNote] = useState(false)
   const shownNote = noteUp
@@ -1199,7 +1200,7 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
             <div className={`mobile-soundscape-shell notes-sidebar${landscape ? ' is-landscape' : ''}${display.reader && readNote ? ` is-reader-full${readerDockShown ? ' is-dock-shown' : ''}` : ''}`} style={questOpen ? { display: 'none' } : undefined}>
               <MobileTabSelector tab={tab} onChange={selectTab} onVisualizer={() => setVisualizerOpen(true)} />
               <MobileSectionRow tab={tab} onChange={selectTab} trailing={infoButton}>{tab === 'layouts' ? <FactoryLayouts looks={looks} modeSwitch={modeSwitch} /> : tab === 'keyboard' ? <FactoryKeyboards />
-                : isNoteTab(tab) ? <NoteModes editing={tab === 'editor'} onEditing={() => selectTab(tab === 'editor' ? 'notes' : 'editor')} landscape={wantsLandscape} onLandscape={openedNote ? () => setWantsLandscape(!wantsLandscape) : null} trailing={infoButton} /> : null}</MobileSectionRow>
+                : isNoteTab(tab) ? <NoteModes editing={tab === 'editor'} onEditing={() => selectTab(tab === 'editor' ? 'notes' : 'editor')} landscape={wantsLandscape} onLandscape={openedNote ? () => setWantsLandscape(!wantsLandscape) : null} keyboard={typing} onKeyboard={canType ? () => setKeyboardShown(!keyboardShown) : null} trailing={infoButton} /> : null}</MobileSectionRow>
               <div className="mobile-tab-frames">
               <div ref={tabFrameRef} className={`mobile-tab-frame${guideOpen ? ' is-covered' : ''}`}>
               {shownNote ? (

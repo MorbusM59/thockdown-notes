@@ -59,6 +59,9 @@ body {
    it previews the font rather than being an icon. */
 .mobile-app-shell .typography-grid > * {
   aspect-ratio: 1;
+  /* A side dock's cells are narrower than the desktop's button. */
+  min-width:    0;
+  min-height:   0;
 }
 
 .mobile-app-shell {
@@ -133,6 +136,10 @@ body {
   grid-template-columns: repeat(6, minmax(0, 1fr));
   grid-auto-rows:        var(--section-row-height);
 }
+
+/* With the keyboard's "123" before it, in the same eight cells as the other bars over the keys. */
+.mobile-app-shell .sidebar-section-row .preset-dock-row:has(> .mobile-key-page) { grid-template-columns: repeat(8, minmax(0, 1fr)); }
+.mobile-app-shell .sidebar-section-row .preset-dock-row:has(> .mobile-key-page) > .options-dock-entry-name { grid-column: span 4; }
 
 .mobile-app-shell .sidebar-section-row .preset-dock-row > * {
   aspect-ratio: auto;
@@ -611,7 +618,8 @@ html[data-beat-pane] .visualizer-page > .editor-beat-pane.has-grid {
 
 /* THE PHONE ON ITS SIDE, for an open note (MobileSoundscapeApp.tsx's
    `landscape`): the note stands between two side docks, each half as wide as
-   the screen is upright. The section bar is split over their tops, and the dock
+   the screen is upright and out to the screen's edge, the camera's side like the
+   other (Joe, 2027-01-01). The section bar is split over their tops, and the dock
    or the keyboard over their feet; both lie across the whole width over the
    note's frame, the middle left to it. Every length that goes by the width of
    the row upright goes by `--upright` here. */
@@ -626,7 +634,7 @@ html[data-beat-pane] .visualizer-page > .editor-beat-pane.has-grid {
   --section-row-height: round(down, calc((var(--view-cell) - var(--spacing-small)) / 2), 1px);
   position: relative;
   padding:  0;
-  margin:   0 env(safe-area-inset-right) 0 env(safe-area-inset-left);
+  margin:   0;
 }
 
 .is-landscape > .mobile-tab-selector { display: none; }
@@ -774,11 +782,12 @@ html[data-beat-pane] .visualizer-page > .editor-beat-pane.has-grid {
 .mobile-app-shell .is-landscape .mobile-reader-dock-row.is-editor > .mobile-editor-paste    { grid-area: 2 / 12 / span 1 / span 2; }
 .mobile-app-shell .is-landscape .mobile-reader-dock-row.is-editor > .mobile-dock-spare      { grid-area: 3 / 8 / span 2 / span 2; }
 .mobile-app-shell .is-landscape .mobile-reader-dock-row.is-editor > .mobile-reader-speed    { grid-area: 3 / 10 / span 2 / span 2; }
-.mobile-app-shell .is-landscape .mobile-reader-dock-row.is-editor > .mobile-editor-keyboard { grid-area: 3 / 12 / span 2 / span 2; font-size: var(--mobile-button-icon-size); }
+.mobile-app-shell .is-landscape .mobile-reader-dock-row.is-editor > .mobile-editor-spare { grid-area: 3 / 12 / span 2 / span 2; font-size: var(--mobile-button-icon-size); }
 
 /* A note read full screen has all of it there, too. */
+/* Text under the camera could not be read, and there is no dock to make the narrower. */
 .is-landscape.is-reader-full .sidebar-scroll-frame {
-  margin-inline: 0;
+  margin-inline: max(env(safe-area-inset-left), env(safe-area-inset-right));
   padding-block: 0;
 }
 
@@ -1009,7 +1018,7 @@ html[data-beat-pane] .visualizer-page > .editor-beat-pane.has-grid {
 
 /* The Editor's has a row for editing under the name. */
 .mobile-reader-dock-row.is-editor { grid-template-rows: repeat(4, var(--dock-chip)); }
-.mobile-app-shell .mobile-reader-dock-row.is-editor > .mobile-editor-keyboard    { grid-area: 1 / 11 / span 1 / span 2; }
+.mobile-app-shell .mobile-reader-dock-row.is-editor > .mobile-editor-spare    { grid-area: 1 / 11 / span 1 / span 2; }
 .mobile-app-shell .mobile-reader-dock-row.is-editor > .mobile-editor-undo        { grid-area: 2 / 1 / span 1 / span 2; }
 .mobile-app-shell .mobile-reader-dock-row.is-editor > .mobile-editor-redo        { grid-area: 2 / 3 / span 1 / span 2; }
 .mobile-app-shell .mobile-reader-dock-row.is-editor > .mobile-editor-cut         { grid-area: 2 / 5 / span 1 / span 3; }

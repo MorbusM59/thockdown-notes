@@ -19,6 +19,7 @@ import { ACCENTS, amendmentFor, charactersAt, faceOf, type PageName, type Picked
 import { followDrag, stepLength, type KeyDrag } from './keyDrag'
 import { inCorners, keyAt, layOutKeyboard, nearestKey, sectionAt, type KeyboardLayout, type PlacedKey } from './keyboardLayout'
 import type { KeyboardShape } from './keyboardShape'
+import { readKeyPage, turnKeyPage, useKeyPage } from './keyPage'
 import { useTakesTouch } from './takeTouch'
 import { barKey, isForTextAlone, PAGE_KEY, runsOf, sectionsOf, type BarKey, type KeyBar, type SectionRange } from './keyBar'
 import { markTap, touchCircle, type TapMarkSettings } from './tapMarks'
@@ -35,7 +36,7 @@ const REPEAT_MS = 50
 const REPEATED: ReadonlySet<string> = new Set(['Backspace', 'ArrowLeft', 'ArrowRight'])
 
 /** What a key other than a letter's does, as a key of the bar. */
-const barKeyOf = ({ slot }: PlacedKey): BarKey | null => (slot.kind === 'letter' ? null : barKey(slot.kind === 'page' ? PAGE_KEY : slot.tap))
+const barKeyOf = ({ slot }: PlacedKey): BarKey | null => (slot.kind === 'letter' ? null : barKey(slot.tap))
 
 /** A key a thumb landed on, or the same again while it is held. */
 export interface KeyPress {
@@ -170,9 +171,7 @@ export function ThumbKeyboard({ shape, slantedLetters, bar, split, barEdit, onSe
     // As large as on the phone held upright, unless it is too tall for that.
     return room ? inCorners(whole, Math.min(room.upright, room.height / (whole.height / 100)) / room.width) : whole
   }, [shape, bar, isBarEdited, split, room])
-  const [page, setPage] = useState<PageName>('letters')
-  // Two presses can come before one render: each types by what the one before it left.
-  const pageRef = useRef(page)
+  const page = useKeyPage()
   const [shownOffer, setShownOffer] = useState<Offer | null>(null)
   const offerRef = useRef(shownOffer)
   const boardRef = useRef<HTMLDivElement | null>(null)
@@ -206,12 +205,9 @@ export function ThumbKeyboard({ shape, slantedLetters, bar, split, barEdit, onSe
     const observer = new ResizeObserver(tell)
     observer.observe(board)
     window.addEventListener('resize', tell)
-    // From one side to the other the camera's cutout changes sides, and nothing its size.
-    window.screen.orientation?.addEventListener('change', tell)
     return () => {
       observer.disconnect()
       window.removeEventListener('resize', tell)
-      window.screen.orientation?.removeEventListener('change', tell)
     }
   }, [layout, page, isBarEdited])
 
@@ -244,10 +240,11 @@ export function ThumbKeyboard({ shape, slantedLetters, bar, split, barEdit, onSe
 
   const pressKey = (event: ReactPointerEvent, { index, width, below }: ReturnType<typeof landingOf>) => {
     const key = layout.keys[index]
-    const characters = charactersAt(pageRef.current, key.slot)
+    const typedOn = readKeyPage()
+    const characters = charactersAt(typedOn, key.slot)
     const thumb: Thumb = {
       index,
-      page: pageRef.current,
+      page: typedOn,
       x: event.clientX,
       y: event.clientY,
       stepPx: characters ? stepLength(key, ACCENTS[characters.tap]?.length ?? 0, below - width * EDGE_SHARE) : 0,
@@ -258,13 +255,10 @@ export function ThumbKeyboard({ shape, slantedLetters, bar, split, barEdit, onSe
     showPressed(index)
     // Another key typed while one is held ends its run.
     stopRepeat()
-    const pressed = pressOn(layout, index, pageRef.current, isBarEdited)
+    const pressed = pressOn(layout, index, typedOn, isBarEdited)
     thumb.typed = onPress(pressed)
     const action = barKeyOf(key)?.id
-    if (action === PAGE_KEY) {
-      pageRef.current = pageRef.current === 'letters' ? 'symbols' : 'letters'
-      setPage(pageRef.current)
-    }
+    if (action === PAGE_KEY) turnKeyPage()
     if (action === undefined || !REPEATED.has(action)) return
     const again = () => {
       onPress({ ...pressed, isRepeat: true })
@@ -390,7 +384,7 @@ export function ThumbKeyboard({ shape, slantedLetters, bar, split, barEdit, onSe
         {layout.barFrames.map(({ x, y, width, height, first }) => <span key={`frame-${first}`} className="thumb-key-bar" style={{ left: `${x}%`, top: `${y}cqw`, width: `${width}%`, height: `${height}cqw` }} aria-hidden="true" />)}
         {/* Where a split board takes touches: what is between its halves has its own. */}
         {split ? (['left', 'right'] as const).map((side) => <span key={side} className="thumb-keyboard-half" style={{ [side]: 0, width: `${50 * layout.scale}%` }} aria-hidden="true" />) : null}
-        {showsTouch ? layout.keys.filter(({ slot }) => slot.kind !== 'bar').map((key, index) => (
+        {showsTouch ? layout.keys.filter(({ slot }) => slot.kind === 'letter').map((key, index) => (
           <span
             key={`touch-${index}`}
             className="thumb-key-touch"
