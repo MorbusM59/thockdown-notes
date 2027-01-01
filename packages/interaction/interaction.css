@@ -254,10 +254,27 @@
   color:          var(--color-text-80);
 }
 
+/* A value stands in the middle of the half the thumb is not in. One too long
+   for that is not cut: it ends at the track's end and reaches past the middle. */
+.utility-setting-scrollbar-track-label:is(.is-in-left-half, .is-in-right-half) {
+  display:         flex;
+  justify-content: safe center;
+  overflow:        visible;
+}
+
+.utility-setting-scrollbar-track-label.is-in-left-half  { right: 50%; }
+.utility-setting-scrollbar-track-label.is-in-right-half { left: 50%; direction: rtl; /* so that its overflow is on the left */ }
+
 .utility-setting-scrollbar-value {
   position: relative;
   /* As tall as the line, so the mark's own line centres on the value's. */
   display:  inline-block;
+  direction: ltr;
+}
+
+/* Room for the mark, on both sides so that the value stays in the middle. */
+.utility-setting-scrollbar-value:has(> .fa-solid) {
+  margin-inline: calc(0.5em + var(--spacing-small));
 }
 
 /* Above or below the default: a mark beside the value, on the side it lies. */

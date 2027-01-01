@@ -25,6 +25,8 @@ type CompactScrollbarSliderProps = {
   max: number
   step: number
   trackLabel: string
+  /** `trackLabel` is a value rather than a name (the song's time), and is drawn where values are. */
+  labelsValue?: boolean
   /**
    * What the tooltip calls the value, when that is not what the rail calls
    * the control.
@@ -98,6 +100,7 @@ export function CompactScrollbarSlider({
   max,
   step,
   trackLabel,
+  labelsValue = false,
   tooltipLabel,
   description,
   ariaLabel,
@@ -320,6 +323,9 @@ export function CompactScrollbarSlider({
 
   const side = sideOfDefault(value, defaultValue === undefined ? undefined : snapValue(defaultValue), step)
 
+  // A value stands in the half of the track the thumb is not in.
+  const valueClass = `utility-setting-scrollbar-track-label is-value ${ratio > 0.5 ? 'is-in-left-half' : 'is-in-right-half'}`
+
   return (
     <div
       id={id}
@@ -486,15 +492,17 @@ export function CompactScrollbarSlider({
       ) : null}
       <div className="utility-setting-scrollbar-rail" ref={railRef} aria-hidden="true">
         {isActive && !inert ? (
-          <span className="utility-setting-scrollbar-track-label is-value">
-            {/* The mark hangs outside the value, so the value stays in the middle as it comes and goes. */}
+          <span className={valueClass}>
+            {/* The mark hangs outside the value, so the value stays where it is as it comes and goes. */}
             <span className="utility-setting-scrollbar-value">
               {side < 0 ? <span className="fa-solid fa-caret-left" /> : null}
               {readValue(value)}
               {side > 0 ? <span className="fa-solid fa-caret-right" /> : null}
             </span>
           </span>
-        ) : <span className="utility-setting-scrollbar-track-label">{trackLabel}</span>}
+        ) : labelsValue
+          ? <span className={valueClass}><span className="utility-setting-scrollbar-value">{trackLabel}</span></span>
+          : <span className="utility-setting-scrollbar-track-label">{trackLabel}</span>}
         <div
           className="utility-setting-scrollbar-thumb"
           style={{

@@ -342,6 +342,7 @@ function SongProgress({ style, ticking }: { style: CSSProperties; ticking: boole
         max={Math.max(1, duration)}
         step={1}
         trackLabel={duration > 0 ? `${clockText(position)} / ${clockText(duration)}` : ''}
+        labelsValue
         ariaLabel="Song position"
         formatValue={clockText}
         disabled={duration <= 0}
