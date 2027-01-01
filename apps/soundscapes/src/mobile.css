@@ -866,6 +866,22 @@ html[data-beat-pane] .visualizer-page > .editor-beat-pane.has-grid {
    the page meets the screen's left edge, in line with the rows above and below. */
 .mobile-soundscape-shell:not(.is-landscape) .reader-progress { margin-left: var(--spacing-regular); }
 
+/* No scrollbar stands beside that page, so it meets the screen's right edge as
+   it does the left one: on through the shell's padding, without a side. */
+.mobile-soundscape-shell:not(.is-landscape) .sidebar-content-column:has(> .reader-progress) > .sidebar-wrapper {
+  width:         auto;
+  margin-right:  calc(-1 * var(--spacing-regular));
+  border-radius: 0;
+}
+
+.mobile-soundscape-shell:not(.is-landscape) .sidebar-content-column:has(> .reader-progress) .sidebar-content,
+.mobile-soundscape-shell:not(.is-landscape) .sidebar-content-column:has(> .reader-progress) > .sidebar-wrapper::after {
+  border-right:  none;
+  border-radius: 0;
+}
+
+.mobile-soundscape-shell.is-reader-full:not(.is-landscape) .sidebar-content-column:has(> .reader-progress) > .sidebar-wrapper { margin-right: 0; }
+
 /* Room below a last page shorter than the screen (readerPages.ts). */
 .mobile-reader.is-paged .markdown-preview::after {
   content: '';

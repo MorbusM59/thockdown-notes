@@ -73,6 +73,12 @@ await runPhoneNotesCheck(5494, async ({ page, check, settle, shot, button, drag,
   await settle(600)
   let now = await read()
   check('page by page it has two bars instead, above and below the page', await pageScrollbar.count() === 0 && now.book.bottom < now.pane.top && now.chapter.top > now.pane.bottom)
+  check('the page meets the screen on both sides, the bars do not', await page.evaluate(() => {
+    const box = (selector) => { const { left, right } = document.querySelector(selector).getBoundingClientRect(); return [left, window.innerWidth - right] }
+    const panel = document.querySelector('.sidebar-content-column > .sidebar-wrapper > .sidebar-content')
+    const [barLeft, barRight] = box('.reader-progress')
+    return box('.sidebar-content-column > .sidebar-wrapper > .sidebar-content').every((gap) => gap === 0) && getComputedStyle(panel).borderRightWidth === '0px' && barLeft > 0 && Math.abs(barLeft - barRight) < 0.1
+  }))
   check('filled from their start to where the first page ends, a chapter of its own', Math.abs(now.book.to - now.share) < 0.003 && now.chapter.to > 0.99 && now.book.gap < 4, say(now))
 
   const at = (bar, share) => bar.start + bar.length * share
