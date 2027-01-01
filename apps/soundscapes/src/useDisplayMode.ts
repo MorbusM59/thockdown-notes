@@ -1,6 +1,7 @@
 /**
  * THE ONE OWNER of what the screen shows: whether the visualizer is up, at
- * which x n mode, and whether a note has the whole screen (display.ts). A change of either is one frame on
+ * which x n mode, whether a note has the whole screen, and whether the screen is on
+ * its side for one (display.ts). A change of the first two is one frame on
  * screen, because two things change it on two schedules -- the native side
  * sets the WebView's size and scale (next frame), the page then learns its
  * new size and redraws (frames later) -- and nothing but a fixed order can
@@ -30,7 +31,7 @@
  * WebView's console and, while switched on, to the Debugging section's
  * Display log; the native half logs as ThockDisplay.
  */
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { createTraceLog } from '@thockdown/interaction/debugLogs'
 import { revealDisplay, setDisplayMode } from './display'
 
@@ -41,14 +42,16 @@ export interface DisplayMode {
   visualizer: boolean
   /** An open note has the whole screen (MobileReader.tsx). */
   reader: boolean
+  /** The screen was asked to be on its side. What is drawn goes by how wide it is (`useWideScreen`). */
+  landscape: boolean
   scale: number
 }
 
 /** How long the page waits for its viewport to take the new size; the native freeze has the same bound. */
 const VIEWPORT_BOUND_MS = 1000
 
-export function useDisplayMode(visualizer: boolean, double: boolean, reader: boolean, prepare: () => Promise<unknown>): DisplayMode {
-  const [shown, setShown] = useState<DisplayMode>({ visualizer: false, reader: false, scale: 1 })
+export function useDisplayMode(visualizer: boolean, double: boolean, reader: boolean, landscape: boolean, prepare: () => Promise<unknown>): DisplayMode {
+  const [shown, setShown] = useState<DisplayMode>({ visualizer: false, reader: false, landscape: false, scale: 1 })
   const shownRef = useRef(shown)
   const committed = useRef<(() => void) | null>(null)
   useLayoutEffect(() => {
@@ -62,13 +65,13 @@ export function useDisplayMode(visualizer: boolean, double: boolean, reader: boo
     const scale = visualizer && double ? 2 : 1
     const run = async () => {
       const from = shownRef.current
-      if (from.visualizer === visualizer && from.reader === reader && from.scale === scale) return
+      if (from.visualizer === visualizer && from.reader === reader && from.landscape === landscape && from.scale === scale) return
       const t0 = performance.now()
       const frames = watchFrames(t0)
-      traceDisplay(`change from visualizer=${from.visualizer} reader=${from.reader} x${from.scale} to visualizer=${visualizer} reader=${reader} x${scale}`)
+      traceDisplay(`change from visualizer=${from.visualizer} reader=${from.reader} landscape=${from.landscape} x${from.scale} to visualizer=${visualizer} reader=${reader} landscape=${landscape} x${scale}`)
       // The page's code is loaded first, so the commit below renders it whole rather than a Suspense fallback.
       if (visualizer) await prepareRef.current()
-      const applied = await setDisplayMode(visualizer || reader, scale)
+      const applied = await setDisplayMode(visualizer || reader || landscape, scale, landscape)
       // For what keeps clear of the navigation bar's place while the bar is hidden (mobile.css).
       document.documentElement.style.setProperty('--navigation-bar-height', `${applied.navigationBarPx}px`)
       traceDisplay(`native applied x${applied.scale} width=${applied.width} after ${(performance.now() - t0).toFixed(1)}ms`)
@@ -76,7 +79,7 @@ export function useDisplayMode(visualizer: boolean, double: boolean, reader: boo
         const reached = await viewportReaches(applied.width)
         traceDisplay(`viewport ${reached ? 'reached' : 'BOUND'} ${Math.round(window.innerWidth * window.devicePixelRatio)}px after ${(performance.now() - t0).toFixed(1)}ms`)
       }
-      const next = { visualizer, reader, scale: applied.scale }
+      const next = { visualizer, reader, landscape, scale: applied.scale }
       await new Promise<void>((resolve) => {
         committed.current = resolve
         shownRef.current = next
@@ -92,9 +95,19 @@ export function useDisplayMode(visualizer: boolean, double: boolean, reader: boo
       setTimeout(frames, 500)
     }
     queue.current = queue.current.then(run, run)
-  }, [visualizer, double, reader])
+  }, [visualizer, double, reader, landscape])
   return shown
 }
+
+/** Wide enough for a note between the halves of the keyboard. */
+const WIDE_SCREEN = typeof matchMedia === 'undefined' ? null : matchMedia('(min-aspect-ratio: 8/5)')
+const subscribeWide = (listener: () => void) => {
+  WIDE_SCREEN?.addEventListener('change', listener)
+  return () => WIDE_SCREEN?.removeEventListener('change', listener)
+}
+
+/** Whether the screen is on its side now. Android turns it some frames after it was asked to, and what is drawn turns with it. */
+export const useWideScreen = (): boolean => useSyncExternalStore(subscribeWide, () => WIDE_SCREEN?.matches ?? false)
 
 function viewportReaches(width: number): Promise<boolean> {
   const reached = () => Math.abs(Math.round(window.innerWidth * window.devicePixelRatio) - width) <= 1

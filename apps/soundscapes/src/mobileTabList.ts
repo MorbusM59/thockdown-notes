@@ -8,7 +8,7 @@
 
 import { SOUNDKEEPER_TABS, type SoundkeeperTab } from '@thockdown/visualizer/soundkeeper/soundkeeperTabs'
 
-/** The two modes the open note is shown in, the sections of Notes. */
+/** The two modes the open note is shown in. Notes' section bar has one button for both (MobileTabs.tsx's NoteModes). */
 export type NoteTab = 'editor' | 'notes'
 
 /** The primary tabs of one page each. */
@@ -24,10 +24,6 @@ export interface TabEntry<Tab> { tab: Tab; label: string; icon: string }
 /** Soundkeeper's sections are the desktop's but for the schedules, a page the dashboard's schedule button opens. */
 const SECTIONS: Partial<Record<PrimaryTab, readonly TabEntry<MobileTab>[]>> = {
   soundkeeper: SOUNDKEEPER_TABS.filter(({ tab }) => tab !== 'schedules'),
-  notes: [
-    { tab: 'editor', label: 'Editor', icon: 'fa-solid fa-pen-to-square' },
-    { tab: 'notes', label: 'Reader', icon: 'fa-solid fa-glasses' },
-  ],
 }
 
 export const primaryTabOf = (tab: MobileTab): PrimaryTab =>

@@ -37,7 +37,7 @@ export function KeyboardButtonRow({ buttons, last }: { buttons: readonly Keyboar
   useTakesTouch(rowRef)
   return (
     <SectionRow>
-      <div ref={rowRef} className="options-loadout-grid" style={{ '--section-row-cells': CELLS } as CSSProperties} role="group" aria-label="Keyboard buttons">
+      <div ref={rowRef} className={`options-loadout-grid${buttons.length >= CELLS ? ' has-rows' : ''}`} style={{ '--section-row-cells': CELLS } as CSSProperties} role="group" aria-label="Keyboard buttons">
         {buttons.map((button) => <RowButton key={button.label} {...button} />)}
         <SectionRowBlanks filled={buttons.length + 1} cells={CELLS} />
         <RowButton {...last} />

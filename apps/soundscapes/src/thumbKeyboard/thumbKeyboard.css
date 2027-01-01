@@ -12,7 +12,27 @@
   -webkit-user-select: none;
 }
 
-/* The board takes the touches (ThumbKeyboard.tsx's `indexAt`). */
+/* In two halves (the phone on its side) it stands at the foot of its room, and
+   takes touches where the halves are. */
+.thumb-keyboard.is-split {
+  display:         flex;
+  flex-direction:  column;
+  justify-content: flex-end;
+}
+
+.thumb-keyboard.is-split > .thumb-keyboard-board {
+  flex:           0 0 auto;
+  pointer-events: none;
+}
+
+.thumb-keyboard-half {
+  position:       absolute;
+  inset-block:    0;
+  touch-action:   none;
+  pointer-events: auto;
+}
+
+/* The board takes the touches (ThumbKeyboard.tsx's `landingOf`). */
 .thumb-keyboard .thumb-key {
   position:        absolute;
   display:         grid;

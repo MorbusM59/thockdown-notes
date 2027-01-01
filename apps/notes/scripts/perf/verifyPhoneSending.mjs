@@ -6,7 +6,7 @@
 //   node apps/notes/scripts/perf/verifyPhoneSending.mjs [--shots=<directory>]
 import { runPhoneNotesCheck } from './phoneNotesHarness.mjs'
 
-await runPhoneNotesCheck(5487, async ({ drag, page, check, settle, shot, button, tab, start, addFolder, hold, openFromList, noteTexts, scroller }) => {
+await runPhoneNotesCheck(5487, async ({ drag, page, check, settle, shot, button, tab, isOn, start, addFolder, hold, openFromList, noteTexts, scroller }) => {
   const notice = async () => (await page.locator('.options-music-add-notice').allTextContents()).join(' ')
   const files = () => page.evaluate(() => [...Object.keys(window.__phone.texts), ...Object.keys(window.__phone.pictures)].filter((path) => path.startsWith('Short/')))
   const row = (title) => page.locator('.options-music-song-row', { has: page.locator('.options-music-song-title', { hasText: title }) }).last()
@@ -54,7 +54,7 @@ await runPhoneNotesCheck(5487, async ({ drag, page, check, settle, shot, button,
   await button('Open its note').tap()
   await page.locator('.mobile-reader .cm-content').waitFor()
   await settle(700)
-  check('which opens in the Editor', await tab('Notes').getAttribute('aria-selected') === 'true' && await tab('Editor').getAttribute('aria-checked') === 'true')
+  check('which opens in the Editor', await tab('Notes').getAttribute('aria-selected') === 'true' && await isOn('Editor'))
   await hold('Send to the Library')
   check('it says again that the Library has it', (await notice()).includes('as it is now'))
   await page.locator('.mobile-reader .cm-line').nth(2).tap()
@@ -107,7 +107,7 @@ await runPhoneNotesCheck(5487, async ({ drag, page, check, settle, shot, button,
   }
   const inEditor = async () => (await page.locator('.mobile-reader .cm-content').textContent()).includes('Added later')
   await holdLong('Make Version 1 the note again')
-  check('a hold makes the note the first version again, in the Editor', await tab('Editor').getAttribute('aria-checked') === 'true' && !await inEditor() && (await notice()).includes('Undo takes you back'), await notice())
+  check('a hold makes the note the first version again, in the Editor', await isOn('Editor') && !await inEditor() && (await notice()).includes('Undo takes you back'), await notice())
   await shot('10-restored')
   await button('Undo').tap()
   await settle(700)

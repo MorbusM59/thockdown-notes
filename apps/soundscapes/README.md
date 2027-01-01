@@ -139,8 +139,21 @@ The app opens as one field, then an image on it, then the finished page. The sys
 The page draws under both system bars from its first layout: `capacitor.config.ts` gives Capacitor's SystemBars the `initialViewportFitValueHint` of `cover`, which `index.html` declares. Without the hint Capacitor padded the WebView clear of the bars until the page had committed and it had read the meta tag, so the navigation bar's strip showed the bare window and filled in afterwards. The bars' icons follow the look's mode rather than the phone's night mode, because they sit over the page.
 
 ## Layout
-Portrait only (`android:screenOrientation` in the manifest): the panel is one
-six-column grid laid out for a phone held upright.
+Portrait (`android:screenOrientation` in the manifest): the panel is one
+six-column grid laid out for a phone held upright. The one exception is an open
+NOTE IN LANDSCAPE, which the first button of Notes' section bar asks for
+(`wantsLandscape` in `MobileSoundscapeApp.tsx`, by way of `useDisplayMode.ts` and
+`MainActivity.setMode`) and which is a real rotation by Android, unlike the turned
+visualizer: so its home gesture is below the keyboard and the keys are heard and
+felt natively as ever. What is drawn goes by how the screen stands
+(`useWideScreen`), never by what was asked, since the turn comes some frames
+later. It is one class, `is-landscape`, and one block of `mobile.css`: the note
+between two side docks, each as wide as half the upright screen, the section bar
+split over their tops and the dock over their feet. The keyboard is laid out as
+upright and its halves moved into the corners (`keyboardLayout.ts`'s `split` and
+`inCorners`), as large as upright unless it is too tall. The visualizer, the
+keyboard's settings and every other tab are upright. Check:
+`verifyPhoneLandscape.mjs`.
 
 - `apps/soundscapes/src/` — the web app: `MobileSoundscapeApp.tsx` (the screen),
   `preferencesStore.ts` (localStorage, through the desktop's sanitizer),

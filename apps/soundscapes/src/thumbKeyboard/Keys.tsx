@@ -58,8 +58,8 @@ function press(pressed: KeyPress, into: typeof TEXT): TypedKey | null {
   }
 }
 
-/** `shown`: whether nothing is drawn over it, as the visualizer is. `forField`: they never type into the Editor. */
-export function Keys({ shown, forField = false }: { shown: boolean; forField?: boolean }) {
+/** `shown`: whether nothing is drawn over it, as the visualizer is. `forField`: they never type into the Editor. `split`: in two halves, for a screen on its side. */
+export function Keys({ shown, forField = false, split = false }: { shown: boolean; forField?: boolean; split?: boolean }) {
   const { keyTouchShown, barEdit, pickedAccents } = useNotes()
   const { shape, slantedLetters, keyBar, tapMarks } = useKeyboard()
   const takeKeys = useKeyFeedback(shown)
@@ -69,6 +69,7 @@ export function Keys({ shown, forField = false }: { shown: boolean; forField?: b
       shape={shape}
       slantedLetters={slantedLetters}
       bar={keyBar}
+      split={split}
       // A field is typed into whatever the settings are at: its Space, Backspace and Enter stay keys.
       barEdit={isForField ? null : barEdit}
       onSectionsChosen={chooseSections}

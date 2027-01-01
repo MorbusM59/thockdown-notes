@@ -218,14 +218,19 @@ export const installNativeNotes = () => {
     const settle = (ms = 500) => page.waitForTimeout(ms)
     const shot = async (name) => { if (shots) await page.screenshot({ path: `${shots}/${name}.png` }) }
     /** A button by the start of its name, the tabs and their sections aside. */
-    const button = (label) => page.locator(`button:not([role=tab], [role=radio])[aria-label^="${label}"]`).first()
+    const button = (label) => page.locator(`button:not([role=tab], [role=radio], [aria-label="Note"] > [aria-label="Editor"])[aria-label^="${label}"]`).first()
     /** A primary tab, or a section of the one shown. */
     const tab = (name) => page.locator(`[role=tab][aria-label="${name}"], .sidebar-section-row [role=radio][aria-label="${name}"]`)
-    const isOn = async (name) => await tab(name).getAttribute('aria-checked') === 'true'
+    /** The section bar's button that switches the Editor on, the Reader being what shows without it. */
+    const editorSwitch = page.locator('.mobile-soundscape-shell > .sidebar-section-row [aria-label="Editor"]')
+    const isOn = async (name) => {
+      if (name !== 'Editor' && name !== 'Reader') return await tab(name).getAttribute('aria-checked') === 'true'
+      return await editorSwitch.count() === 1 && await editorSwitch.getAttribute('aria-pressed') === String(name === 'Editor')
+    }
     /** Notes, in the Editor or the Reader. */
     const toMode = async (name) => {
       if (await tab('Notes').getAttribute('aria-selected') !== 'true') await tab('Notes').tap()
-      await tab(name).tap()
+      if (!await isOn(name)) await editorSwitch.tap()
     }
     const start = async () => {
       await page.goto(`http://localhost:${port}/`)
@@ -257,7 +262,7 @@ export const installNativeNotes = () => {
       await page.locator('.options-music-song-title', { hasText: title }).last().tap()
       if (await tab('Notes').getAttribute('aria-selected') === 'true') {
         await page.locator('.mobile-reader .cm-content').waitFor()
-        await tab('Reader').tap()
+        await toMode('Reader')
       }
       await scroller.waitFor()
       await settle(900)

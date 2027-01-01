@@ -157,7 +157,7 @@ export const GUIDE_SECTIONS: readonly GuideSection[] = [
   {
     id: 'notes', title: 'Notes', icon: 'fa-file-lines',
     entries: [
-      entry('fa-file-lines', 'Notes', 'What you write, the last edited first. A note is called by its first line, and saves itself.', '***Tap:*** Opens a note in the Editor. The Reader is beside it, in the section bar.'),
+      entry('fa-file-lines', 'Notes', 'What you write, the last edited first. A note is called by its first line, and saves itself.', '***Tap:*** Opens a note in the Editor. The Editor button in the section bar switches to the Reader.'),
       entry('fa-filter', 'Filter', 'Above the list. Shows the notes with all the words you type, wherever they are in a note, and the line they were found in. "Quotes" keep words together, # looks for a tag.'),
       entry('fa-plus', 'New note', '***Tap:*** Makes an empty note and opens it in the Editor.'),
       entry('fa-trash-can', 'Trash', '***Hold it on a note:*** Moves the note to the Trash.', '***Tap it below:*** Shows the Trash, and goes back. A note there can be restored, with all of its undo steps, or deleted for good by holding its cross.'),
@@ -167,7 +167,8 @@ export const GUIDE_SECTIONS: readonly GuideSection[] = [
   {
     id: 'editor', title: 'Editor', icon: 'fa-pen-to-square',
     entries: [
-      entry('fa-pen-to-square', 'One note, two modes', 'The section bar has both: the Editor shows the open note as plain text in a grid of boxes, the Reader shows it as a page. Switching, or Escape on a keyboard, stays at the text you are at.'),
+      entry('fa-pen-to-square', 'One note, two modes', 'The Editor shows the open note as plain text in a grid of boxes, the Reader shows it as a page. The Editor button in the section bar switches the Editor on and off; without it you are in the Reader. Switching, or Escape on a keyboard, stays at the text you are at.'),
+      entry('fa-mobile-screen', 'Landscape', 'The first button of the section bar turns the open note on its side, with either side of the phone up. The note stands between two docks, and the keyboard has one half in each.', '***Tap again, or the back gesture:*** Turns it back. So does closing the note.'),
       entry('fa-i-cursor', 'Caret', '***Tap:*** Puts the caret on the box under your finger. The arrow keys of a connected keyboard move it.'),
       entry('fa-keyboard', 'Typing', '***Tap the keyboard button:*** Puts a keyboard for two thumbs in place of the buttons. A connected keyboard types at the caret at any time, and the one on the screen stays away while it is there.'),
       entry('fa-hand-pointer', 'Selecting', '***Hold:*** Selects the word under your finger. Hold on it again for more: the clause, the sentence, the line, the paragraph; in a table, the cell, the row, the table.', '***Hold, then drag:*** Selects from that word to your finger, and scrolls at the top and bottom edge.', '***Tap:*** Lets go of the selection.'),
