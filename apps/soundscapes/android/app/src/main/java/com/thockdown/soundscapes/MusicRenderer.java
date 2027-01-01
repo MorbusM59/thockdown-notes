@@ -305,7 +305,6 @@ final class MusicRenderer {
         boolean any = "true".equals(isolate.evaluateJavaScriptAsync("musicPoolHolds(-1)").get());
         if (waitingForPool) {
             if (!any) return;
-            waitingForPool = false;
             // Cued while the lane is paused and silent, ready for the next
             // play; a refill never starts playback by itself.
             cutTo(next(null), 0);
@@ -380,7 +379,12 @@ final class MusicRenderer {
         listener.onRanOut(song.id);
     }
 
-    /** The pool emptied (poolEmptied): it starts again when the pool has a song. */
+    /**
+     * The renderer holds no song (poolEmptied), so the pool's next change cues
+     * one. Cleared where a song starts (startSong), whatever started it: left
+     * standing over a song that play or a tap had started since, it made the
+     * next change of the pool, a filter removed, replace that song.
+     */
     private boolean waitingForPool = false;
 
 
@@ -467,7 +471,6 @@ final class MusicRenderer {
                     empty.run();
                     return;
                 }
-                waitingForPool = false;
                 Song song;
                 if ("next".equals(choice)) song = next(null);
                 else {
@@ -927,6 +930,7 @@ final class MusicRenderer {
                 }
                 cueOffsetFrames = Math.round(seconds * output.sampleRate);
                 pickUnheard = picked;
+                waitingForPool = false;
                 openOwed = true;
                 endFailures(unplayable);
                 return;
