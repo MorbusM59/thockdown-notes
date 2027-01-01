@@ -594,6 +594,7 @@ html[data-beat-pane] .visualizer-page > .editor-beat-pane.has-grid {
 .is-reader-full > .mobile-tab-selector,
 .is-reader-full > .sidebar-section-row,
 .is-reader-full .sidebar-scrollbar-slot,
+.is-reader-full .reader-progress,
 .is-reader-full:not(.is-dock-shown) .sidebar-plain-dock {
   display: none;
 }
@@ -860,6 +861,10 @@ html[data-beat-pane] .visualizer-page > .editor-beat-pane.has-grid {
 
 /* The phone as it stands after a tap. */
 .mobile-landscape-glyph { transform: rotate(-90deg); }
+
+/* The paged reader's bars (readerProgress.css): on a screen held upright, where
+   the page meets the screen's left edge, in line with the rows above and below. */
+.mobile-soundscape-shell:not(.is-landscape) .reader-progress { margin-left: var(--spacing-regular); }
 
 /* Room below a last page shorter than the screen (readerPages.ts). */
 .mobile-reader.is-paged .markdown-preview::after {

@@ -14,12 +14,15 @@ export interface NoteSection {
   label: string
   /** The 0-based source line of the heading. */
   line: number
+  /** How many # it has. */
+  level: number
 }
 
 export interface NoteChapter {
   /** The heading's words, or null for what stands before the first heading. */
   label: string | null
   line: number
+  level: number | null
   sections: readonly NoteSection[]
 }
 
@@ -37,12 +40,12 @@ export function listChapters(text: string): readonly NoteChapter[] {
   const chapters: (NoteChapter & { sections: NoteSection[] })[] = []
   for (const { level, label, lineIndex } of headings) {
     // Kept as long as the note is open: its own characters, not a window onto the whole text (detachString.ts).
-    const entry = { label: detachString(label), line: lineIndex }
-    if (chapters.length === 0 && lineIndex > start) chapters.push({ label: null, line: start, sections: [] })
+    const entry = { label: detachString(label), line: lineIndex, level }
+    if (chapters.length === 0 && lineIndex > start) chapters.push({ label: null, line: start, level: null, sections: [] })
     if (level > chapterLevel && chapters.length > 0) chapters[chapters.length - 1].sections.push(entry)
     else chapters.push({ ...entry, sections: [] })
   }
-  return chapters.length > 0 ? chapters : [{ label: null, line: start, sections: [] }]
+  return chapters.length > 0 ? chapters : [{ label: null, line: start, level: null, sections: [] }]
 }
 
 /** Which of `chapters` source line `line` is in. */

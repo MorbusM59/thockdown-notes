@@ -602,6 +602,11 @@ music's: Android keeps at most 512 for an app, and a folder counts as one.
   has no room for a whole line left out by a `clip-path`. A page is worked out
   when it is shown, from where it starts; there are no page numbers, since a
   book is never laid out whole. `pageTouch.ts` is its fingers.
+  Nothing scrolls there, so there is no scrollbar: two bars frame the page
+  (`ReaderProgressBar.tsx`), the whole text with its chapters above, the
+  chapter with its sections below. They count the source's characters
+  (`readerOutline.ts`), which no font or screen changes, and going somewhere by
+  them shows the page there at once, without a journey.
 - FULL SCREEN goes through `useDisplayMode.ts` like the visualizer, and
   Android's bars are hidden the same way; the dock then lies over the text,
   which does not move, while a tap in the middle has it shown. The text ends
@@ -629,7 +634,7 @@ music's: Android keeps at most 512 for an app, and a folder counts as one.
   `verifyPhoneSending.mjs` sending notes there, the way back, and restoring versions,
   `verifyPhoneTyping.mjs` typing, saving and undo, `verifyPhoneEditor.mjs` the
   Editor, `verifyPhoneKeyboard.mjs` the thumb keyboard, `verifyPhoneFieldKeyboard.mjs` the same in text fields, `verifyPhoneBook.mjs` reads a
-  book in it, and `verifyPhoneSpeedReading.mjs` speed reads one.
+  book in it, `verifyPhoneProgressBars.mjs` goes through one by the two bars, and `verifyPhoneSpeedReading.mjs` speed reads one.
 - `node apps/soundscapes/scripts/tryLosingNotes.mjs` tries to lose notes on a real
   phone, in a third app of its own beside the two (`-PsoundkeeperTrial=true`): closed
   while it is typed into, closed in the middle of sending and of backups, removed and installed anew.

@@ -11,7 +11,6 @@ await runPhoneNotesCheck(5392, async ({ page, check, settle, shot, button, start
   // The chapters of a book too long to be mounted whole.
   await openFromList('book')
   const name = page.locator('.mobile-reader-name')
-  const rail = await page.locator('.mobile-scrollbar-slot').last().boundingBox()
   const contents = page.locator('.mobile-note-contents button')
   check('the dock names the chapter the reader is in', (await name.textContent()) === 'The book', await name.textContent())
   const stands = async (text) => (await topText()).text.startsWith(text) && await name.textContent()
@@ -112,8 +111,9 @@ await runPhoneNotesCheck(5392, async ({ page, check, settle, shot, button, start
   check('another size cuts the page anew where the reader was', shown.first?.startsWith('Chapter 3#0') && shown.cut === 0, `${shown.first}, ${shown.cut} cut`)
   await setSize(16)
   await settle(900)
-  await page.touchscreen.tap(rail.x + rail.width / 2, rail.y + rail.height * 0.99)
-  await settle(3000)
+  const bar = await page.locator('.reader-progress.is-book').boundingBox()
+  await page.touchscreen.tap(bar.x + bar.width * 0.9, bar.y + bar.height / 2)
+  await settle()
   for (let i = 0; i < 8; i += 1) { await button('Next page').tap(); await settle(300) }
   shown = await pageLines()
   check('the last page ends with the note, and next is dimmed', shown.lines.at(-1)?.startsWith('Chapter 6, paragraph 30') && shown.cut === 0 && (await button('Next page').getAttribute('class')).includes('is-dimmed'), `${shown.lines.at(-1)}, ${shown.cut} cut`)

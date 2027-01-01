@@ -14,7 +14,8 @@
  */
 import { followScroll, writeScrollTop } from '@thockdown/interaction/scrollWrites'
 import { isSmoothScrollActive } from '@thockdown/interaction/smoothScrollRegistry'
-import { readPreviewEdgePaddingPx } from './previewBlockGeometry'
+import { readPreviewEdgePaddingPx, readPreviewLineHeightPx } from './previewBlockGeometry'
+import { lineMarks, placeAt, START_OF_NOTE, topOfPlace, type LineMark, type ReaderPlace } from './readerPlace'
 
 /** One line of the page: words, a picture, a row of a table. */
 export interface PageRow {
@@ -46,6 +47,24 @@ export function pageStart(rows: readonly PageRow[], end: number, height: number)
   let start = end - 1
   while (start > 0 && !rows[start].startsChapter && rows[end - 1].bottom - rows[start - 1].top <= height + SAME_PX) start -= 1
   return Math.max(0, start)
+}
+
+/**
+ * The place row `at` starts at, by the marks of the lines around it, `paneTop`
+ * being what those are measured from. A row an element starts in is at that
+ * element's line, wherever in the row the element's own edge is.
+ */
+export function placeOfRow(rows: readonly PageRow[], at: number, marks: readonly LineMark[], paneTop: number): ReaderPlace | null {
+  const middle = (row: PageRow) => ((row.top + row.bottom) / 2) - paneTop
+  const after = at > 0 ? middle(rows[at - 1]) : -Infinity
+  const upTo = middle(rows[at])
+  const begins = marks.filter(({ top, end }) => !end && top > after && top <= upTo).at(-1)
+  return begins ? { line: begins.line, into: 0 } : placeAt(marks, rows[at].top - paneTop)
+}
+
+/** The row that holds what stands at `top`. A row's letters start up to `slack` below the top of its element; what ends an element is still in its last row, however near the next one is. */
+export function rowAt(rows: readonly PageRow[], top: number, slack: number): number {
+  return Math.max(0, rows.filter((row) => row.top <= top + slack).length - 1)
 }
 
 interface Box { top: number; bottom: number; heading: boolean; whole: boolean }
@@ -95,13 +114,45 @@ export interface PagedReader {
   onPage: (edges: PageEdges) => void
 }
 
-export interface PageEdges { hasPrevious: boolean; hasNext: boolean }
+export interface PageEdges {
+  hasPrevious: boolean
+  hasNext: boolean
+  /** Where the page starts, null for the start of the note, and where the next one does, null for the note's end. */
+  from: ReaderPlace | null
+  to: ReaderPlace | null
+}
+
+/** The page shown now, for what is drawn beside it: kept apart from the pane, which would otherwise be drawn and cut anew for each page turned to. */
+export interface ShownPage {
+  read: () => PageEdges | null
+  show: (edges: PageEdges | null) => void
+  subscribe: (listener: () => void) => () => void
+}
+
+const samePlace = (a: ReaderPlace | null, b: ReaderPlace | null) => a?.line === b?.line && a?.into === b?.into
+
+export function createShownPage(): ShownPage {
+  let shown: PageEdges | null = null
+  const listeners = new Set<() => void>()
+  return {
+    read: () => shown,
+    show: (edges) => {
+      if (edges === shown || (edges && shown && samePlace(edges.from, shown.from) && samePlace(edges.to, shown.to))) return
+      shown = edges
+      for (const listener of listeners) listener()
+    },
+    subscribe: (listener) => {
+      listeners.add(listener)
+      return () => { listeners.delete(listener) }
+    },
+  }
+}
 
 export interface ReaderPages {
   /** Shows the next page or the one before. False when there is none. */
   turn: (direction: -1 | 1) => boolean
-  /** Starts a page at the line nearest to where the reader stands: after a landing, which may be anywhere in the note. */
-  settle: () => void
+  /** Starts a page at the line nearest to where the reader stands: after a landing, which may be anywhere in the note. With `place`, at the line that holds it, if that is laid out. With `fill`, a page that would end early, with the note or a chapter, starts as far before that end as it has room for. */
+  settle: (at?: { place?: ReaderPlace; fill?: boolean }) => void
   /** The page is laid out anew in the next frame, the reader being where they were: more of the note was mounted, a picture arrived, the pane has another height. */
   refresh: () => void
   stop: () => void
@@ -114,6 +165,8 @@ export function createReaderPages({ scroller, chapterLines, isAtDocumentEdge, re
   let moving = false
   /** Where the text stood when the page was last shown, and the wait for a scroll to rest. */
   let shownAt = 0
+  /** Where the page shown starts in the note, which no layout moves. Undefined while none is. */
+  let shownFrom: ReaderPlace | undefined
   let rest = 0
   let again = 0
 
@@ -192,8 +245,9 @@ export function createReaderPages({ scroller, chapterLines, isAtDocumentEdge, re
     const rows = readRows(top, height)
     if (rows.length === 0) {
       shownAt = readOffset()
+      shownFrom = undefined
       release()
-      onPage({ hasPrevious: false, hasNext: false })
+      onPage({ hasPrevious: false, hasNext: false, from: null, to: null })
       return
     }
     const start = nearestRow(rows, top)
@@ -202,21 +256,43 @@ export function createReaderPages({ scroller, chapterLines, isAtDocumentEdge, re
     const below = end >= rows.length ? box.bottom : Math.min(box.bottom, (rows[end - 1].bottom + rows[end].top) / 2)
     scroller.style.clipPath = `inset(${above - box.top}px 0 ${box.bottom - below}px 0)`
     shownAt = readOffset()
-    onPage({ hasPrevious: start > 0, hasNext: end < rows.length })
+    const marks = lineMarks(scroller)
+    const from = start > 0 ? placeOfRow(rows, start, marks, box.top) : null
+    shownFrom = from ?? START_OF_NOTE
+    onPage({
+      hasPrevious: start > 0,
+      hasNext: end < rows.length,
+      from,
+      to: end < rows.length ? placeOfRow(rows, end, marks, box.top) : null,
+    })
   }
 
-  const settle = () => {
+  const settle = ({ place, fill = false }: { place?: ReaderPlace; fill?: boolean } = {}) => {
     window.clearTimeout(rest)
     rest = 0
-    const { top, height } = frame()
+    const { box, top, height } = frame()
+    const placed = place ? topOfPlace(lineMarks(scroller), place) : null
+    if (placed !== null) moveBy(box.top + placed - top)
+    // Too little of the note is mounted below the place for it to reach the
+    // top. Moving there has the rest mounted, and `refresh` then finishes.
+    const isShort = placed !== null && !isAtDocumentEdge(1)
+      && box.top + placed - top > 1 && scroller.scrollTop >= scroller.scrollHeight - scroller.clientHeight - 1
     const rows = readRows(top, height)
-    // Past the last line, where the scrollbar can lead: back to the last page.
-    const beyond = rows.length > 0 && rows[rows.length - 1].bottom < top + SAME_PX
-    if (rows.length > 0) moveBy(rows[beyond ? pageStart(rows, rows.length, height) : nearestRow(rows, top)].top - top)
+    if (rows.length > 0) {
+      let at = placed === null ? nearestRow(rows, top) : rowAt(rows, top, readPreviewLineHeightPx(scroller) / 3)
+      // Past the last line, where a scroll can lead: back to the last page.
+      if (rows[rows.length - 1].bottom < top + SAME_PX) at = pageStart(rows, rows.length, height)
+      else if (fill) {
+        const end = pageEnd(rows, at, height)
+        if (end >= rows.length || rows[end].startsChapter) at = Math.min(at, pageStart(rows, end, height))
+      }
+      moveBy(rows[at].top - top)
+    }
     show()
+    if (isShort) shownFrom = place
   }
 
-  // A scroll by anything else (the scrollbar, a link's journey): the whole
+  // A scroll by anything else (a wheel, a link's journey): the whole
   // text shows on the way, and the page is cut where it comes to rest. The
   // window's own writes keep the text where it is (usePreviewWindow.tsx).
   const onScroll = () => {
@@ -252,14 +328,14 @@ export function createReaderPages({ scroller, chapterLines, isAtDocumentEdge, re
       show()
       return true
     },
-    settle: () => {
+    settle: (at) => {
       turned = []
-      settle()
+      settle(at)
     },
     refresh: () => {
       if (again === 0) again = requestAnimationFrame(() => {
         again = 0
-        if (rest === 0) settle()
+        if (rest === 0) settle({ place: shownFrom })
       })
     },
     stop: () => {

@@ -89,8 +89,8 @@ export function PresentStateCircle({
       }}
       {...handlers}
     >
-      {/* The same layer stack as a snapshot's mark (.timeline-mark in
-          editor.css): both borders always, the inner fill while the present
+      {/* The same layer stack as a snapshot's mark (.timeline-mark in the
+          shared interaction.css): both borders always, the inner fill while the present
           is what is shown, the band while the present is saved, and the
           compacting hold's progress played in the band. */}
       <span

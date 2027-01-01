@@ -18,26 +18,33 @@ export interface SidebarFrameProps {
   textureRef?: Ref<HTMLDivElement>
   /** Below the panel and its scrollbar: the docks. */
   dock?: ReactNode
-  /** In the scrollbar slot. */
+  /** In the scrollbar slot. Null where the panel is not scrolled: there is then no slot, and the panel has its room. */
   scrollbar?: ReactNode
+  /** Right above and below the panel, as wide as it is (the paged reader's bars). */
+  head?: ReactNode
+  foot?: ReactNode
   children: ReactNode
 }
 
-export function SidebarFrame({ panelMode, contentRef, textureRef, dock, scrollbar, children }: SidebarFrameProps) {
+export function SidebarFrame({ panelMode, contentRef, textureRef, dock, scrollbar, head, foot, children }: SidebarFrameProps) {
   return (
     <div className="sidebar-frame-stack">
       <div className={`sidebar-scroll-frame${panelMode ? '' : ' is-tree-mode'}`}>
         <div className="sidebar-content-column">
+          {head}
           <div className="sidebar-wrapper">
             <div className={`sidebar-content${panelMode ? ' is-scrollbar-mode' : ' is-tree-mode'}`} ref={contentRef}>
               <div ref={textureRef} className="sidebar-content-texture" />
               {children}
             </div>
           </div>
+          {foot}
         </div>
-        <aside className="sidebar-scrollbar-slot" aria-hidden="true">
-          <div className="sidebar-scrollbar-slot-inner">{scrollbar}</div>
-        </aside>
+        {scrollbar === null ? null : (
+          <aside className="sidebar-scrollbar-slot" aria-hidden="true">
+            <div className="sidebar-scrollbar-slot-inner">{scrollbar}</div>
+          </aside>
+        )}
       </div>
       {dock}
     </div>
