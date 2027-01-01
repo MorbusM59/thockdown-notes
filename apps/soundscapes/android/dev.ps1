@@ -59,6 +59,43 @@ function Update-Checkout([string]$Branch) {
     return [bool]$LASTEXITCODE
 }
 
+# What adb has in one state, as it names them, but for emulators.
+function Get-Connections([string]$Adb, [string]$State) {
+    & $Adb devices | ForEach-Object { if ($_ -match "^(\S+)\s+$State\b" -and $Matches[1] -notlike 'emulator-*') { $Matches[1] } }
+}
+
+# The phone to install on, by the cable or by Wi-Fi: as adb names the connection, the cable where there are both.
+# A phone paired with this PC is found by the name it announces, since its port changes with every start of
+# wireless debugging.
+function Find-Phone([string]$Adb) {
+    $wireless = '_adb-tls-connect._tcp'
+    $isWireless = { $_ -like "*$wireless*" -or $_ -match ':\d+$' }
+    for ($try = 1; $try -le 5; $try++) {
+        $ready = @(Get-Connections $Adb 'device')
+        if ($ready.Count) { break }
+        if ($try -eq 1) { Write-Host 'No phone is connected. Looking for a paired one on the Wi-Fi.' }
+        # One that has gone stays in the list and keeps its name from being connected again.
+        Get-Connections $Adb 'offline' | Where-Object $isWireless | ForEach-Object { & $Adb disconnect $_ | Out-Null }
+        & $Adb mdns services | ForEach-Object {
+            if ($_ -match "^(\S+)\s+$wireless") { & $Adb connect "$($Matches[1]).$wireless" | Out-Null }
+        }
+        Start-Sleep -Seconds 2
+    }
+    if (!$ready.Count) {
+        if (@(Get-Connections $Adb 'unauthorized').Count) { throw 'The phone has not allowed this PC yet. Confirm the question on its screen.' }
+        throw 'No phone found, neither by cable nor on the Wi-Fi. Is wireless debugging on, and is the phone on the same Wi-Fi as this PC?'
+    }
+    $phones = @($ready | ForEach-Object { & $Adb -s $_ shell getprop ro.serialno } | Sort-Object -Unique)
+    if ($phones.Count -gt 1) { throw 'More than one phone is connected. Say which with -Serial.' }
+    $cable = @($ready | Where-Object { !(& $isWireless) })
+    if ($cable.Count) {
+        Write-Host 'Installing by cable.'
+        return $cable[0]
+    }
+    Write-Host 'Installing by Wi-Fi.'
+    return $ready[0]
+}
+
 if ($Prepare) { $Prepare = (Resolve-Path -LiteralPath $Prepare).Path }
 Push-Location $PSScriptRoot
 try {
@@ -78,6 +115,8 @@ try {
     }
     if (!$sdk) { throw 'Set ANDROID_HOME or sdk.dir in android/local.properties.' }
     $adb = Join-Path $sdk 'platform-tools/adb.exe'
+    # Before anything is built, which would be for nothing without one.
+    if (!$Serial -and !$BuildOnly) { $Serial = Find-Phone $adb }
     $jdk = Get-ChildItem "$env:USERPROFILE\.jdks" -Directory -ErrorAction SilentlyContinue |
         Where-Object { $_.Name -match '21\.' -and (Test-Path "$($_.FullName)\bin\javac.exe") } |
         Select-Object -First 1
@@ -103,11 +142,6 @@ try {
     }
     Write-Host ('Dev APK verified in {0:N1}s' -f $clock.Elapsed.TotalSeconds)
     if ($BuildOnly) { return }
-    if (!$Serial) {
-        $devices = @(& $adb devices | ForEach-Object { if ($_ -match '^(\S+)\s+device$') { $Matches[1] } })
-        if ($devices.Count -ne 1) { throw 'Connect and authorize one device or specify -Serial.' }
-        $Serial = $devices[0]
-    }
     & $adb -s $Serial install -r $apk
     if ($LASTEXITCODE) { throw 'Installation failed. No app was uninstalled.' }
     & $adb -s $Serial shell am start -n "$id/com.thockdown.soundscapes.MainActivity"
