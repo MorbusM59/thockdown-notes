@@ -198,6 +198,22 @@ describe('the car\'s view of the library', () => {
     expect(JSON.parse(music.musicEditCatalog('{}'))).toEqual(after);
   });
 
+  it('holds the copy of a recording that plays, whichever copy a filter left the pool to name', () => {
+    const copies = [1, 2].map((id) => ({ ...songs[0], id, filePath: `Music/${id === 1 ? 'Albums' : 'Party'}/same.mp3`, setIds: [1], title: 'Same', durationSec: 200.5 }));
+    for (const playMode of ['mix', 'artist', 'folder']) {
+      const music = sandbox();
+      music.musicCatalog(JSON.stringify({ songs: [...copies, { ...songs[2], setIds: [1] }], sets, activeSetIds: [1], filter: { query: 'Party', enabled: true }, playMode }));
+      const playing = JSON.parse(music.musicNext(-1)).id;
+      expect(playing).toBe(2);
+      music.musicEditCatalog(JSON.stringify({ filter: '' }));
+      expect(music.musicPoolHolds(playing)).toBe('true');
+      expect(music.musicHomePick(playing, false)).toBe('keep');
+      // A copy the filter leaves out is out, though its twin is in.
+      music.musicEditCatalog(JSON.stringify({ filter: 'Albums' }));
+      expect(music.musicPoolHolds(playing)).toBe('false');
+    }
+  });
+
   it('hands the rotation out only after a move that changed it', () => {
     const music = sandbox();
     music.musicCatalog(JSON.stringify({ songs, sets, activeSetIds: [1, 2], playMode: 'folder' }));

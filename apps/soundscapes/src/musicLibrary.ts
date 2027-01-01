@@ -685,7 +685,7 @@ function sharedLikes(songs: CatalogSong[]): CatalogSong[] {
 }
 
 /** `songId` as the pool holds it: a copy left out of the pool stands as the copy that is in. */
-function pooledId(pool: readonly MusicSongEntry[], catalog: MusicCatalog, songId: number | null): number | null {
+export function pooledId(pool: readonly MusicSongEntry[], catalog: MusicCatalog, songId: number | null): number | null {
   if (songId === null || pool.some((song) => song.id === songId)) return songId;
   const song = catalog.songs.find((entry) => entry.id === songId);
   const key = song ? twinKeyOf(song) : null;
@@ -698,14 +698,30 @@ export function libraryOf(songs: readonly CatalogSong[], rotation: MusicRotation
   return songs.map((song) => ({ ...song, due: dues.get(song.id) ?? Number.POSITIVE_INFINITY }));
 }
 
-/** Every song the active sets, the filter, the tags and the library choice admit. */
-function admittedBy(catalog: MusicCatalog): CatalogSong[] {
+/** Whether the active sets, the filter, the tags and the library choice admit a song. */
+function admits(catalog: MusicCatalog): (song: CatalogSong) => boolean {
   const inPool = createPoolMatcher({ slots: catalog.activeSetIds, filter: catalog.filter });
   const choice = catalog.libraryChoice;
-  return catalog.songs.filter(song => {
+  return song => {
     if (!inPool(song) || (catalog.tagFilters?.length && !matchesTags(song, catalog.tagFilters))) return false;
     return !choice || matchesLibraryChoice(song, choice);
-  });
+  };
+}
+
+/** Every song the active sets, the filter, the tags and the library choice admit. */
+function admittedBy(catalog: MusicCatalog): CatalogSong[] {
+  return catalog.songs.filter(admits(catalog));
+}
+
+/**
+ * Whether `songId` may go on playing: the pool admits that file. Not whether
+ * `poolOf` lists it, since outside folder order the list names one copy of a
+ * recording for all of them, and WHICH one depends on the filter: a copy
+ * playing under a filter would leave the list as the filter is removed.
+ */
+export function poolAdmits(catalog: MusicCatalog, songId: number): boolean {
+  const song = catalog.songs.find((entry) => entry.id === songId);
+  return song !== undefined && admits(catalog)(song);
 }
 
 /**

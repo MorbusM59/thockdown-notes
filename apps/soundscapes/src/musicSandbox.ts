@@ -68,7 +68,7 @@ import { RenderAheadEngine, runRenderTasks, type RenderedChunk } from '@thockdow
 import { StreamResampler } from '@thockdown/audio/resampler';
 import { getNextActiveSlotsForSelection, songArtistText, songTitleText } from '@thockdown/visualizer/shared/audioPlayer';
 import { EQ_BAND_FREQUENCIES_HZ, EQ_BAND_Q } from '@thockdown/visualizer/shared/musicEqCurve';
-import { adjacentGroup, chooseSong, likeSong, EMPTY_CATALOG, nextSong, poolOf, poolSourcesOf, sanitizeCatalog, withPoolFilter, withCatalogChange, withSelection, sanitizeRotation, settleRotation, stepBackRotation, type MusicCatalog, type MusicRotation, type RotationMove } from './musicLibrary';
+import { adjacentGroup, chooseSong, likeSong, EMPTY_CATALOG, nextSong, pooledId, poolAdmits, poolOf, poolSourcesOf, sanitizeCatalog, withPoolFilter, withCatalogChange, withSelection, sanitizeRotation, settleRotation, stepBackRotation, type MusicCatalog, type MusicRotation, type RotationMove } from './musicLibrary';
 import { currentHistorySongId, emptyPlayHistory, forgetSong, pushPlayed, stepBack as stepBackHistory } from '@thockdown/visualizer/shared/musicPlayHistory';
 import { decodeFullScaleStereo, encodeHalfScaleStereo, toBase64 } from '@thockdown/soundscape/halfScalePcm';
 import { SpectrumFrames } from '@thockdown/visualizer/visualizer/spectrumFrames';
@@ -252,7 +252,8 @@ scope.musicQueueJson = (limit: number, heardId?: number): string => {
   const pool = poolOf(catalog, rotation);
   // Ordered libraries can exceed the car queue limit. Start at the heard song
   // before truncating. Mix already keeps upcoming picks in due order.
-  const at = catalog.playMode === 'mix' || heardId == null ? 0 : Math.max(0, pool.findIndex(song => song.id === heardId));
+  const heardSongId = pooledId(pool, catalog, heardId ?? null);
+  const at = catalog.playMode === 'mix' || heardId == null ? 0 : Math.max(0, pool.findIndex(song => song.id === heardSongId));
   const queue = pool.slice(at, at + limit);
   if (queue.length < limit && at > 0) queue.push(...pool.slice(0, Math.min(at, limit - queue.length)));
   // The title names how the pool was built (poolSources.ts), so the car's
@@ -267,10 +268,6 @@ scope.musicQueueJson = (limit: number, heardId?: number): string => {
   });
 };
 
-/**
- * Whether the pool holds the song `songId`, or any song at all (-1):
- * MusicRenderer.java's followPool, which plays what the pool holds.
- */
 /** How many songs the pool holds: how many a start may pass over before nothing in it can be played. */
 /**
  * Why the pool is what it is, for the Playback log when a pick finds nothing
@@ -291,14 +288,17 @@ scope.musicPoolSize = (): string => String(poolOf(poolCatalog(), rotation).lengt
 scope.musicHomePick = (current: number, randomStart: boolean): string => {
   const pool = poolOf(poolCatalog(), rotation);
   if (!pool.length) return 'empty';
-  if (pool.some((song) => song.id === current)) return 'keep';
+  if (poolAdmits(poolCatalog(), current)) return 'keep';
   return randomStart ? String(pool[Math.floor(Math.random() * pool.length)]!.id) : 'next';
 };
 
-scope.musicPoolHolds = (songId: number): string => {
-  const pool = poolOf(poolCatalog(), rotation);
-  return String(songId < 0 ? pool.length > 0 : pool.some((song) => song.id === songId));
-};
+/**
+ * Whether the pool holds the song `songId` (any copy it admits, poolAdmits),
+ * or any song at all (-1): MusicRenderer.java's followPool, which plays what
+ * the pool holds.
+ */
+scope.musicPoolHolds = (songId: number): string =>
+  String(songId < 0 ? poolOf(poolCatalog(), rotation).length > 0 : poolAdmits(poolCatalog(), songId));
 
 /**
  * A change to the listener's choice made away from the page (Android

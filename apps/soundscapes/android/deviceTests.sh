@@ -81,6 +81,9 @@ run NoteDatabaseTest
 # The notes' backups, into a folder that fails the way a storage does: what is cut off never passes for a backup.
 run NoteBackupsTest
 
+# Removing a filter leaves the song playing, one started since the filter emptied the renderer included.
+run FilterRemovalTest
+
 # A picked song that cannot be opened stops the music rather than playing another.
 run PickedSongTest
 
