@@ -3,7 +3,7 @@
  * EditorDock): the context bar, and the thumb keyboard over the whole width,
  * typing into the note by the door a connected keyboard uses (editorActions.ts's
  * `typeKey`), and in the Keyboard tab, under its settings (KeyboardSettings.tsx), into the
- * typing strip, with the active preset's bar in the buttons' place.
+ * typing strip, which stands right above the keys, below the active preset's bar in the buttons' place.
  */
 import { useState } from 'react'
 import { applyFormat, paste, undo, useEditorActions, useSelectionFormats } from '../editorActions'
@@ -61,7 +61,7 @@ export function KeyboardDock({ shown, onSettings, split = false }: KeyboardDockP
   return (
     <div className="mobile-keyboard-dock">
       <NotesNotice />
-      {onSettings === null ? <><TypingStrip /><KeyboardPresetBar /></> : <KeyboardContextBar onSettings={onSettings} />}
+      {onSettings === null ? <><KeyboardPresetBar /><TypingStrip /></> : <KeyboardContextBar onSettings={onSettings} />}
       <Keys shown={shown} split={split} />
     </div>
   )

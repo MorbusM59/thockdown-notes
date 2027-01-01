@@ -18,9 +18,9 @@ import { PAGE_KEY } from './keyBar'
 import { Keys, type KeyboardSetup } from './Keys'
 import { sanitizeKeyboardShape } from './keyboardShape'
 
-/** The shape every preset starts from, laid flat. */
+/** The shape every preset starts from, its lines starting in one column. */
 const FIELD_SETUP: KeyboardSetup = {
-  shape: { ...sanitizeKeyboardShape(null), shift: 0, bend: 0, angle: 0 },
+  shape: { ...sanitizeKeyboardShape(null), shift: 0 },
   slantedLetters: true,
   keyBar: [PAGE_KEY, PAGE_KEY, ' ', ' ', ' ', ' ', 'Backspace', 'Enter'].map((tap) => ({ tap })),
 }

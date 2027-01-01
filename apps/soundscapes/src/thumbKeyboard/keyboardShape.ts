@@ -29,6 +29,7 @@ export interface KeyboardShape {
   edgeGap: number
 }
 
+/** Each part's range, and what it ships at: one default for the presets, their reset and the sliders. */
 export const KEYBOARD_MEASURES: Readonly<Record<keyof KeyboardShape, TextMeasure>> = {
   keySize: textMeasure(4, 12, 10, 8.6),
   letterSize: textMeasure(0.3, 0.8, 100, 0.5),
@@ -39,7 +40,7 @@ export const KEYBOARD_MEASURES: Readonly<Record<keyof KeyboardShape, TextMeasure
   lineGap: textMeasure(4, 15, 10, 9.6),
   shift: textMeasure(0, 1, 100, 0.5),
   bend: textMeasure(-0.5, 1, 20, 0),
-  angle: textMeasure(-90, 90, 1, 52),
+  angle: textMeasure(-90, 90, 1, 0),
   edgeGap: textMeasure(4, 14, 10, 6.5),
 }
 
