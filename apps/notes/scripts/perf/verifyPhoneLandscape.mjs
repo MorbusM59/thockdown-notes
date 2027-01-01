@@ -7,7 +7,9 @@
 import { runPhoneNotesCheck } from './phoneNotesHarness.mjs'
 
 await runPhoneNotesCheck(5493, async ({ page, check, settle, shot, button, tab, addNotes, toMode, isOn, drag, scroller, topText, same, both }) => {
-  const upright = page.viewportSize()
+  // A narrow phone, where a side dock has the least room.
+  const upright = { width: 360, height: 804 }
+  await page.setViewportSize(upright)
   const onSide = { width: upright.height, height: upright.width }
   const turnButton = page.locator('[aria-label="Landscape"]')
   const wantsSide = async () => await turnButton.getAttribute('aria-pressed') === 'true'
