@@ -3,7 +3,7 @@
  * typed into, and whether anything on screen draws keys for it (NumberKeys.tsx).
  *
  * The app decides by what it mounts. While a place that shows the keys is
- * mounted (the phone's info bar), a number field is typed into with them, and
+ * mounted (the phone's context bar), a number field is typed into with them, and
  * the system's own keyboard stays away; where there is none (the desktop), it
  * is an ordinary text field.
  */

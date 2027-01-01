@@ -48,10 +48,10 @@ export interface TooltipContent {
   value?: string
   /**
    * What the control is for, in as few words as possible. The desktop tooltip
-   * does not show it; the phone's info bar shows it in the intention's place.
+   * does not show it; the phone's context bar shows it in the intention's place.
    */
   description?: string
-  /** The word written on the control. The info bar says it only of a control with no intention or description. */
+  /** The word written on the control. The context bar says it only of a control with no intention or description. */
   name?: string
   /**
    * A fixed explanation, shown whatever the reader's element choice and

@@ -1147,7 +1147,7 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
 
   // Each dock in the desktop's dock wrapper (sidebarFrame.css's
   // .sidebar-plain-dock), which sets it off the panel and the edge. On top
-  // of it the sections of Soundkeeper have the info bar, where the dashboard
+  // of it the sections of Soundkeeper have the context bar, where the dashboard
   // says how the pool was built (its own, DashboardDock's); keyed, so that it
   // starts empty in each. The Options have no dock.
   // Below it, the keyboard for a text field, where the dock is not one itself.

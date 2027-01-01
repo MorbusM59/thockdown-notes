@@ -6,7 +6,7 @@ import { useGracedWheel } from './useGracedWheel'
 
 export interface NumberFieldProps {
   ariaLabel: string
-  /** What the number is, for the info bar: shown by the first tap where the number keys are. */
+  /** What the number is, for the context bar: shown by the first tap where the number keys are. */
   description?: string
   /** Shown while the field is not being typed in. */
   display: string

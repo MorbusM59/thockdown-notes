@@ -1,7 +1,7 @@
 /**
  * THE PHONE'S TABS, in the desktop sidebar's language: the view selector
  * above the sidebar frame (the desktop's `.view-toggle`, sidebarFrame.css)
- * holds the primary tabs, the section row under it the sections of the one
+ * is the tab bar, the section bar below it has the sections of the one
  * chosen. Which there are is mobileTabList.ts's.
  */
 import { LibraryFolderOptions } from './LibraryFolderOptions'
@@ -30,7 +30,7 @@ const SPLIT_TABS: readonly TabEntry<PrimaryTab>[] = [
 ]
 const LAST_TAB: TabEntry<PrimaryTab> = { tab: 'options', label: 'Options', icon: 'fa-solid fa-gear' }
 
-/** The primary tabs. The visualizer has no page here: its button starts it, over everything. */
+/** The tab bar. The visualizer has no page here: its button starts it, over everything. */
 export function MobileTabSelector({ tab, onChange, onVisualizer }: { tab: MobileTab; onChange: (tab: MobileTab) => void; onVisualizer: () => void }) {
   const shown = primaryTabOf(tab)
   const cell = (entry: TabEntry<PrimaryTab | 'visualizer'>, className = '') => {
@@ -60,7 +60,7 @@ export function MobileTabSelector({ tab, onChange, onVisualizer }: { tab: Mobile
   )
 }
 
-/** The row under the tabs, the desktop's section row: the sections of the tab chosen, blank where it has none, `trailing` in its last cell, or `children`, the factory presets of a tab that has those. */
+/** The section bar, the desktop's SectionRow: the sections of the tab chosen, blank where it has none, `trailing` in its last cell, or `children`, the factory presets of a tab that has those. */
 export function MobileSectionRow({ tab, onChange, trailing, children }: { tab: MobileTab; onChange: (tab: MobileTab) => void; trailing: ReactNode; children: ReactNode }) {
   const sections = sectionsOf(primaryTabOf(tab)).map(({ tab: id, label, icon }) => ({ id, label, icon }))
   return <SectionRow>{children ?? <SectionSelector sections={sections} selected={tab} onSelect={onChange} ariaLabel="Sections" trailing={trailing} />}</SectionRow>

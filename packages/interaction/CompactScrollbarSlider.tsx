@@ -36,7 +36,7 @@ type CompactScrollbarSliderProps = {
    * whenever the setting and its unit are the same word.
    */
   tooltipLabel?: string
-  /** What the slider is for, in a few words, read by the phone's info bar after the word on the track (TooltipContent.description). */
+  /** What the slider is for, in a few words, read by the phone's context bar after the word on the track (TooltipContent.description). */
   description?: string
   ariaLabel: string
   reverseScale?: boolean

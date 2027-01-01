@@ -1,5 +1,5 @@
 /**
- * The phone's info bar: on top of the dock of every section of Soundkeeper but
+ * The phone's context bar: on top of the dock of every section of Soundkeeper but
  * the Dashboard, it says what the control touched last is, in text
  * over its whole width.
  *

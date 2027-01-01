@@ -25,7 +25,7 @@ const presetEntries = (noun: string): GuideEntry[] => [
     `The ${noun} pressed in is the one in use, and whatever you change is kept in it.`,
     '***Tap:*** Uses one.',
     '***Tap +:*** Copies the one in use into one of your own.'),
-  entry('fa-pen-to-square', 'The row below',
+  entry('fa-pen-to-square', 'The dock',
     `Names the ${noun} in use.`,
     '***Tap the icon:*** Picks another. Hold it for the original one.',
     '***Hold the name:*** Renames it.',
@@ -37,14 +37,16 @@ export const GUIDE_SECTIONS: readonly GuideSection[] = [
   {
     id: 'basics', title: 'Finding Your Way', icon: 'fa-compass',
     entries: [
-      entry('fa-table-cells-large', 'Tabs', 'The bar on top holds the parts of the app: Soundkeeper, the visualizer, Notes, the Library, Layouts over Keyboard, and the options. The row under it holds the sections of the one you are in.'),
+      entry('fa-table-cells-large', 'Tab bar', 'At the top: the parts of the app. Soundkeeper, the visualizer, Notes, the Library, Layouts over Keyboard, and the options.'),
+      entry('fa-ellipsis', 'Section bar', 'Below the tab bar: the sections of the part you are in.'),
+      entry('fa-grip', 'Dock', 'Everything below the page: the buttons, or the keyboard.'),
       entry('fa-circle-info', 'This guide',
-        'The info button is the last one in the row under the tabs.',
+        'The info button is the last one in the section bar.',
         '***Tap:*** Opens the guide at the section for what you are looking at. Tap again, or go back, to return to it.',
-        '***Tap the name below:*** Lists the sections of the guide. The arrows beside it go to the one before or after.'),
+        '***Tap the name in the dock:*** Lists the sections of the guide. The arrows beside it go to the one before or after.'),
       entry('fa-arrow-left', 'Back gesture', 'Undoes one step at a time: it closes what is open, then returns to the Dashboard, and leaves the app from there.'),
       entry('fa-sliders', 'Sliders', '***Tap:*** Shows the value in place of the name. The value stays as it is.', '***Tap again:*** One step lower on the left half, one step higher on the right half.', '***Hold:*** Sets the slider to that spot.', '***Drag sideways:*** Sets the value, and catches the default as you pass it. An arrow beside the value points right when it is above the default, left when it is below.'),
-      entry('fa-circle-info', 'The line above the buttons', 'In Songs, Soundscapes, Soundstages, the schedule and Visualization it says what the control you touched last does.'),
+      entry('fa-circle-info', 'Context bar', 'The top of the dock. What it shows depends on what you are doing. In Songs, Soundscapes, Soundstages, the schedule and Visualization it says what the control you touched last does.'),
       entry('fa-circle-half-stroke', 'Dimmed icons', 'What the button stands for is off, or there is nothing for it to do right now.'),
     ],
   },
@@ -53,8 +55,8 @@ export const GUIDE_SECTIONS: readonly GuideSection[] = [
     entries: [
       entry('fa-play', 'Dashboard', 'Where you pick what plays. The other sections of Soundkeeper create and edit the choices.'),
       entry('fa-layer-group', 'Songs that play',
-        'The bar on top of the buttons names what plays: the sets, then the artist (album) or /folder, the <tags> and the "filter" where they narrow it.',
-        '***Tap:*** Shows the tags of the songs that play in place of the song list: your Thockdown Tags, then the genre, subgenre, mood and grouping read from the files. Tap one to play only songs with it. Tap the bar again to narrow further, or to close them.',
+        'The context bar names what plays: the sets, then the artist (album) or /folder, the <tags> and the "filter" where they narrow it.',
+        '***Tap:*** Shows the tags of the songs that play in place of the song list: your Thockdown Tags, then the genre, subgenre, mood and grouping read from the files. Tap one to play only songs with it. Tap the context bar again to narrow further, or to close them.',
         '***Hold:*** Plays all songs of the sets again: removes the filter, the tags and the artist, album or folder.'),
       entry('fa-music', 'Song', 'The title of the playing song, then its artist and album.', '***Tap:*** Finds the song in the song list.'),
       entry('fa-sliders', 'Position', 'How far into the song playback is, and its length.', '***Hold or drag:*** Moves through the song.', '***Tap:*** The first tap picks the slider, further ones move by a second, back on the left half and forward on the right half.'),
@@ -80,10 +82,10 @@ export const GUIDE_SECTIONS: readonly GuideSection[] = [
     id: 'songs', title: 'Songs', icon: 'fa-compact-disc',
     entries: [
       entry('fa-compact-disc', 'Song sets', 'Where you put songs into sets. Which sets play is picked on the Dashboard. A song can be in several sets.', '***Tap:*** Opens a set to edit.', '***Hold and drag:*** Moves it to another place.', '***Tap +:*** Makes a new, empty set.'),
-      entry('fa-folder-open', 'Adding music', 'The two buttons in the row below add to the open set.', '***Tap the folder:*** Adds a folder with everything below it.', '***Tap the file:*** Adds single songs.'),
+      entry('fa-folder-open', 'Adding music', 'The two buttons in the dock add to the open set.', '***Tap the folder:*** Adds a folder with everything below it.', '***Tap the file:*** Adds single songs.'),
       entry('fa-music', 'Songs of the set', 'Under their artists or their folders.', '***Tap a heading:*** Folds its songs in or out.', '***Tap a song:*** Plays it by itself, until it ends or you leave Songs.', '***Hold a song:*** Shows its tags to change them.', '***Hold the cross:*** Takes the song, or everything under a heading, out of the set. The files stay where they are.'),
-      entry('fa-folder-tree', 'Grouping', 'The two small buttons at the left of the row below.', '***Tap:*** Lists the songs by artist, or by folder.'),
-      entry('fa-pen-to-square', 'The row below', 'Names the open set, with the number of its songs.', '***Tap the icon:*** Picks another. Hold it for the original one.', '***Hold the name:*** Renames the set.', '***Hold the last button:*** Empties a set that comes with the app and gives it its name and icon back, or deletes one of yours.'),
+      entry('fa-folder-tree', 'Grouping', 'The two small buttons at the left of the dock.', '***Tap:*** Lists the songs by artist, or by folder.'),
+      entry('fa-pen-to-square', 'The dock', 'Names the open set, with the number of its songs.', '***Tap the icon:*** Picks another. Hold it for the original one.', '***Hold the name:*** Renames the set.', '***Hold the last button:*** Empties a set that comes with the app and gives it its name and icon back, or deletes one of yours.'),
     ],
   },
   {
@@ -99,7 +101,7 @@ export const GUIDE_SECTIONS: readonly GuideSection[] = [
       entry('fa-droplet', 'Stream', '***tumble:*** From an even flow to bursts over stones.', '***bubbles, size, spread:*** How many there are, how deep they sound and how much they differ.', '***rise, ring:*** How far the pitch of a bubble climbs and how long it sounds.', '***rush:*** The flow beneath them, from gravel to smooth.'),
       entry('fa-fire', 'Fire', '***size:*** From embers to a blaze.', '***crackle, pops, sizzle:*** How often each is heard. Each has a level and a tone.', '***flicker, period, dynamics:*** How far the roar swings, how fast and how suddenly.'),
       entry('fa-bell', 'Chimes', '***pitch, tubes, scale:*** The lowest tube, how many there are and the notes they play.', '***material, hardness, ring:*** From bamboo to glass, how hard they are struck, and how long they sound.', '***activity, unison:*** How often they are struck without wind, and from single notes to a cascade.'),
-      entry('fa-pen-to-square', 'The row below', 'Names the open soundscape, with the time left while a timer runs.', '***Tap the icon:*** Picks another. Hold it for the original one.', '***Hold the name:*** Renames it.', '***Tap the circle:*** Sets everything in it to neutral.', '***Hold the last button:*** Brings one that comes with the app back as it was, or trashes one of yours.'),
+      entry('fa-pen-to-square', 'The dock', 'Names the open soundscape, with the time left while a timer runs.', '***Tap the icon:*** Picks another. Hold it for the original one.', '***Hold the name:*** Renames it.', '***Tap the circle:*** Sets everything in it to neutral.', '***Hold the last button:*** Brings one that comes with the app back as it was, or trashes one of yours.'),
     ],
   },
   {
@@ -107,7 +109,7 @@ export const GUIDE_SECTIONS: readonly GuideSection[] = [
     entries: [
       entry('fa-wave-square', 'Soundstages', 'How the music is made to sound. Soundscapes are not affected.'),
       ...presetEntries('soundstage'),
-      entry('fa-bezier-curve', 'Equalization', 'How loud each pitch is, from 20 Hz on the left to 20 kHz on the right. The dashed line leaves the music as it is.', '***Tap the graph:*** Adds a point. While a point is selected, lets go of it instead.', '***Drag a point:*** Moves it.', '***The rows under the graph:*** One for each point, with its frequency, its gain in dB and how round the curve is there, and buttons to add or remove one.', '***Tap a number:*** Says what it is. Tap it again to type another with the keys that come up above the buttons. Enter or a tap anywhere else keeps it.'),
+      entry('fa-bezier-curve', 'Equalization', 'How loud each pitch is, from 20 Hz on the left to 20 kHz on the right. The dashed line leaves the music as it is.', '***Tap the graph:*** Adds a point. While a point is selected, lets go of it instead.', '***Drag a point:*** Moves it.', '***The rows under the graph:*** One for each point, with its frequency, its gain in dB and how round the curve is there, and buttons to add or remove one.', '***Tap a number:*** Says what it is. Tap it again to type another with the keys that come up in the context bar. Enter or a tap anywhere else keeps it.'),
       entry('fa-up-down-left-right', 'Room Parameters', '***width:*** From mono to wider than recorded.', '***reverb:*** How much of a room you hear around the music.', '***size:*** From a small room to a wide valley.', '***softening:*** From bare and bright to dense and dark.'),
     ],
   },
@@ -155,7 +157,7 @@ export const GUIDE_SECTIONS: readonly GuideSection[] = [
   {
     id: 'notes', title: 'Notes', icon: 'fa-file-lines',
     entries: [
-      entry('fa-file-lines', 'Notes', 'What you write, the last edited first. A note is called by its first line, and saves itself.', '***Tap:*** Opens a note in the Editor. The Reader is beside it, in the row under the tabs.'),
+      entry('fa-file-lines', 'Notes', 'What you write, the last edited first. A note is called by its first line, and saves itself.', '***Tap:*** Opens a note in the Editor. The Reader is beside it, in the section bar.'),
       entry('fa-filter', 'Filter', 'Above the list. Shows the notes with all the words you type, wherever they are in a note, and the line they were found in. "Quotes" keep words together, # looks for a tag.'),
       entry('fa-plus', 'New note', '***Tap:*** Makes an empty note and opens it in the Editor.'),
       entry('fa-trash-can', 'Trash', '***Hold it on a note:*** Moves the note to the Trash.', '***Tap it below:*** Shows the Trash, and goes back. A note there can be restored, with all of its undo steps, or deleted for good by holding its cross.'),
@@ -165,7 +167,7 @@ export const GUIDE_SECTIONS: readonly GuideSection[] = [
   {
     id: 'editor', title: 'Editor', icon: 'fa-pen-to-square',
     entries: [
-      entry('fa-pen-to-square', 'One note, two modes', 'The row under the tabs has both: the Editor shows the open note as plain text in a grid of boxes, the Reader shows it as a page. Switching, or Escape on a keyboard, stays at the text you are at.'),
+      entry('fa-pen-to-square', 'One note, two modes', 'The section bar has both: the Editor shows the open note as plain text in a grid of boxes, the Reader shows it as a page. Switching, or Escape on a keyboard, stays at the text you are at.'),
       entry('fa-i-cursor', 'Caret', '***Tap:*** Puts the caret on the box under your finger. The arrow keys of a connected keyboard move it.'),
       entry('fa-keyboard', 'Typing', '***Tap the keyboard button:*** Puts a keyboard for two thumbs in place of the buttons. A connected keyboard types at the caret at any time, and the one on the screen stays away while it is there.'),
       entry('fa-hand-pointer', 'Selecting', '***Hold:*** Selects the word under your finger. Hold on it again for more: the clause, the sentence, the line, the paragraph; in a table, the cell, the row, the table.', '***Hold, then drag:*** Selects from that word to your finger, and scrolls at the top and bottom edge.', '***Tap:*** Lets go of the selection.'),
@@ -183,7 +185,7 @@ export const GUIDE_SECTIONS: readonly GuideSection[] = [
       entry('fa-chevron-left', 'Previous and next', '***Tap:*** Opens the text before or after this one in the list.', '***Hold:*** Goes to the next chapter, or back to the start of this one, and from there to the one before.'),
       entry('fa-book-open', 'Page by page', '***Tap:*** Shows the text a page at a time instead of scrolling it. Previous and next then turn the pages. So does a swipe to the side, or a tap on the left or right third of the text; a hold there moves by chapter. The scrollbar still works.'),
       entry('fa-book-open-reader', 'Speed reading', '***Tap:*** The text glides up at your words per minute, which take the place of the chapter, with the time left at that pace. A finger on the text stops it for as long as it stays, and can move the text meanwhile. The back gesture or another tap here ends it where you got to.'),
-      entry('fa-ellipsis', 'Words in boxes', 'In place of page by page while speed reading, and how the Editor speed reads.', '***Tap:*** Goes on a few words at a time in one row of boxes, at a pace of its own; another tap goes back to the gliding page. A finger held on the text reads on for as long as it stays. A tap shows the next words, one on the left third the words before. The slider above the buttons sets how many boxes the row is wide.', 'When it ends, a note is in the Editor with the caret after the last words, and a text of the Library on its page.'),
+      entry('fa-ellipsis', 'Words in boxes', 'In place of page by page while speed reading, and how the Editor speed reads.', '***Tap:*** Goes on a few words at a time in one row of boxes, at a pace of its own; another tap goes back to the gliding page. A finger held on the text reads on for as long as it stays. A tap shows the next words, one on the left third the words before. The slider in the dock sets how many boxes the row is wide.', 'When it ends, a note is in the Editor with the caret after the last words, and a text of the Library on its page.'),
       entry('fa-plus-minus', 'Slower and faster', 'In place of previous and next while speed reading.', '***Tap:*** 5 words per minute.', '***Hold:*** Goes on changing.'),
       entry('fa-keyboard', 'Speed reading keys', 'On a connected keyboard.', '***Space or down:*** Held, stops the gliding page, or reads on in the boxes.', '***Up:*** The words before.', '***Left / right:*** Slower, faster.', '***Escape:*** The other way of the two, reading on.'),
       entry('fa-expand', 'Full screen', '***Tap:*** Gives the text the whole screen. There, a tap in the middle of the text shows the buttons, and another hides them. The back gesture leaves full screen; while speed reading it shows the buttons first.'),
@@ -207,8 +209,8 @@ export const GUIDE_SECTIONS: readonly GuideSection[] = [
   {
     id: 'layouts', title: 'Layouts', icon: 'fa-rectangle-list',
     entries: [
-      entry('fa-rectangle-list', 'Layouts', 'The colors and textures of the whole app, in the row under the tabs.', '***Tap:*** Uses one. The bar below names it.'),
-      entry('fa-moon', 'Light and dark', 'The last button of the row.', '***Tap:*** Switches to the layouts of the other mode. Each mode keeps the one you chose.'),
+      entry('fa-rectangle-list', 'Layouts', 'The colors and textures of the whole app, in the section bar.', '***Tap:*** Uses one. The context bar names it.'),
+      entry('fa-moon', 'Light and dark', 'The last button of the section bar.', '***Tap:*** Switches to the layouts of the other mode. Each mode keeps the one you chose.'),
     ],
   },
   {
@@ -216,9 +218,9 @@ export const GUIDE_SECTIONS: readonly GuideSection[] = [
     entries: [
       entry('fa-keyboard', 'Thumb keyboard', 'It comes up below the buttons for every text field, such as a filter or a name, and with the keyboard button of the Editor. With a connected keyboard it stays away, except in this tab. A thumb has to land near the middle of a key: between two keys it types nothing.', '***Enter, or the back gesture:*** Leaves a text field, and the keyboard with it.', '***Hold Backspace:*** Goes on deleting.', '***123:*** Numbers, symbols and umlauts.'),
       entry('fa-arrows-up-down-left-right', 'Slides on a key', 'There is no Shift key. A key types as you touch it, and a slide before you lift changes what it typed. The directions follow the line the key stands in.', '***Up, across the line:*** The capital, or the small character in the corner of the key.', '***Along the line, to the middle:*** The accents of the letter, shown above it. Slide on to the one you want and lift.', '***Down, across the line:*** The accent you last picked on that key, at first ä, ö, ü or ß.', '***Along the line, outwards:*** Makes the last such letter before it a capital instead, in this word or the one before.', '***Back to where you started:*** The plain letter again.'),
-      entry('fa-table-cells', 'The row above the keys', 'In the Editor, with undo and paste.', '***Tap the grid:*** Brings the editing buttons back. So does the back gesture.', '***Tap the sliders:*** Opens this tab. The back gesture, or the Notes tab, returns to the note where you left it.'),
+      entry('fa-table-cells', 'Context bar', 'In the Editor, above the keys, with undo and paste.', '***Tap the grid:*** Brings the editing buttons back. So does the back gesture.', '***Tap the sliders:*** Opens this tab. The back gesture, or the Notes tab, returns to the note where you left it.'),
       entry('fa-pen', 'Trying it out', 'The empty rows above the keys are there to type in while you change things. What you type there is not kept.'),
-      entry('fa-star', 'Keyboard presets', 'A preset holds everything set here: sound, shape, letters, marks and haptic feedback. Whatever you change is kept in the one in use.', '***The row under the tabs:*** The presets that come with the app. The crossed circle is silence.', '***Your Keyboards:*** The plus copies the one in use into one of your own.', '***The row above the keys:*** The one in use. Tap its icon for another, hold its name to rename it. The circle clears it: no sound, and the keyboard as it ships.', '***Hold the last button:*** Brings a preset that comes with the app back as it was, or trashes one of yours.'),
+      entry('fa-star', 'Keyboard presets', 'A preset holds everything set here: sound, shape, letters, marks and haptic feedback. Whatever you change is kept in the one in use.', '***The section bar:*** The presets that come with the app. The crossed circle is silence.', '***Your Keyboards:*** The plus copies the one in use into one of your own.', '***The context bar:*** The one in use. Tap its icon for another, hold its name to rename it. The circle clears it: no sound, and the keyboard as it ships.', '***Hold the last button:*** Brings a preset that comes with the app back as it was, or trashes one of yours.'),
       entry('fa-keyboard', 'Shape', '***keys, touch:*** How large the keys are drawn, and how near their middle a touch must be. While you hold the touch slider, circles show where a touch counts.', '***letters, radius:*** How large the letters are on their keys, and how round the corners. The keys are as round as the layout until you choose otherwise.', '***gap, lines, shift, edge:*** How far apart the keys and the lines are, how far each line starts beyond the one above it, and how far from the sides they begin.', '***bend, slope:*** How much the lines bend, and how steep they are. The letters turn with them, unless you choose upright ones.', '***marks, fade:*** How strongly it shows where your thumb landed, and for how long. A tap that hit no key leaves a mark without a glow, with the circle of the key it came nearest to.'),
       entry('fa-volume-high', 'Keystroke sounds', 'They follow the media volume, and come from the phone while the music goes to a wireless or HDMI output.', '***Channels:*** What a sound is made of. Tap one for its volume, jitter (how much each press differs) and pitch; hold it to switch it on or off.', '***Mix:*** What all of them go through: volume, pitch, variance (how far the keys are apart in pitch), reverb, room, and spatial, which places the keys from left to right.'),
       entry('fa-hand-pointer', 'Haptic feedback', 'Three kinds of tap to choose from and how strong they are, off at 0. The touch feedback setting of Android does not apply to them.'),

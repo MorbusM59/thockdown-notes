@@ -1,7 +1,7 @@
 /**
  * The phone's number keys: the equalization's Hz, dB and shape fields are
  * explained by the first tap and typed into after the second, with keys in the
- * info bar's place and never the system's keyboard.
+ * context bar's place and never the system's keyboard.
  *
  *   node apps/notes/scripts/perf/verifyPhoneNumberKeys.mjs [--shots=<folder>]
  */

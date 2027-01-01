@@ -254,7 +254,7 @@
   aspect-ratio: auto;
 }
 
-/* The info bar (InfoBar.tsx): text over the dock bar's whole width, two lines tall whatever
+/* The context bar (InfoBar.tsx): text over the whole width, two lines tall whatever
    it says, so the page does not move between one control and the next. */
 .soundkeeper-info-text {
   display:         flex;

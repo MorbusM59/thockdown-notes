@@ -169,7 +169,7 @@ interface ControlSpec {
   key: string
   track: string
   tooltip: string
-  /** What it does, in as few words as possible, for the phone's info bar (TooltipContent.description). */
+  /** What it does, in as few words as possible, for the phone's context bar (TooltipContent.description). */
   description?: string
   min: number
   max: number

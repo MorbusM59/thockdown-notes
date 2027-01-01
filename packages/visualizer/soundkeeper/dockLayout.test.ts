@@ -21,7 +21,7 @@ const PAGE_ANSWERS = { timeout: 10_000 }
  *
  * - every control lies inside its dock and no two controls overlap, in every
  *   state the dock can be in (the phone's soundstage fold, both
- *   apps' play presets, the phone's info bar);
+ *   apps' play presets, the phone's context bar);
  * - every `soundkeeper-*` class on a drawn element is matched by some rule in
  *   the page's stylesheets, so a rule deleted from under its markup fails here
  *   by name. A class no rule styles is dead and is deleted with its rule.
@@ -460,11 +460,11 @@ describe('the dashboard dock as drawn', () => {
     await expect.poll(above, PAGE_ANSWERS).toBe(opened)
   }, 120_000)
 
-  it('phone: the info bar', async () => {
+  it('phone: the context bar', async () => {
     const page = await open(await serve('soundscapes', 'development'), { width: 412, height: 915 }, true)
     // On top of the soundstages' dock, opened by what holding their button does.
     await page.locator('.soundkeeper-dashboard-dock button[aria-label^="Soundstage "]').click({ button: 'right' })
     await page.locator('.soundkeeper-info-text').waitFor()
-    await expectSound(page, 'phone info bar')
+    await expectSound(page, 'phone context bar')
   }, 120_000)
 })

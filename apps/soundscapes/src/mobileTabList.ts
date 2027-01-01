@@ -1,9 +1,9 @@
 /**
  * WHAT THE PHONE'S TABS SHOW, and the one shown, remembered across launches.
- * The bar on top holds the PRIMARY tabs, the row under it the sections of the
- * one chosen (MobileTabs.tsx draws both). A primary tab without sections is
+ * The TAB BAR holds the tabs, the SECTION BAR below it the sections of the
+ * one chosen (MobileTabs.tsx draws both). A tab without sections is
  * one page, and its row is blank. What is shown is always a page, a
- * `MobileTab`; its primary tab follows from it.
+ * `MobileTab`; its tab in the tab bar follows from it.
  */
 
 import { SOUNDKEEPER_TABS, type SoundkeeperTab } from '@thockdown/visualizer/soundkeeper/soundkeeperTabs'

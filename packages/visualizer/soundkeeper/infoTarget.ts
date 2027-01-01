@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { RefObject } from 'react'
 
-// Which control the phone's info bar (InfoBar.tsx) explains: the one the
+// Which control the phone's context bar (InfoBar.tsx) explains: the one the
 // reader last pressed on the page or its dock, read from the markup every
 // control already carries, so no control registers anything to be explained.
 

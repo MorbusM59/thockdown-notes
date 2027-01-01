@@ -6,7 +6,7 @@ import { DockBar } from './dockPieces'
 import { useInfoTarget } from './infoTarget'
 
 /**
- * THE INFO BAR (the phone, on top of a section's dock, always there): what
+ * THE CONTEXT BAR'S EXPLANATION (the phone, the top of a section's dock, always there): what
  * the control the reader last touched is for: its `description`, or else the
  * desktop tooltip's intention, followed live. Its name and value are left to
  * the control, which shows them itself. Text only, over the bar's whole

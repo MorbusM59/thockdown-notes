@@ -339,17 +339,19 @@ timer preview, the ten-second timeout and phone synchronization.
   which only hands a file to another app.
 
 ## Tabs
-The bar on top holds the primary tabs, the row under it the sections of the one
-chosen (`mobileTabList.ts`; both are the desktop sidebar's, `sidebarFrame.css`).
-What is shown is always one page, stored as such; its primary tab follows from
-it. A primary tab without sections has a row of blanks and the info button.
+The TAB BAR holds the tabs, the SECTION BAR below it the sections of the one
+chosen (`mobileTabList.ts`; both are drawn as the desktop sidebar's rows, `sidebarFrame.css`).
+Below the page is the DOCK, which starts with the CONTEXT BAR. The names are
+working rule 8.2's.
+What is shown is always one page, stored as such; its tab follows from
+it. A tab without sections has a section bar of blanks and the info button.
 
 - **Soundkeeper**: the desktop's sections (`SOUNDKEEPER_TABS`) but the schedules,
-  opening on the Dashboard, and the info button in the row's last cell (a tap
+  opening on the Dashboard, and the info button in the section bar's last cell (a tap
   opens the user guide, "Help" below; a hold opens ThockQuest). The dashboard dock's
   schedule button leads to the schedules, a page of Soundkeeper without a place in
-  the row, and a hold on its soundstage button to Soundstages. A bar at the top of
-  that dock says how the pool was built; the other sections have the info bar there.
+  the section bar, and a hold on its soundstage button to Soundstages. The Dashboard's
+  context bar says how the pool was built; in the other sections it explains the control touched last.
   The dock's blanks are places kept free.
 - **Visualizer** starts the visualizer; it has no page. Its settings are
   Soundkeeper's Visualization section.
@@ -359,10 +361,10 @@ it. A primary tab without sections has a row of blanks and the info button.
   Reader, never changed from there.
 - **Layouts**, over **Keyboard**: the thumb keyboard's settings, with the keyboard
   and a strip to type in, whether a note is open or not. Both have the desktop's
-  FACTORY PRESETS in the section row, with its light and dark switch or its mute at the
-  end, and a PRESET BAR below the content, in the same frame: what the desktop docks
-  there, the active preset's icon, name, reset and restore or trash. Nothing of a layout
-  can be changed on the phone yet, so its bar only names it and its page is empty.
+  FACTORY PRESETS in the section bar, with its light and dark switch or its mute at the
+  end, and in the context bar what the desktop docks:
+  the active preset's icon, name, reset and restore or trash. Nothing of a layout
+  can be changed on the phone yet, so the context bar only names it and its page is empty.
 - **Options**: UI font, the library folder with the notes' backup, import and export, debugging, about.
 
 The back gesture undoes one step at a time and leaves the app from the Dashboard alone.
@@ -486,7 +488,7 @@ music's: Android keeps at most 512 for an app, and a folder counts as one.
   `ThumbKeyboard.tsx` draws the keys and types as the thumb lands. It knows
   nothing of what it types into: `Keys.tsx` gives it the reader's settings and
   the text, a field's or the Editor's. `KeyboardDock.tsx` puts it under the
-  Editor, below a row of eight buttons (`KeyboardButtonRow.tsx`; four are
+  Editor, below a context bar of eight buttons (`KeyboardButtonRow.tsx`; four are
   placeholders); every other text field gets it from `FieldKeyboard.tsx` ("The
   keyboard for text fields", below). No touch size of the keys takes those away, since they lead to the settings. The letters' keys are turned to run along their
   lines, and what is drawn on them turns too unless the reader wants it
@@ -608,27 +610,27 @@ music's: Android keeps at most 512 for an app, and a folder counts as one.
 **The user guide** is one document in sections (`guideText.ts`, the phone's
 user-facing documentation: change it with every functional change), shown one
 section at a time (`UserGuide.tsx`) in place of the page and its dock. The info
-button, the last cell of the section row, opens it at the section for what the
+button, the last cell of the section bar, opens it at the section for what the
 tab shows (`guideSectionOf`) and closes it; so do the back gesture and any
-tab. The bar below goes to the section before or after, and its name lists all of
+tab. Its dock goes to the section before or after, and its name lists all of
 them with their entries. The page stays mounted under it, so folds and scroll
 position are found again; an open note is closed and reopened at its place. Layouts and
-Keyboard have no info button, their row being full of presets; the guide's
+Keyboard have no info button, their section bar being full of presets; the guide's
 contents lead to their sections. ThockQuest keeps a help page of its own.
 
-**The info bar** (`packages/visualizer/soundkeeper/InfoBar.tsx`) is on top of
-the dock of every section of Soundkeeper but the Dashboard, whose bar says how the pool
+**The context bar's explanation** (`packages/visualizer/soundkeeper/InfoBar.tsx`) stands in
+every section of Soundkeeper but the Dashboard, whose context bar says how the pool
 was built. It says what the control touched last is, from the tooltip the
 control carries, without its name and value; it holds text only, over its whole width. It has two
 lines: a control whose desktop tooltip is longer gets a `description`
 (`tooltipContent.ts`).
 
-**The number keys** (`packages/interaction/NumberKeys.tsx`) take the info bar's
-place while a number field (`NumberField.tsx`: the equalization's Hz, dB and
+**The number keys** (`packages/interaction/NumberKeys.tsx`) take the explanation's
+place in the context bar while a number field (`NumberField.tsx`: the equalization's Hz, dB and
 shape) is typed into. The first tap on a field explains it, the second enters
 it; Android's keyboard stays away. A number field anywhere gets them where
 something mounted draws them (`useNumberKeysPlace` in `numberKeysRegister.ts`; on the
-phone the info bar), and is an ordinary text field where nothing does (the
+phone the context bar), and is an ordinary text field where nothing does (the
 desktop).
 
 **The keyboard for text fields** (a filter, a name, a tag, a search) is the app's own

@@ -1,8 +1,8 @@
 /**
  * THE KEYBOARD TAB'S PRESETS (keyboardPresets.ts), in the two bars round its
- * page: the factory ones with the mute in the row under the tabs, as the
+ * page: the factory ones with the mute in the section bar, as the
  * desktop's Keystroke Sounds view has them, and the active one's icon, name,
- * reset and restore or trash in the row above the keys, the desktop's dock.
+ * reset and restore or trash in the context bar, as the desktop's dock.
  * The reader's own are on the page (KeyboardSettings.tsx).
  */
 import { PresetDock, PresetGrid } from '@thockdown/interaction/PresetListControls'

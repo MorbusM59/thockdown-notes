@@ -195,6 +195,13 @@ Where a bug fix ends and the plan gate begins: restoring behaviour that is alrea
 - A **slot** shows a note in one of two modes, **Editor** and **Reader**; never "view", "render" or "preview".
 - A **Collection** is a named set of notes.
 - Containers: **section** (a sidebar view, the top level) > **subsection** (a foldable block with a header, such as Editor Font) > **divider** (a labelled group inside a subsection).
+- The bars, named by what they do (Joe, 2027-01-01), from top to bottom:
+  - **Tab bar**: the parts of the phone app (Soundkeeper, Notes, Library and so on). On the desktop it is the bar above a slot, with that slot's tabs; the sidebar's top buttons are its view buttons, not a tab bar.
+  - **Section bar**: the row below it, with the sections of the chosen part. The desktop's sidebar has the same one.
+  - **Dock**: everything below the page. It starts with the context bar where there is one, then come the buttons or the keyboard.
+  - **Context bar**: its content depends on what the user is doing: info text, the pool description, presets, number keys, the keyboard's buttons.
+  - **Key bar**: the programmable keys that belong to the keyboard and appear with it.
+  Never "secondary" or "tertiary bar", "info bar", "the row under the tabs" or "the bar below". These names go for docs and new code too; an older name in code changes when that code is touched.
 - "Schedule playback", never "schedule rows".
 - The phone app becomes **Thockdown Soundkeeper**, always in full, once its rename lands (it is still Thockdown Soundscapes until then).
 
