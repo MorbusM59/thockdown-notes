@@ -139,7 +139,10 @@ const sectionWidthOf = ({ width, count }: BarFrame, scale = 1) => (width - 2 * B
 
 const mirrored = <At extends Point>(at: At): At => ({ ...at, x: 100 - at.x })
 
-export function layOutKeyboard(shape: KeyboardShape, bar: readonly BarRun[], split = false): KeyboardLayout {
+/** `splitBeside`: what is free beside each half's part of the bar, for a split keyboard; its room ends where its bar does. */
+export function layOutKeyboard(shape: KeyboardShape, bar: readonly BarRun[], splitBeside: number | null = null): KeyboardLayout {
+  const split = splitBeside !== null
+  const beside = splitBeside ?? BAR.beside
   const { letters: left, pitch } = fittingHalf(shape)
 
   // The circles of the two nearest keys meet at a touch of 1.
@@ -150,9 +153,9 @@ export function layOutKeyboard(shape: KeyboardShape, bar: readonly BarRun[], spl
   // The letters' circles end above the bar.
   const halves = split ? 2 : 1
   const frames = Array.from({ length: halves }, (_, half): BarFrame => ({
-    x: half * HALF_WIDTH + BAR.beside,
+    x: half * HALF_WIDTH + beside,
     y: pitch / 2 + 1,
-    width: 100 / halves - 2 * BAR.beside,
+    width: 100 / halves - 2 * beside,
     height: BAR.keyHeight + 2 * BAR.frame,
     first: half * BAR_SECTIONS / halves,
     count: BAR_SECTIONS / halves,
@@ -187,7 +190,7 @@ export function layOutKeyboard(shape: KeyboardShape, bar: readonly BarRun[], spl
   }))
   const down = TOP_ROOM - top
   return {
-    height: bottom + BAR.below + down,
+    height: bottom + (split ? 0 : BAR.below) + down,
     keys: placed.map((one) => ({ ...one, y: one.y + down })),
     barFrames: frames.map((frame) => ({ ...frame, y: frame.y + down })),
     scale: 1,

@@ -133,7 +133,7 @@ describe('the thumb keyboard', () => {
 
   it('splits in two halves, in the corners of a wider board, each key still hit as it is drawn', () => {
     const scale = 0.45
-    const whole = layOut(DEFAULT, runsOf(DEFAULT_KEY_BAR, true), true)
+    const whole = layOut(DEFAULT, runsOf(DEFAULT_KEY_BAR, true), 1)
     const split = inCorners(whole, scale)
     expect(split.keys.filter(({ slot }) => slot.kind === 'bar').map(({ slot }) => slot.kind === 'bar' && [slot.tap, slot.first, slot.count]))
       .toEqual([['Backspace', 0, 2], ['#', 2, 1], [' ', 3, 1], [' ', 4, 1], ['-', 5, 1], ['Enter', 6, 2]])

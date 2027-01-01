@@ -138,18 +138,19 @@ interface ThumbKeyboardProps {
   onKeys: (keys: KeysOnScreen) => void
 }
 
-interface Room { width: number; height: number; upright: number }
+interface Room { width: number; height: number; upright: number; edge: number }
 
-/** What a split keyboard has for itself, and how wide the screen is when it is upright; null for one that is not split. */
+/** What a split keyboard has for itself, how wide the screen is when it is upright, and what stays free between the keyboard and the screen's edge (its padding at the foot); null for one that is not split. */
 function useRoom(rootRef: RefObject<HTMLElement | null>, split: boolean): Room | null {
   const [room, setRoom] = useState<Room | null>(null)
   useLayoutEffect(() => {
     const root = rootRef.current
     if (!split || !root) return undefined
     const measure = () => setRoom((now) => {
-      const next = { width: root.clientWidth, height: root.clientHeight, upright: window.innerHeight }
+      const edge = parseFloat(getComputedStyle(root).paddingBottom)
+      const next = { width: root.clientWidth, height: root.clientHeight - edge, upright: window.innerHeight, edge }
       if (next.width === 0 || next.height === 0) return now
-      return now && now.width === next.width && now.height === next.height && now.upright === next.upright ? now : next
+      return now && now.width === next.width && now.height === next.height && now.upright === next.upright && now.edge === next.edge ? now : next
     })
     measure()
     const observer = new ResizeObserver(measure)
@@ -167,9 +168,12 @@ export function ThumbKeyboard({ shape, slantedLetters, bar, split, barEdit, onSe
   const rootRef = useRef<HTMLDivElement | null>(null)
   const room = useRoom(rootRef, split)
   const layout = useMemo(() => {
-    const whole = layOutKeyboard(shape, isBarEdited ? sectionsOf(bar) : runsOf(bar, split), split)
+    const runs = isBarEdited ? sectionsOf(bar) : runsOf(bar, split)
+    const whole = layOutKeyboard(shape, runs, split ? 0 : null)
+    if (!room) return whole
     // As large as on the phone held upright, unless it is too tall for that.
-    return room ? inCorners(whole, Math.min(room.upright, room.height / (whole.height / 100)) / room.width) : whole
+    const size = Math.min(room.upright, room.height / (whole.height / 100))
+    return inCorners(layOutKeyboard(shape, runs, (room.edge / size) * 100), size / room.width)
   }, [shape, bar, isBarEdited, split, room])
   const page = useKeyPage()
   const [shownOffer, setShownOffer] = useState<Offer | null>(null)

@@ -728,7 +728,10 @@ html[data-beat-pane] .visualizer-page > .editor-beat-pane.has-grid {
 }
 
 .is-landscape .mobile-keyboard-dock > .thumb-keyboard {
-  height: calc(100vh - 2 * var(--bar-height) - 2.5 * var(--spacing-regular));
+  box-sizing:     border-box;
+  height:         calc(100vh - 2 * var(--bar-height) - 2.5 * var(--spacing-regular));
+  /* The key bar ends where the note does, and is as far from the screen's sides (ThumbKeyboard.tsx's `useRoom`). */
+  padding-bottom: var(--spacing-regular);
 }
 
 .is-landscape .mobile-keyboard-dock > .sidebar-section-row { margin-bottom: 0; }
