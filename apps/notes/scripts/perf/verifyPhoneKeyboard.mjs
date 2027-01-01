@@ -169,7 +169,7 @@ await runPhoneNotesCheck(5397, async ({ page, check, settle, shot, button, tab, 
   await clear()
   await tap('Numbers and symbols')
   await type('- ')
-  await tap('Letters')
+  await tap('Numbers and symbols')
   await type('one')
   await tap('Enter')
   await type('two')
@@ -244,7 +244,7 @@ await runPhoneNotesCheck(5397, async ({ page, check, settle, shot, button, tab, 
   await slide('1', 'up')
   await shot('1-symbols')
   await is('the other page has numbers, symbols and umlauts', '1#äÜß+')
-  await tap('Letters')
+  await tap('Numbers and symbols')
 
   // ---- Marks where a thumb landed ----
 
@@ -298,7 +298,7 @@ await runPhoneNotesCheck(5397, async ({ page, check, settle, shot, button, tab, 
   }
   const chosen = await clicks(() => tap('a'))
   check('a key is heard, on every channel of its sound', chosen.length === 2 && chosen.every((state) => state === 'running'), chosen.join(' '))
-  check('Backspace, Enter and Space are, and a slide only as it lands; the page key is not', (await clicks(async () => { await tap('Backspace'); await tap('Enter'); await tap('Space') })).length === 6 && (await clicks(() => slide('a', 'up'))).length === 2 && (await clicks(async () => { await tap('Numbers and symbols'); await tap('Letters') })).length === 0)
+  check('Backspace, Enter and Space are, and a slide only as it lands; the page key is not', (await clicks(async () => { await tap('Backspace'); await tap('Enter'); await tap('Space') })).length === 6 && (await clicks(() => slide('a', 'up'))).length === 2 && (await clicks(async () => { await tap('Numbers and symbols'); await tap('Numbers and symbols') })).length === 0)
 
   // ---- Its settings: the Keyboard tab, with a strip to type in ----
 
@@ -317,7 +317,7 @@ await runPhoneNotesCheck(5397, async ({ page, check, settle, shot, button, tab, 
   await clear()
   for (let line = 0; line < 60; line += 1) { await page.keyboard.type(`row ${line} of a note`); await page.keyboard.press('Enter') }
   // The caret low on the pane without the keyboard: it is lifted as the keyboard comes, and is to stand there again after the settings.
-  await tap('Editing buttons')
+  await button('Keyboard').tap()
   await settle(400)
   await page.touchscreen.tap(150, before.y + before.height - 60)
   await settle(400)
@@ -566,7 +566,7 @@ await runPhoneNotesCheck(5397, async ({ page, check, settle, shot, button, tab, 
   await settle(100)
   await settings.locator('[aria-label="Key: Numbers and symbols"]').tap()
   await settle(150)
-  check('the page key leaves the letters for the bar', await board.locator('.thumb-key.is-page').count() === 0 && await board.locator('[aria-label="Numbers and symbols"]').count() === 1)
+  check('the key bar can have the page key as well', await board.locator('[aria-label="Numbers and symbols"]').count() === 1)
   await touch('touchStart', [await partOfBar(5)]); await touch('touchEnd', [])
   await settle(100)
   await settings.locator('[aria-label="Key: Heading 2"]').tap()
@@ -593,11 +593,11 @@ await runPhoneNotesCheck(5397, async ({ page, check, settle, shot, button, tab, 
   await tap('Heading 2')
   await settle(100)
   check('a key can format the text', await stripText() === '## a#-', await stripText())
-  await tap('Numbers and symbols')
+  await touch('touchStart', [await partOfBar(1)]); await touch('touchEnd', [])
   await settle(100)
   await tap('7')
   check('and turn the page', (await stripText()).includes('7'), await stripText())
-  await tap('Letters')
+  await tap('Numbers and symbols')
   await start()
   await board.waitFor()
   check('the bar is kept', (await sections()).map((one) => one.replace(/ \d+$/, '')).join() === 'Backspace,Numbers and symbols,Space,Heading 2,Enter', (await sections()).join())
@@ -636,9 +636,9 @@ await runPhoneNotesCheck(5397, async ({ page, check, settle, shot, button, tab, 
   await page.keyboard.press('Control+Home')
   await settle(300)
   const placed = await caretPlace()
-  await tap('Editing buttons')
+  await button('Keyboard').tap()
   await settle(300)
-  check('its button brings the editing buttons back', await page.locator('.mobile-reader-dock-row').isVisible() && await board.count() === 0)
+  check('the section bar brings the editing buttons back', await page.locator('.mobile-reader-dock-row').isVisible() && await board.count() === 0)
   const left = await caretPlace()
   check('and the note under it is not tapped', left === placed, `${left} for ${placed}`)
   await shot('4-buttons')
@@ -659,7 +659,7 @@ await runPhoneNotesCheck(5397, async ({ page, check, settle, shot, button, tab, 
       const caret = document.querySelector('.thockdown-block-caret')?.getBoundingClientRect()
       return caret ? Math.round(10 * (document.querySelector('.mobile-reader').getBoundingClientRect().bottom - caret.bottom)) / 10 : null
     }))
-    await tap('Editing buttons')
+    await button('Keyboard').tap()
   }
   check('with low rows too the caret stands whole on the last one, at any height', rooms.every((room) => room !== null && room >= -0.5 && room < 40), rooms.join(' '))
 })

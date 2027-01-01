@@ -23,7 +23,7 @@ export interface BarKey {
   readonly face?: string
 }
 
-/** Turns the letters' keys to numbers and symbols, and back. While no section has it, it stands among the letters. */
+/** Turns the letters' keys to numbers and symbols, and back. The bar above the keys has it at any time (KeyPageButton.tsx); a section can have it as well. */
 export const PAGE_KEY = 'page'
 
 const TYPING_KEYS: readonly BarKey[] = [

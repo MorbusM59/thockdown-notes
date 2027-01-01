@@ -4,6 +4,7 @@
  * the Editor's text (editorActions.ts). Under the Editor and its settings it
  * is KeyboardDock.tsx's, everywhere else FieldKeyboard.tsx's.
  */
+import { useEffect } from 'react'
 import { applyFormat, readTextOnScreen, redo, typeKey, typeLetter, undo } from '../editorActions'
 import { FORMAT_BUTTONS } from '../formatButtons'
 import { hapticTap } from '../haptics'
@@ -11,6 +12,7 @@ import { pickAccent, readKeyboard, setBarEdit, useKeyboard, useNotes } from '../
 import { isFieldTyped, readTypedField, typeKeyInField, typeLetterInField, useTypedField } from '../typedField'
 import { pressFeedback, useKeyFeedback } from './keyFeedback'
 import { isForTextAlone, type SectionRange } from './keyBar'
+import { showLetters } from './keyPage'
 import { ThumbKeyboard, type KeyPress, type TypedKey } from './ThumbKeyboard'
 
 const TEXT = { read: readTextOnScreen, typeKey, typeLetter }
@@ -64,6 +66,7 @@ export function Keys({ shown, forField = false, split = false }: { shown: boolea
   const { shape, slantedLetters, keyBar, tapMarks } = useKeyboard()
   const takeKeys = useKeyFeedback(shown)
   const isForField = useTypedField() !== null || forField
+  useEffect(() => showLetters, [])
   return (
     <ThumbKeyboard
       shape={shape}

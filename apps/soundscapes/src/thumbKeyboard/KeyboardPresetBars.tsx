@@ -2,12 +2,14 @@
  * THE KEYBOARD TAB'S PRESETS (keyboardPresets.ts), in the two bars round its
  * page: the factory ones with the mute in the section bar, as the
  * desktop's Keystroke Sounds view has them, and the active one's icon, name,
- * reset and restore or trash in the context bar, as the desktop's dock.
+ * reset and restore or trash in the context bar, as the desktop's dock, after
+ * the "123" every keyboard has there.
  * The reader's own are on the page (KeyboardSettings.tsx).
  */
 import { PresetDock, PresetGrid } from '@thockdown/interaction/PresetListControls'
 import { SectionRow } from '@thockdown/interaction/SectionSelector'
 import { setKeyboards, setKeystrokesMuted, useNotes } from '../noteStore'
+import { KeyPageButton } from './KeyPageButton'
 import { KEYBOARD_KIND, NEUTRAL_KEYBOARD, type KeyboardPresets } from './keyboardPresets'
 
 /** Choosing a keyboard is asking to hear it. */
@@ -37,5 +39,5 @@ export function OwnKeyboards() {
 
 export function KeyboardPresetBar() {
   const { keyboards } = useNotes()
-  return <SectionRow><PresetDock kind={KEYBOARD_KIND} list={keyboards} onChange={setKeyboards} pickKind="keystrokeSound" resetTo={NEUTRAL_KEYBOARD} /></SectionRow>
+  return <SectionRow><PresetDock kind={KEYBOARD_KIND} list={keyboards} onChange={setKeyboards} pickKind="keystrokeSound" resetTo={NEUTRAL_KEYBOARD} leading={<KeyPageButton />} /></SectionRow>
 }

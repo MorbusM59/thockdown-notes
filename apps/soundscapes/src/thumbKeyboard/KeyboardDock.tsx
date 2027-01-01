@@ -9,11 +9,11 @@ import { useState } from 'react'
 import { applyFormat, paste, undo, useEditorActions, useSelectionFormats } from '../editorActions'
 import { FORMAT_BUTTONS } from '../formatButtons'
 import { NotesNotice } from '../noteDock'
-import { setKeyboardShown } from '../noteStore'
 import { TypingStrip } from '../TypingStrip'
 import { barKey } from './keyBar'
 import { KeyboardButtonRow, type KeyboardButton } from './KeyboardButtonRow'
 import { KeyboardPresetBar } from './KeyboardPresetBars'
+import { useKeyPageButton } from './keyPage'
 import { Keys } from './Keys'
 
 interface KeyboardDockProps {
@@ -34,10 +34,11 @@ function KeyboardContextBar({ onSettings }: { onSettings: () => void }) {
 
 function UsualBar({ onSettings, last }: { onSettings: () => void; last: KeyboardButton }) {
   const { canUndo } = useEditorActions()
+  const keyPage = useKeyPageButton()
   return (
     <KeyboardButtonRow
       buttons={[
-        { label: 'Editing buttons', icon: 'fa-table-cells', onTap: () => setKeyboardShown(false) },
+        keyPage,
         { label: 'Undo', icon: 'fa-rotate-left', dimmed: !canUndo, onTap: undo },
         { label: 'Paste', icon: 'fa-paste', onTap: () => { void paste() } },
         { label: 'Keyboard settings', icon: 'fa-sliders', onTap: onSettings },

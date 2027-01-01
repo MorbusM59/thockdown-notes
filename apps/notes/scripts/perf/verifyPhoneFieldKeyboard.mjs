@@ -37,10 +37,15 @@ await runPhoneNotesCheck(5431, async ({ page, check, settle, shot, tab, start, a
       if (keys.length !== 1 || !(input instanceof HTMLInputElement)) return { keys: keys.length, input: input?.tagName }
       const [a, b] = [input.getBoundingClientRect(), keys[0].getBoundingClientRect()]
       const hit = document.elementFromPoint(a.left + a.width / 2, a.top + a.height / 2)
-      return { keys: 1, mode: input.inputMode, field: [a.top, a.bottom], board: [b.top, b.bottom], screen: innerHeight, hit: hit === input || hit?.className }
+      const lowest = Math.max(...[...keys[0].querySelectorAll('.thumb-key')].map((key) => key.getBoundingClientRect().bottom))
+      return { keys: 1, lowest, mode: input.inputMode, field: [a.top, a.bottom], board: [b.top, b.bottom], screen: innerHeight, hit: hit === input || hit?.className }
     })
-    check(`${label}: the keyboard is up, the field in sight above it`, seen.keys === 1 && seen.mode === 'none' && seen.hit === true && seen.field?.[1] <= seen.board?.[0] && seen.board[1] <= seen.screen + 1, JSON.stringify(seen))
+    check(`${label}: the keyboard is up, the field in sight above it`, seen.keys === 1 && seen.mode === 'none' && seen.hit === true && seen.field?.[1] <= seen.board?.[0] && seen.lowest < seen.screen, JSON.stringify(seen))
     await shot(`field-${label.replaceAll(' ', '-')}`)
+    const turnPage = async () => { await page.locator('[aria-label="Numbers and symbols"]:visible').tap(); await settle(60); return page.evaluate(() => document.activeElement instanceof HTMLInputElement) }
+    const stays = await turnPage()
+    const numbers = await board.locator('[aria-label="1"]').count()
+    check(`${label}: its bar leads to the numbers and back, the field kept`, stays && numbers === 1 && await turnPage() && await board.locator('[aria-label="a"]').count() === 1, `${stays} ${numbers}`)
   }
   const isGone = async (label) => { await settle(250); check(`${label}: the keyboard is gone`, await board.count() === 0) }
 
@@ -186,12 +191,12 @@ await runPhoneNotesCheck(5431, async ({ page, check, settle, shot, tab, start, a
   await page.locator('.mobile-note-row .options-curve-display').nth(1).tap()
   await page.locator('.mobile-reader .editor-text').waitFor()
   await settle(500)
-  await page.locator('.mobile-editor-keyboard').tap()
+  await page.locator('[aria-label="Note"] > [aria-label="Keyboard"]').tap()
   await settle(300)
   check('the Editor has its keyboard', await board.count() === 1)
   await connect(true)
   await isGone('Editor, a keyboard connected')
-  check('its buttons are there', await page.locator('.mobile-editor-keyboard.is-dimmed').count() === 1)
+  check('its buttons are there', await page.locator('[aria-label="Note"] > [aria-label="Keyboard"].is-dimmed').count() === 1)
   await connect(false)
   await settle(300)
   check('and it comes back', await board.count() === 1)

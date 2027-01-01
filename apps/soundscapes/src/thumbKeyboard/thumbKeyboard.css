@@ -166,6 +166,8 @@
 }
 
 /* For a text field, below the dock or over the visualizer's foot. */
+.mobile-field-keyboard > .sidebar-section-row { margin-inline: var(--spacing-regular); }
+
 .mobile-field-keyboard.is-over-dock {
   flex:   0 0 auto;
   margin: var(--spacing-regular) calc(-1 * var(--spacing-regular)) calc(-1 * var(--spacing-regular)) 0;
@@ -185,6 +187,23 @@
 .mobile-field-keyboard > .thumb-keyboard {
   max-width:     100vmin;
   margin-inline: auto;
+}
+
+/* There the height is the phone's width: the bar would leave the field none, so
+   its one button stands beside the keys. */
+:is(.is-frame-turned-90, .is-frame-turned-270) .mobile-field-keyboard > .sidebar-section-row {
+  position: absolute;
+  top:      var(--spacing-regular);
+  right:    calc(50% + 50vmin);
+  width:    calc(100vmin / 7);
+}
+
+:is(.is-frame-turned-90, .is-frame-turned-270) .mobile-field-keyboard > .sidebar-section-row > .options-loadout-grid {
+  grid-template-columns: 1fr;
+}
+
+:is(.is-frame-turned-90, .is-frame-turned-270) .mobile-field-keyboard > .sidebar-section-row > .options-loadout-grid > :not(:first-child) {
+  display: none;
 }
 
 /* A few choices to a row of six cells, each with its name. */
