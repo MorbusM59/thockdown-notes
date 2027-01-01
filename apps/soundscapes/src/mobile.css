@@ -632,6 +632,10 @@ html[data-beat-pane] .visualizer-page > .editor-beat-pane.has-grid {
   --bar-height: calc(var(--section-row-height) + 2 * var(--row-inset));
   --view-cell:  calc((var(--upright) - 6 * var(--spacing-regular) - var(--spacing-small)) / 6);
   --section-row-height: round(down, calc((var(--view-cell) - var(--spacing-small)) / 2), 1px);
+  /* What stands in a corner of the screen is rounded about the same point as the screen, and so is a button in a bar there. */
+  --corner:     max(var(--border-radius-regular), calc(var(--screen-corner, 0px) - var(--spacing-regular)));
+  --bar-corner: max(var(--border-radius-small), calc(var(--screen-corner, 0px) - var(--spacing-regular)));
+  --row-corner: max(var(--border-radius-regular), calc(var(--bar-corner) - var(--row-inset)));
   position: relative;
   padding:  0;
   margin:   0;
@@ -674,6 +678,24 @@ html[data-beat-pane] .visualizer-page > .editor-beat-pane.has-grid {
 .is-landscape .sidebar-section-row::before { left: -1px; }
 .is-landscape .sidebar-section-row::after  { right: -1px; }
 .is-landscape .sidebar-section-row         { isolation: isolate; }
+
+/* The topmost row stands in the screen's upper corners: the section bar, or the text formats in its place. */
+.is-landscape > .sidebar-section-row::before,
+.is-landscape .sidebar-section-row:has(> .has-rows)::before { border-top-left-radius: var(--bar-corner); }
+.is-landscape > .sidebar-section-row::after,
+.is-landscape .sidebar-section-row:has(> .has-rows)::after { border-top-right-radius: var(--bar-corner); }
+.is-landscape > .sidebar-section-row > .options-loadout-grid > :nth-child(1),
+.is-landscape .sidebar-section-row > .has-rows > :nth-child(1) { border-top-left-radius: var(--row-corner); }
+.is-landscape > .sidebar-section-row > .options-loadout-grid > :nth-child(6),
+.is-landscape .sidebar-section-row > .has-rows > :nth-child(8) { border-top-right-radius: var(--row-corner); }
+
+/* The open note's dock stands in the lower ones, and so does the key bar. */
+.is-landscape :is(.mobile-reader-dock-row > .mobile-reader-back, .mobile-guide-dock-row > :first-child) { border-bottom-left-radius: var(--corner); }
+.is-landscape :is(.mobile-reader-dock-row:not(.is-editor) > .mobile-dock-spare, .mobile-reader-dock-row > .mobile-editor-spare, .mobile-guide-dock-row > :last-child) { border-bottom-right-radius: var(--corner); }
+.is-landscape .thumb-key-bar.is-first { border-bottom-left-radius: var(--bar-corner); }
+.is-landscape .thumb-key-bar.is-last  { border-bottom-right-radius: var(--bar-corner); }
+.is-landscape .thumb-key.is-first     { border-bottom-left-radius: var(--row-corner); }
+.is-landscape .thumb-key.is-last      { border-bottom-right-radius: var(--row-corner); }
 
 /* Half of its cells on each side: the first of the second half goes past the middle, and the others follow. */
 .notes-sidebar.is-landscape .sidebar-section-row > .options-loadout-grid {

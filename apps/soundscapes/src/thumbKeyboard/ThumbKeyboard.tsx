@@ -21,7 +21,7 @@ import { inCorners, keyAt, layOutKeyboard, nearestKey, sectionAt, type KeyboardL
 import type { KeyboardShape } from './keyboardShape'
 import { readKeyPage, turnKeyPage, useKeyPage } from './keyPage'
 import { useTakesTouch } from './takeTouch'
-import { barKey, isForTextAlone, PAGE_KEY, runsOf, sectionsOf, type BarKey, type KeyBar, type SectionRange } from './keyBar'
+import { BAR_SECTIONS, barKey, isForTextAlone, PAGE_KEY, runsOf, sectionsOf, type BarKey, type KeyBar, type SectionRange } from './keyBar'
 import { markTap, touchCircle, type TapMarkSettings } from './tapMarks'
 import './thumbKeyboard.css'
 
@@ -34,6 +34,9 @@ const REPEAT_MS = 50
 
 /** Typed again and again while they are held. */
 const REPEATED: ReadonlySet<string> = new Set(['Backspace', 'ArrowLeft', 'ArrowRight'])
+
+/** The classes of what stands at an end of the bar, in a corner of the screen when it is on its side (mobile.css). */
+const barEnds = ({ first, count }: { first: number; count: number }) => `${first === 0 ? ' is-first' : ''}${first + count === BAR_SECTIONS ? ' is-last' : ''}`
 
 /** What a key other than a letter's does, as a key of the bar. */
 const barKeyOf = ({ slot }: PlacedKey): BarKey | null => (slot.kind === 'letter' ? null : barKey(slot.tap))
@@ -365,7 +368,7 @@ export function ThumbKeyboard({ shape, slantedLetters, bar, split, barEdit, onSe
               key={index}
               role="button"
               aria-label={label}
-              className={`ui-btn thumb-key is-${slot.kind}${isChosen ? ' is-active' : ''}${isOnBar && forField && isForTextAlone(slot.tap) ? ' is-idle' : ''}`}
+              className={`ui-btn thumb-key is-${slot.kind}${slot.kind === 'bar' ? barEnds(slot) : ''}${isChosen ? ' is-active' : ''}${isOnBar && forField && isForTextAlone(slot.tap) ? ' is-idle' : ''}`}
               style={{
                 left: `${key.x - key.halfWidth}%`,
                 top: `${key.y - key.halfHeight}cqw`,
@@ -385,7 +388,7 @@ export function ThumbKeyboard({ shape, slantedLetters, bar, split, barEdit, onSe
             </span>
           )
         })}
-        {layout.barFrames.map(({ x, y, width, height, first }) => <span key={`frame-${first}`} className="thumb-key-bar" style={{ left: `${x}%`, top: `${y}cqw`, width: `${width}%`, height: `${height}cqw` }} aria-hidden="true" />)}
+        {layout.barFrames.map(({ x, y, width, height, first, count }) => <span key={`frame-${first}`} className={`thumb-key-bar${barEnds({ first, count })}`} style={{ left: `${x}%`, top: `${y}cqw`, width: `${width}%`, height: `${height}cqw` }} aria-hidden="true" />)}
         {/* Where a split board takes touches: what is between its halves has its own. */}
         {split ? (['left', 'right'] as const).map((side) => <span key={side} className="thumb-keyboard-half" style={{ [side]: 0, width: `${50 * layout.scale}%` }} aria-hidden="true" />) : null}
         {showsTouch ? layout.keys.filter(({ slot }) => slot.kind === 'letter').map((key, index) => (
