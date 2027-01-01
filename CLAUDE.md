@@ -19,6 +19,8 @@ One repository, an npm workspace. **Apps** are in `apps/`: `apps/notes` (the Ele
 3. **High-impact changes go through a pull request.** What counts is decided by the paths a change touches, listed once in `scripts/impact.mjs` (the Android project and Capacitor config, the web code on the native plugin boundary, the Android-only playback, dependencies, build, packaging and type configuration, the release script, and the gate itself) — never by judgement. `npm run land` refuses such a change and says so; open a PR from the branch, and merge it once its CI (verify, then the Android build) is green. A raw push cannot be stopped (GitHub protects a branch for every change or none, which would end the fluid tier), so CI's `landing` job turns `main` red when a high-impact change arrived without a PR.
 4. **Anything public facing requires the full check on the exact commit.** `npm run release` waits for and requires CI's green run (Android included) on the commit it releases; `release-android.yml` and `release-windows.yml` run the whole of `ci.yml` on that commit as their first job. No opt-out.
 
+While a **fast stretch** runs, small phone interface changes take another route and reach `main` together: [working rules](docs/working-rules.md) 2.6, which also says whether one is running.
+
 `.github/workflows/ci.yml` runs verify and then the Android build on every push and pull request; on `main` the Android build is an early alarm that never blocks a session, and the installable `android-latest` APK is republished only when both pass. A red `main` is fixed before anything else lands.
 
 ## Releases

@@ -40,6 +40,15 @@ Where a bug fix ends and the plan gate begins: restoring behaviour that is alrea
 
 2.5 **Android builds.** Every push to main builds a new `android-latest` APK, and Joe installs it to test. Bundle minor tweaks so he is not asked to reinstall for each one; a fix Joe has to verify is pushed right away. After merging, confirm main's own CI run is green and the APK was republished before handing over.
 
+2.6 **The fast stretch (Joe, 2027-01-01).** A period, which Joe starts and ends, for many small changes to the phone app's interface and layout. Joe judges these on the phone faster than a test can, so the checks are made once, together, instead of for each change. Outside a fast stretch, and for everything that is not such a change, 2.3 applies as it stands.
+- **One branch.** The changes collect on `claude/soundkeeper-dev` and go from there straight to Soundkeeper Dev on Joe's phone, without tests, a PR or CI for each one. Main and its `android-latest` APK stay at the last checked state.
+- **One commit per change**, so a fault found later can be traced to one change, or that change taken back alone.
+- **One thread** makes all of the changes, so that installs do not overwrite each other.
+- **The exception:** a change that touches saved notes, the database or how playback starts gets its own tests before it goes on the phone, because its faults do not show on the screen and can cost notes. Joe is told when a change falls under this.
+- **The sweep** ends each part of the stretch: the User Guide and docs brought up to date, the full test suite, a code review (3.4), then a PR to main, merged once its CI, Android build included, is green. It is done whenever an area feels finished (the dashboard, the keyboard), not once at the end, because faults are harder to trace in a large batch.
+
+State: **running since 2027-01-01.**
+
 ## 3. Collaboration and review
 
 3.1 **Work separately.** Joe talks to Claude and Codex each in its own app. Both land on main themselves under 2.3, a PR included: neither waits for Joe to merge.
