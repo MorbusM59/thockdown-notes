@@ -232,7 +232,7 @@ await runPhoneNotesCheck(5393, async ({ page, check, settle, shot, button, start
   // Full screen in the boxes.
   await button('Full screen').tap()
   await settle(900)
-  check('full screen shows the boxes alone', !(await page.locator('.mobile-reader-dock').isVisible()) && await row.isVisible() && !(await tab('Editor').isVisible()))
+  check('full screen shows the boxes alone', !(await page.locator('.mobile-reader-dock').isVisible()) && await row.isVisible() && !(await tab('Notes').isVisible()))
   await page.touchscreen.tap(250, 300)
   await settle(200)
   check('and a tap still reads on', await row.textContent() !== resumed)

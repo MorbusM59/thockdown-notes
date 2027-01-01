@@ -9,7 +9,7 @@
  * character's key amends what it typed (keyDrag.ts). Which keys are pressed is
  * written to the elements directly, since a press is no reason to render anything.
  */
-import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type RefObject } from 'react'
 import { HOLD_CONFIRM_MS } from '@thockdown/interaction/holdTiming'
 import { frameDelta, frameRect, pointInElement } from '@thockdown/interaction/screenFrame'
 import { ON_SCREEN_KEYS } from '@thockdown/interaction/onScreenKeys'
@@ -17,7 +17,7 @@ import { PRESSED_ATTRIBUTE } from '@thockdown/interaction/pressTracking'
 import { AS_TYPED, type Amendment } from '../typedLetter'
 import { ACCENTS, amendmentFor, charactersAt, faceOf, type PageName, type PickedAccents } from './keyboardKeys'
 import { followDrag, stepLength, type KeyDrag } from './keyDrag'
-import { keyAt, layOutKeyboard, nearestKey, sectionAt, type KeyboardLayout, type PlacedKey } from './keyboardLayout'
+import { inCorners, keyAt, layOutKeyboard, nearestKey, sectionAt, type KeyboardLayout, type PlacedKey } from './keyboardLayout'
 import type { KeyboardShape } from './keyboardShape'
 import { useTakesTouch } from './takeTouch'
 import { barKey, isForTextAlone, PAGE_KEY, runsOf, sectionsOf, type BarKey, type KeyBar, type SectionRange } from './keyBar'
@@ -26,7 +26,7 @@ import './thumbKeyboard.css'
 
 /** What is kept free under a slide, as a share of the board's width. */
 const EDGE_SHARE = 0.02
-/** How wide an accent on offer is, in percent of the board's width. */
+/** How wide an accent on offer is, in percent of the width of a board that is not split. */
 const OFFER_CELL = 9
 /** How often Backspace is typed again while it is held. */
 const REPEAT_MS = 50
@@ -90,22 +90,23 @@ function pressOn({ keys }: KeyboardLayout, index: number, page: PageName, isBarE
 }
 
 /** In the order the thumb passes them: to the right from the left half, to the left from the right one. */
-function AccentOffer({ over, accents, at }: Offer) {
+function AccentOffer({ over, accents, at, scale }: Offer & { scale: number }) {
+  const cell = OFFER_CELL * scale
   const isRight = over.x > 50
-  const half = (accents.length * OFFER_CELL) / 2
+  const half = (accents.length * cell) / 2
   return (
     <span
       className="thumb-key-offer"
       style={{
         left: `${Math.max(1, Math.min(99 - 2 * half, over.x - half))}%`,
-        top: `${over.y - over.halfHeight - 1.75 * OFFER_CELL}cqw`,
+        top: `${over.y - over.halfHeight - 1.75 * cell}cqw`,
         flexDirection: isRight ? 'row-reverse' : 'row',
-        fontSize: `${OFFER_CELL * 0.6}cqw`,
+        fontSize: `${cell * 0.6}cqw`,
       }}
       aria-hidden="true"
     >
       {[...accents].map((accent, index) => (
-        <span key={accent} className={index === at ? 'is-picked' : undefined} style={{ width: `${OFFER_CELL}cqw`, height: `${OFFER_CELL}cqw` }}>{accent}</span>
+        <span key={accent} className={index === at ? 'is-picked' : undefined} style={{ width: `${cell}cqw`, height: `${cell}cqw` }}>{accent}</span>
       ))}
     </span>
   )
@@ -116,6 +117,8 @@ interface ThumbKeyboardProps {
   /** Whether what is drawn on a turned key turns with it. */
   slantedLetters: boolean
   bar: KeyBar
+  /** Whether its halves stand in the lower corners of a wide screen, with something else between them. */
+  split: boolean
   /** While the bar is given keys: its sections stand apart, a tap chooses one and a slide several, and they type nothing. */
   barEdit: { readonly chosen: SectionRange | null } | null
   onSectionsChosen: (sections: SectionRange) => void
@@ -134,9 +137,39 @@ interface ThumbKeyboardProps {
   onKeys: (keys: KeysOnScreen) => void
 }
 
-export function ThumbKeyboard({ shape, slantedLetters, bar, barEdit, onSectionsChosen, forField, showsTouch, tapMarks, pickedAccents, onAccentPicked, onPress, onKeys }: ThumbKeyboardProps) {
+interface Room { width: number; height: number; upright: number }
+
+/** What a split keyboard has for itself, and how wide the screen is when it is upright; null for one that is not split. */
+function useRoom(rootRef: RefObject<HTMLElement | null>, split: boolean): Room | null {
+  const [room, setRoom] = useState<Room | null>(null)
+  useLayoutEffect(() => {
+    const root = rootRef.current
+    if (!split || !root) return undefined
+    const measure = () => setRoom((now) => {
+      const next = { width: root.clientWidth, height: root.clientHeight, upright: window.innerHeight }
+      if (next.width === 0 || next.height === 0) return now
+      return now && now.width === next.width && now.height === next.height && now.upright === next.upright ? now : next
+    })
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(root)
+    return () => {
+      observer.disconnect()
+      setRoom(null)
+    }
+  }, [rootRef, split])
+  return split ? room : null
+}
+
+export function ThumbKeyboard({ shape, slantedLetters, bar, split, barEdit, onSectionsChosen, forField, showsTouch, tapMarks, pickedAccents, onAccentPicked, onPress, onKeys }: ThumbKeyboardProps) {
   const isBarEdited = barEdit !== null
-  const layout = useMemo(() => layOutKeyboard(shape, isBarEdited ? sectionsOf(bar) : runsOf(bar)), [shape, bar, isBarEdited])
+  const rootRef = useRef<HTMLDivElement | null>(null)
+  const room = useRoom(rootRef, split)
+  const layout = useMemo(() => {
+    const whole = layOutKeyboard(shape, isBarEdited ? sectionsOf(bar) : runsOf(bar, split), split)
+    // As large as on the phone held upright, unless it is too tall for that.
+    return room ? inCorners(whole, Math.min(room.upright, room.height / (whole.height / 100)) / room.width) : whole
+  }, [shape, bar, isBarEdited, split, room])
   const [page, setPage] = useState<PageName>('letters')
   // Two presses can come before one render: each types by what the one before it left.
   const pageRef = useRef(page)
@@ -173,9 +206,12 @@ export function ThumbKeyboard({ shape, slantedLetters, bar, barEdit, onSectionsC
     const observer = new ResizeObserver(tell)
     observer.observe(board)
     window.addEventListener('resize', tell)
+    // From one side to the other the camera's cutout changes sides, and nothing its size.
+    window.screen.orientation?.addEventListener('change', tell)
     return () => {
       observer.disconnect()
       window.removeEventListener('resize', tell)
+      window.screen.orientation?.removeEventListener('change', tell)
     }
   }, [layout, page, isBarEdited])
 
@@ -303,7 +339,7 @@ export function ThumbKeyboard({ shape, slantedLetters, bar, barEdit, onSectionsC
   }
 
   return (
-    <div className="thumb-keyboard" {...ON_SCREEN_KEYS}>
+    <div ref={rootRef} className={`thumb-keyboard${split ? ' is-split' : ''}`} {...ON_SCREEN_KEYS}>
       <div
         ref={boardRef}
         className="thumb-keyboard-board"
@@ -351,7 +387,9 @@ export function ThumbKeyboard({ shape, slantedLetters, bar, barEdit, onSectionsC
             </span>
           )
         })}
-        <span className="thumb-key-bar" style={{ left: `${layout.barFrame.x}%`, top: `${layout.barFrame.y}cqw`, width: `${layout.barFrame.width}%`, height: `${layout.barFrame.height}cqw` }} aria-hidden="true" />
+        {layout.barFrames.map(({ x, y, width, height, first }) => <span key={`frame-${first}`} className="thumb-key-bar" style={{ left: `${x}%`, top: `${y}cqw`, width: `${width}%`, height: `${height}cqw` }} aria-hidden="true" />)}
+        {/* Where a split board takes touches: what is between its halves has its own. */}
+        {split ? (['left', 'right'] as const).map((side) => <span key={side} className="thumb-keyboard-half" style={{ [side]: 0, width: `${50 * layout.scale}%` }} aria-hidden="true" />) : null}
         {showsTouch ? layout.keys.filter(({ slot }) => slot.kind !== 'bar').map((key, index) => (
           <span
             key={`touch-${index}`}
@@ -361,7 +399,7 @@ export function ThumbKeyboard({ shape, slantedLetters, bar, barEdit, onSectionsC
           />
         )) : null}
         <div ref={marksRef} aria-hidden="true" />
-        {shownOffer ? <AccentOffer {...shownOffer} /> : null}
+        {shownOffer ? <AccentOffer {...shownOffer} scale={layout.scale} /> : null}
       </div>
     </div>
   )

@@ -609,6 +609,184 @@ html[data-beat-pane] .visualizer-page > .editor-beat-pane.has-grid {
     var(--background-color-root);
 }
 
+/* THE PHONE ON ITS SIDE, for an open note (MobileSoundscapeApp.tsx's
+   `landscape`): the note stands between two side docks, each half as wide as
+   the screen is upright. The section bar is split over their tops, and the dock
+   or the keyboard over their feet; both lie across the whole width over the
+   note's frame, the middle left to it. Every length that goes by the width of
+   the row upright goes by `--upright` here. */
+.mobile-soundscape-shell.is-landscape {
+  --upright:    100vh;
+  --side:       calc(var(--upright) / 2);
+  /* What stands in a side dock: clear of the screen's edge and of the note. */
+  --side-room:  calc(var(--side) - 2 * var(--spacing-regular));
+  --row-inset:  calc(var(--toolbar-options-gap) + 1px);
+  --bar-height: calc(var(--section-row-height) + 2 * var(--row-inset));
+  --view-cell:  calc((var(--upright) - 6 * var(--spacing-regular) - var(--spacing-small)) / 6);
+  --section-row-height: round(down, calc((var(--view-cell) - var(--spacing-small)) / 2), 1px);
+  position: relative;
+  padding:  0;
+  margin:   0 env(safe-area-inset-right) 0 env(safe-area-inset-left);
+}
+
+.is-landscape > .mobile-tab-selector { display: none; }
+
+.is-landscape .sidebar-section-row {
+  --view-cell:     inherit;
+  position:        relative;
+  background:      none;
+  border-color:    transparent;
+  box-shadow:      none;
+  container-type:  normal;
+  pointer-events:  none;
+}
+
+.is-landscape > .sidebar-section-row {
+  position: absolute;
+  inset:    var(--spacing-regular) var(--spacing-regular) auto;
+  z-index:  4;
+  margin:   0;
+}
+
+/* Its frame, one for each side. */
+.is-landscape .sidebar-section-row::before,
+.is-landscape .sidebar-section-row::after {
+  content:       '';
+  position:      absolute;
+  z-index:       -1;
+  inset-block:   -1px;
+  box-sizing:    border-box;
+  width:         var(--side-room);
+  background:    #FFFFFF66;
+  border:        1px solid var(--btn-border-default);
+  border-radius: var(--border-radius-small);
+  box-shadow:    var(--box-shadow-regular-light);
+}
+
+.is-landscape .sidebar-section-row::before { left: -1px; }
+.is-landscape .sidebar-section-row::after  { right: -1px; }
+.is-landscape .sidebar-section-row         { isolation: isolate; }
+
+/* Half of its cells on each side: the first of the second half goes past the middle, and the others follow. */
+.notes-sidebar.is-landscape .sidebar-section-row > .options-loadout-grid {
+  --side-cells: 3;
+  --cell: calc((var(--side-room) - 2 * var(--row-inset) - (var(--side-cells) - 1) * var(--toolbar-options-gap)) / var(--side-cells));
+  grid-template-columns: repeat(var(--side-cells), var(--cell)) minmax(0, 1fr) repeat(var(--side-cells), var(--cell));
+}
+
+.notes-sidebar.is-landscape .mobile-keyboard-dock .sidebar-section-row > .options-loadout-grid { --side-cells: 4; }
+.is-landscape > .sidebar-section-row > .options-loadout-grid > :nth-child(6n + 4)               { grid-column-start: 5; }
+.is-landscape .mobile-keyboard-dock .sidebar-section-row > .options-loadout-grid > :nth-child(8n + 5) { grid-column-start: 6; }
+.is-landscape .sidebar-section-row > .options-loadout-grid > *                                  { pointer-events: auto; }
+
+.is-landscape .sidebar-scroll-frame {
+  box-sizing:    border-box;
+  width:         auto;
+  margin-inline: var(--side);
+  padding-block: var(--spacing-regular);
+}
+
+.is-landscape .sidebar-content {
+  border-left:   var(--backdrop-surface-border);
+  border-radius: var(--border-radius-regular);
+}
+
+.is-landscape .sidebar-plain-dock {
+  position:       absolute;
+  inset:          auto 0 0;
+  z-index:        4;
+  padding:        0 var(--spacing-regular) var(--spacing-regular);
+  pointer-events: none;
+}
+
+/* The keyboard, as large as what the two bars above it leave. Two rows of
+   buttons have the section bar's place as well, so that the keys stay. */
+.is-landscape .mobile-keyboard-dock {
+  --notice-top: var(--bar-height);
+  position: relative;
+  margin:   0 calc(-1 * var(--spacing-regular)) calc(-1 * var(--spacing-regular));
+}
+
+/* There is no room above the bars, so a notice lies over the left half's keys until it is tapped. */
+.is-landscape .mobile-keyboard-dock:has(.has-rows) { --notice-top: calc(2 * var(--bar-height)); }
+.is-landscape .mobile-keyboard-dock > .options-music-add-notice {
+  position:       absolute;
+  top:            calc(var(--notice-top) + var(--spacing-regular));
+  left:           0;
+  z-index:        1;
+  box-sizing:     border-box;
+  width:          var(--side-room);
+  pointer-events: auto;
+}
+
+.is-landscape .mobile-keyboard-dock > .thumb-keyboard {
+  height: calc(100vh - 2 * var(--bar-height) - 2.5 * var(--spacing-regular));
+}
+
+.is-landscape .mobile-keyboard-dock > .sidebar-section-row { margin-bottom: 0; }
+.is-landscape:has(.mobile-keyboard-dock .has-rows) > .sidebar-section-row { visibility: hidden; }
+
+/* The open note's dock: what leads somewhere on the left, what is done to the text on the right. */
+.is-landscape :is(.mobile-reader-dock, .mobile-guide-dock) { container-type: normal; }
+.is-landscape :is(.mobile-reader-dock-row, .mobile-guide-dock-row) > *,
+.is-landscape .mobile-reader-dock > :not(.mobile-reader-dock-row) { pointer-events: auto; }
+
+.is-landscape :is(.mobile-reader-dock-row, .mobile-guide-dock-row) {
+  --dock-chip: calc((var(--side-room) - 5 * var(--toolbar-options-gap)) / 6);
+  grid-template-columns: repeat(6, var(--dock-chip)) minmax(0, 1fr) repeat(6, var(--dock-chip));
+  grid-template-rows:    repeat(4, var(--dock-chip));
+}
+
+.is-landscape .mobile-guide-dock-row { grid-template-rows: calc(1.5 * var(--dock-chip)); }
+.mobile-app-shell .is-landscape .mobile-guide-dock-row > :first-child       { grid-column: 1 / span 2; }
+.mobile-app-shell .is-landscape .mobile-guide-dock-row > .mobile-reader-name { grid-column: 3 / span 4; }
+.mobile-app-shell .is-landscape .mobile-guide-dock-row > :last-child        { grid-column: 12 / span 2; }
+
+/* What folds out of it stands over its left half, the text formats over the right one. */
+.is-landscape .mobile-reader-dock > :not(.mobile-reader-dock-row) {
+  box-sizing: border-box;
+  width:      var(--side-room);
+}
+
+.is-landscape .mobile-reader-dock > .mobile-editor-formats {
+  grid-auto-rows: calc((var(--side-room) - 5 * var(--toolbar-options-gap)) / 6);
+  margin-left:    auto;
+}
+
+.mobile-app-shell .is-landscape .mobile-reader-dock-row > .mobile-reader-name        { grid-area: 1 / 1 / span 1 / span 6; }
+.mobile-app-shell .is-landscape .mobile-reader-dock-row > .mobile-reader-font-button { grid-area: 2 / 1 / span 1 / span 3; }
+.mobile-app-shell .is-landscape .mobile-reader-dock-row > .mobile-send-note          { grid-area: 2 / 4 / span 1 / span 3; }
+.mobile-app-shell .is-landscape .mobile-reader-dock-row > .mobile-reader-back        { grid-area: 3 / 1 / span 2 / span 2; }
+.mobile-app-shell .is-landscape .mobile-reader-dock-row > .mobile-reader-previous    { grid-area: 3 / 3 / span 2 / span 4; }
+.mobile-app-shell .is-landscape .mobile-reader-dock-row > .mobile-reader-paged       { grid-area: 2 / 8 / span 1 / span 2; }
+.mobile-app-shell .is-landscape .mobile-reader-dock-row > .mobile-reader-speed       { grid-area: 2 / 10 / span 1 / span 2; }
+.mobile-app-shell .is-landscape .mobile-reader-dock-row > .mobile-reader-full        { grid-area: 2 / 12 / span 1 / span 2; }
+.mobile-app-shell .is-landscape .mobile-reader-dock-row > .mobile-reader-next        { grid-area: 3 / 8 / span 2 / span 4; }
+.mobile-app-shell .is-landscape .mobile-reader-dock-row > .mobile-dock-spare         { grid-area: 3 / 12 / span 2 / span 2; }
+
+.mobile-app-shell .is-landscape .mobile-reader-dock-row.is-editor > .mobile-reader-previous { grid-area: 3 / 3 / span 2 / span 2; }
+.mobile-app-shell .is-landscape .mobile-reader-dock-row.is-editor > .mobile-reader-next     { grid-area: 3 / 5 / span 2 / span 2; }
+.mobile-app-shell .is-landscape .mobile-reader-dock-row.is-editor > .mobile-editor-undo     { grid-area: 1 / 8 / span 1 / span 2; }
+.mobile-app-shell .is-landscape .mobile-reader-dock-row.is-editor > .mobile-editor-redo     { grid-area: 1 / 10 / span 1 / span 2; }
+.mobile-app-shell .is-landscape .mobile-reader-dock-row.is-editor > .mobile-editor-format   { grid-area: 1 / 12 / span 1 / span 2; }
+.mobile-app-shell .is-landscape .mobile-reader-dock-row.is-editor > .mobile-editor-cut      { grid-area: 2 / 8 / span 1 / span 2; }
+.mobile-app-shell .is-landscape .mobile-reader-dock-row.is-editor > .mobile-editor-copy     { grid-area: 2 / 10 / span 1 / span 2; }
+.mobile-app-shell .is-landscape .mobile-reader-dock-row.is-editor > .mobile-editor-paste    { grid-area: 2 / 12 / span 1 / span 2; }
+.mobile-app-shell .is-landscape .mobile-reader-dock-row.is-editor > .mobile-dock-spare      { grid-area: 3 / 8 / span 2 / span 2; }
+.mobile-app-shell .is-landscape .mobile-reader-dock-row.is-editor > .mobile-reader-speed    { grid-area: 3 / 10 / span 2 / span 2; }
+.mobile-app-shell .is-landscape .mobile-reader-dock-row.is-editor > .mobile-editor-keyboard { grid-area: 3 / 12 / span 2 / span 2; font-size: var(--mobile-button-icon-size); }
+
+/* A note read full screen has all of it there, too. */
+.is-landscape.is-reader-full .sidebar-scroll-frame {
+  margin-inline: 0;
+  padding-block: 0;
+}
+
+.is-landscape.is-reader-full .sidebar-plain-dock { padding: var(--spacing-regular); pointer-events: auto; }
+
+/* The phone as it stands after a tap. */
+.mobile-landscape-glyph { transform: rotate(-90deg); }
+
 /* Room below a last page shorter than the screen (readerPages.ts). */
 .mobile-reader.is-paged .markdown-preview::after {
   content: '';

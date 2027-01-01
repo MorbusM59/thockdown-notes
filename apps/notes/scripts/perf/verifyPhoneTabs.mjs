@@ -72,7 +72,7 @@ await runPhoneNotesCheck(5399, async ({ page, check, settle, shot, button, tab, 
   await row('long').tap()
   await settle(900)
   check('a note opens in the Editor', await isOn('Editor') && await editorUp())
-  check('Notes has the Editor and the Reader', await pressed('Notes') && (await sections()).join() === 'Editor,Reader')
+  check('Notes has the landscape button and the Editor switch', await pressed('Notes') && (await labels('[aria-label="Note"] > button[aria-pressed]:not([aria-label="User guide"])')).join() === 'Landscape,Editor')
   await shot('tab-notes')
   await toMode('Reader')
   await settle(700)

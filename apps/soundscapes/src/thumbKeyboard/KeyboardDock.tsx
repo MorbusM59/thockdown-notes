@@ -21,6 +21,8 @@ interface KeyboardDockProps {
   shown: boolean
   /** To the Keyboard tab; null where it stands in it, rather than under a note. */
   onSettings: (() => void) | null
+  /** On a screen on its side: a half in each lower corner, the note between them. */
+  split?: boolean
 }
 
 /** The bar under a note. Its last button puts the text formats in the other buttons' place and takes them away again. */
@@ -54,12 +56,12 @@ function FormatBar({ last }: { last: KeyboardButton }) {
   return <KeyboardButtonRow buttons={buttons} last={last} />
 }
 
-export function KeyboardDock({ shown, onSettings }: KeyboardDockProps) {
+export function KeyboardDock({ shown, onSettings, split = false }: KeyboardDockProps) {
   return (
     <div className="mobile-keyboard-dock">
       <NotesNotice />
       {onSettings === null ? <><TypingStrip /><KeyboardPresetBar /></> : <KeyboardContextBar onSettings={onSettings} />}
-      <Keys shown={shown} />
+      <Keys shown={shown} split={split} />
     </div>
   )
 }

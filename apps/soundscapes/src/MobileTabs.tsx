@@ -12,7 +12,7 @@ import { ABOUT_LINKS, APP_VERSION, CREDITS, openAboutLink } from './about'
 import type { ReactNode } from 'react'
 import { ButtonGroup } from '@thockdown/interaction/ButtonGroup'
 import { FontControls, type FontControlsProps } from '@thockdown/interaction/FontControls'
-import { SectionRow, SectionSelector } from '@thockdown/interaction/SectionSelector'
+import { SectionRow, SectionRowBlanks, SectionSelector } from '@thockdown/interaction/SectionSelector'
 import type { UiFontKey } from '@thockdown/look/uiTypography'
 import { ChoiceChip, type DockChoice } from '@thockdown/visualizer/soundkeeper/dockPieces'
 import { homeOf, primaryTabOf, sectionsOf, type MobileTab, type PrimaryTab, type TabEntry } from './mobileTabList'
@@ -60,10 +60,27 @@ export function MobileTabSelector({ tab, onChange, onVisualizer }: { tab: Mobile
   )
 }
 
-/** The section bar, the desktop's SectionRow: the sections of the tab chosen, blank where it has none, `trailing` in its last cell, or `children`, the factory presets of a tab that has those. */
+/** The section bar, the desktop's SectionRow: the sections of the tab chosen, blank where it has none, `trailing` in its last cell, or `children`, what a tab has there instead. */
 export function MobileSectionRow({ tab, onChange, trailing, children }: { tab: MobileTab; onChange: (tab: MobileTab) => void; trailing: ReactNode; children: ReactNode }) {
   const sections = sectionsOf(primaryTabOf(tab)).map(({ tab: id, label, icon }) => ({ id, label, icon }))
   return <SectionRow>{children ?? <SectionSelector sections={sections} selected={tab} onSelect={onChange} ariaLabel="Sections" trailing={trailing} />}</SectionRow>
+}
+
+/** Notes' section bar: what turns the screen on its side for the open note, and what switches the Editor on, the Reader being what shows without it. */
+export function NoteModes({ editing, onEditing, landscape, onLandscape, trailing }: { editing: boolean; onEditing: () => void; landscape: boolean; /** null while there is no note to turn. */ onLandscape: (() => void) | null; trailing: ReactNode }) {
+  const button = 'btn-icon options-chip options-loadout-btn'
+  return (
+    <div className="options-loadout-grid" role="group" aria-label="Note">
+      <button type="button" className={`${button}${landscape ? ' is-active' : ''}${onLandscape ? '' : ' is-dimmed'}`} aria-label="Landscape" aria-pressed={landscape} aria-disabled={!onLandscape} onClick={() => onLandscape?.()}>
+        <span className="fa-solid fa-mobile-screen mobile-landscape-glyph" aria-hidden="true" />
+      </button>
+      <button type="button" className={`${button}${editing ? ' is-active' : ''}`} aria-label="Editor" aria-pressed={editing} onClick={onEditing}>
+        <span className="fa-solid fa-pen-to-square" aria-hidden="true" />
+      </button>
+      <SectionRowBlanks filled={3} />
+      {trailing}
+    </div>
+  )
 }
 
 /** The Layouts tab's section row, as on the desktop: the layouts of the mode in force, then the switch to the other. */

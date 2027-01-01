@@ -1,5 +1,6 @@
 package com.thockdown.soundscapes;
 
+import android.content.pm.ActivityInfo;
 import android.graphics.Bitmap;
 import android.os.Handler;
 import android.os.Looper;
@@ -61,9 +62,10 @@ public class MainActivity extends BridgeActivity {
     private static final android.graphics.Paint UNFILTERED_LAYER = new android.graphics.Paint();
     static { UNFILTERED_LAYER.setFilterBitmap(false); }
     /*
-     * The activity is ALWAYS portrait (the manifest): the page turns its own
-     * root with CSS for a turned visualizer (packages/interaction/screenFrame.ts)
-     * and keeps that choice itself, so Android never rotates the window.
+     * The activity is portrait (the manifest) but for an open note the reader
+     * turned on its side (setMode), whichever side is up. A turned visualizer is
+     * no rotation: the page turns its own root with CSS
+     * (packages/interaction/screenFrame.ts) and keeps that choice itself.
      */
     private boolean fullScreen = false;
     /** The x n mode the WebView is laid out for now (applyDisplayScale). */
@@ -140,6 +142,10 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(DisplayPlugin.class);
         registerPlugin(AudioRoutePlugin.class);
         super.onCreate(savedInstanceState);
+        // Android keeps a requested orientation when it makes the activity
+        // anew (MusicFileServer, when the page's process is gone), and a new
+        // page is upright until it asks (setMode).
+        setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
         keySounds = (KeySoundsPlugin) getBridge().getPlugin("KeySounds").getInstance();
         // The music files, served to the page for the visualizer's beat analysis.
         getBridge().setWebViewClient(new MusicFileServer(getBridge()));
@@ -200,15 +206,17 @@ public class MainActivity extends BridgeActivity {
 
     /**
      * What the page shows next (src/useDisplayMode.ts, the one caller): the
-     * whole screen or not, and the x n mode. `applied` receives the
+     * whole screen or not, the x n mode, and the screen on its side or not
+     * (the page hears of that by its new size). `applied` receives the
      * WebView's new width in pixels when the scale changed under a frozen
      * copy of the screen, -1 when the scale did not change.
      */
-    void setMode(boolean wholeScreen, int scale, IntConsumer applied) {
+    void setMode(boolean wholeScreen, int scale, boolean landscape, IntConsumer applied) {
         runOnUiThread(() -> {
             fullScreen = wholeScreen;
             displayScale = scale;
             applySystemBars();
+            setRequestedOrientation(landscape ? ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE : ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
             applyDisplayScale(applied);
         });
     }

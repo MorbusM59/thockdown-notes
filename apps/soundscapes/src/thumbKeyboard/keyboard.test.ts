@@ -3,7 +3,7 @@ import { isCanonicalInternalText } from '@thockdown/notes/text/TextPolicy'
 import { AS_TYPED } from '../typedLetter'
 import { ACCENTS, amendmentFor, charactersAt, faceOf, KEY_PAGES, sanitizePickedAccents } from './keyboardKeys'
 import { DRAG_START_PX, followDrag, stepLength } from './keyDrag'
-import { keyAt, layOutKeyboard as layOut, nearestKey, sectionAt, LINE_KEYS, type KeyboardLayout, type PlacedKey } from './keyboardLayout'
+import { keyAt, layOutKeyboard as layOut, inCorners, nearestKey, sectionAt, LINE_KEYS, type KeyboardLayout, type PlacedKey } from './keyboardLayout'
 import { assignSections, BAR_KEYS, DEFAULT_KEY_BAR, runsOf, sanitizeKeyBar, type KeyBar } from './keyBar'
 import { sanitizeTapMarks } from './tapMarks'
 import touchCases from './keyTouchCases.json'
@@ -43,7 +43,7 @@ const splits = (a: Corner[], b: Corner[]) => a.some(([x, y], i) => {
 const between = (a: PlacedKey, b: PlacedKey) => Math.hypot(a.x - b.x, a.y - b.y)
 
 const isOnBar = ({ slot }: PlacedKey) => slot.kind === 'bar'
-const isSound = ({ keys, height, barFrame }: KeyboardLayout) => {
+const isSound = ({ keys, height, barFrames: [barFrame] }: KeyboardLayout) => {
   const free = keys.filter((key) => !isOnBar(key))
   const { touch } = free[0]
   return touch > 0.5 && height < 115 && barFrame.y + barFrame.height < height
@@ -121,7 +121,7 @@ describe('the thumb keyboard', () => {
   it('gives each key of the bar the whole of its sections, whatever the touch size', () => {
     for (const touch of [0, 1]) {
       const layout = layOutKeyboard({ ...DEFAULT, touch })
-      const { x: left, y: top, width, height } = layout.barFrame
+      const { x: left, y: top, width, height } = layout.barFrames[0]
       for (let across = 0.0225; across < 1; across += 0.005) for (const down of [0.1, 0.5, 0.9]) {
         const x = left + 1 + across * (width - 2)
         const found = keyAt(layout.keys, x, top + down * height)
@@ -129,6 +129,29 @@ describe('the thumb keyboard', () => {
         expect(sectionAt(layout, x)).toBe(Math.floor(across * 8))
       }
     }
+  })
+
+  it('splits in two halves, in the corners of a wider board, each key still hit as it is drawn', () => {
+    const scale = 0.45
+    const whole = layOut(DEFAULT, runsOf(DEFAULT_KEY_BAR, true), true)
+    const split = inCorners(whole, scale)
+    expect(split.keys.filter(({ slot }) => slot.kind === 'bar').map(({ slot }) => slot.kind === 'bar' && [slot.tap, slot.first, slot.count]))
+      .toEqual([['Backspace', 0, 2], ['#', 2, 1], [' ', 3, 1], [' ', 4, 1], ['-', 5, 1], ['Enter', 6, 2]])
+    for (const { x, y, touch, stretch } of split.keys) {
+      const half = Math.max(touch, stretch)
+      expect(x + half <= 50 * scale + 1e-6 || x - half >= 100 - 50 * scale - 1e-6).toBe(true)
+      expect(y + touch).toBeLessThan(split.height)
+      expect(keyAt(split.keys, x, y)).toMatchObject({ x, y })
+    }
+    const letters = (layout: KeyboardLayout) => layout.keys.filter(({ slot }) => slot.kind === 'letter')
+    const upright = letters(layOutKeyboard(DEFAULT))
+    // As upright, and as large.
+    letters(split).forEach((key, i) => {
+      const { x, halfWidth } = upright[i]
+      expect(key.x).toBeCloseTo(x < 50 ? x * scale : 100 - (100 - x) * scale)
+      expect(key.halfWidth).toBeCloseTo(halfWidth * scale)
+    })
+    for (const { x, slot, stretch } of split.keys) if (slot.kind === 'bar') expect([sectionAt(split, x - stretch + 0.1), sectionAt(split, x + stretch - 0.1)]).toEqual([slot.first, slot.first + slot.count - 1])
   })
 
   it('has the page key where the letters leave room, and none once the bar has it', () => {

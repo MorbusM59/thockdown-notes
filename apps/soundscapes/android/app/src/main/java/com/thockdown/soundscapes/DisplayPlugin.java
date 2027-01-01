@@ -8,8 +8,8 @@ import com.getcapacitor.annotation.CapacitorPlugin;
 
 /**
  * The Android side of src/display.ts: the x n mode (MainActivity's
- * applyDisplayScale), whether the page has the whole screen, and whether the
- * screen stays on. The visualizer's orientation is the page's own (packages/interaction/screenFrame.ts).
+ * applyDisplayScale), whether the page has the whole screen, whether the screen
+ * is on its side, and whether it stays on. The visualizer's orientation is the page's own (packages/interaction/screenFrame.ts).
  */
 @CapacitorPlugin(name = "Display")
 public class DisplayPlugin extends Plugin {
@@ -23,7 +23,7 @@ public class DisplayPlugin extends Plugin {
             return;
         }
         MainActivity activity = (MainActivity) getActivity();
-        activity.setMode(fullScreen, scale, (width) -> call.resolve(applied(activity, width)));
+        activity.setMode(fullScreen, scale, call.getBoolean("landscape", false), (width) -> call.resolve(applied(activity, width)));
     }
 
     /** The page has rendered for the WebView's new size: the screen's cover goes (MainActivity.revealDisplay). */

@@ -87,11 +87,12 @@ export function assignSections(bar: KeyBar, { from, to }: SectionRange, id: stri
 /** A key of the bar as it is drawn and touched: `count` sections from `first`. */
 export interface BarRun { readonly tap: string; readonly first: number; readonly count: number }
 
-export function runsOf(bar: KeyBar): readonly BarRun[] {
+/** `split`: the bar lies in two halves, which no key reaches across. */
+export function runsOf(bar: KeyBar, split = false): readonly BarRun[] {
   const runs: BarRun[] = []
   bar.forEach(({ tap }, first) => {
     const last = runs.at(-1)
-    if (last?.tap === tap) runs[runs.length - 1] = { ...last, count: last.count + 1 }
+    if (last?.tap === tap && !(split && first === BAR_SECTIONS / 2)) runs[runs.length - 1] = { ...last, count: last.count + 1 }
     else runs.push({ tap, first, count: 1 })
   })
   return runs
