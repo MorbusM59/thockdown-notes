@@ -165,7 +165,6 @@ import { useSelectorReorder } from '@thockdown/interaction/useSelectorReorder'
 import { PoolSongList } from '@thockdown/visualizer/library/PoolSongList'
 import { readDashboardPage, readDockFolds, setDockFolds, showDashboardPage, subscribeDashboardPage } from '@thockdown/visualizer/soundkeeper/dashboardPage'
 import { phonePlayPresets } from './playPresets'
-import { CornerTest } from './CornerTest'
 import { OutputPicker } from '@thockdown/visualizer/soundkeeper/OutputPicker'
 import { PoolTagPicker, SongTagEditor } from '@thockdown/visualizer/library/SongTagsPage'
 import { closeSongTags, readSongTagsEdit, subscribeSongTagsEdit } from '@thockdown/visualizer/library/songTagsEdit'
@@ -1198,7 +1197,6 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
             {questOpen && <Suspense fallback={null}>
               <MobileQuest onLeave={leaveQuest} backRef={questBackRef} />
             </Suspense>}
-            {landscape ? <CornerTest /> : null}
             <div className={`mobile-soundscape-shell notes-sidebar${landscape ? ' is-landscape' : ''}${display.reader && readNote ? ` is-reader-full${readerDockShown ? ' is-dock-shown' : ''}` : ''}`} style={questOpen ? { display: 'none' } : undefined}>
               <MobileTabSelector tab={tab} onChange={selectTab} onVisualizer={() => setVisualizerOpen(true)} />
               <MobileSectionRow tab={tab} onChange={selectTab} trailing={infoButton}>{tab === 'layouts' ? <FactoryLayouts looks={looks} modeSwitch={modeSwitch} /> : tab === 'keyboard' ? <FactoryKeyboards />
