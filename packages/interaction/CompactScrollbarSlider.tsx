@@ -84,6 +84,11 @@ type CompactScrollbarSliderProps = {
    * last `onCommit` of a drag always comes before its end.
    */
   onDraggingChange?: (dragging: boolean) => void
+  /**
+   * What a finger's tap does in place of a step: -1 on the left half, 1 on the
+   * right. Every tap does, the one that makes the slider active as well.
+   */
+  onTapHalf?: (side: -1 | 1) => void
 }
 
 export function CompactScrollbarSlider({
@@ -101,6 +106,7 @@ export function CompactScrollbarSlider({
   disabled = false,
   readOnly = false,
   onDraggingChange,
+  onTapHalf,
   formatValue,
   secondaryPress = 'reset',
   dimmed = false,
@@ -418,10 +424,12 @@ export function CompactScrollbarSlider({
         const touch = touchRef.current
         touchRef.current = null
         if (touch && !touch.held) {
-          if (isActive) {
+          const rect = event.currentTarget.getBoundingClientRect()
+          const onRight = event.clientX >= rect.left + rect.width / 2
+          if (onTapHalf) onTapHalf(onRight ? 1 : -1)
+          else if (isActive) {
             // The half tapped is the side the thumb steps to.
-            const rect = event.currentTarget.getBoundingClientRect()
-            const towardsMax = (event.clientX >= rect.left + rect.width / 2) !== reverseScale
+            const towardsMax = onRight !== reverseScale
             onCommit(steppedByTap(value, towardsMax ? 1 : -1, { step, snap: snapValue, read: readValue }))
           }
           setIsActive(true)

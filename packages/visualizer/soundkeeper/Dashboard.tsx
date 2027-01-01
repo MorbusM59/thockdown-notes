@@ -268,6 +268,10 @@ function PoolFields({ writing, tagsOpen }: { writing: boolean; tagsOpen: boolean
   )
 }
 
+const TAP_BACK_SEC = 5
+const TAP_AHEAD_SEC = 30
+const TAP_SETTLE_MS = 300
+
 /**
  * The song's position. It ticks as often as moves the thumb about a pixel
  * (the song's length over the track's width, between 50 ms and a second), so
@@ -275,6 +279,10 @@ function PoolFields({ writing, tagsOpen }: { writing: boolean; tagsOpen: boolean
  * is and seeks once, on release; until the music reports a time near the
  * seek, the thumb stays where it was let go rather than snapping back. Keyed
  * by the song, so a new song starts with nothing held.
+ *
+ * A TAP on the left half goes back a little, to hear something again; one on
+ * the right goes ahead further, to find something. Taps add up, the thumb
+ * showing where to, and the song jumps once they have stopped.
  */
 function SongProgress({ style, ticking }: { style: CSSProperties; ticking: boolean }) {
   const listening = musicListening()
@@ -286,6 +294,13 @@ function SongProgress({ style, ticking }: { style: CSSProperties; ticking: boole
   const [held, setHeld] = useState<number | null>(null)
   const heldRef = useRef<number | null>(null)
   const draggingRef = useRef(false)
+  /** The jump the taps so far add up to, until it is made; 0 without one. */
+  const jumpTimerRef = useRef(0)
+  const dropJump = () => {
+    window.clearTimeout(jumpTimerRef.current)
+    jumpTimerRef.current = 0
+  }
+  useEffect(() => dropJump, [])
   const hold = (seconds: number | null) => {
     heldRef.current = seconds
     setHeld(seconds)
@@ -297,7 +312,7 @@ function SongProgress({ style, ticking }: { style: CSSProperties; ticking: boole
     const timer = window.setInterval(() => {
       // A seek has landed once the music reports a time within a second of it.
       const target = heldRef.current
-      if (target !== null && !draggingRef.current && Math.abs(musicListening().currentTime - target) < 1) hold(null)
+      if (target !== null && !draggingRef.current && !jumpTimerRef.current && Math.abs(musicListening().currentTime - target) < 1) hold(null)
       setTick((tick) => tick + 1)
     }, intervalMs)
     return () => window.clearInterval(timer)
@@ -306,6 +321,16 @@ function SongProgress({ style, ticking }: { style: CSSProperties; ticking: boole
   const seek = (seconds: number) => {
     hold(seconds)
     if (duration > 0) listening.setCurrentTimeFraction(seconds / duration)
+  }
+  const tapHalf = (side: -1 | 1) => {
+    const from = heldRef.current ?? Math.min(musicListening().currentTime, duration)
+    const to = Math.min(duration, Math.max(0, from + (side < 0 ? -TAP_BACK_SEC : TAP_AHEAD_SEC)))
+    hold(to)
+    dropJump()
+    jumpTimerRef.current = window.setTimeout(() => {
+      jumpTimerRef.current = 0
+      seek(to)
+    }, TAP_SETTLE_MS)
   }
   const position = held ?? heard
   return (
@@ -320,7 +345,9 @@ function SongProgress({ style, ticking }: { style: CSSProperties; ticking: boole
         ariaLabel="Song position"
         formatValue={clockText}
         disabled={duration <= 0}
+        onTapHalf={tapHalf}
         onDraggingChange={(dragging) => {
+          if (dragging) dropJump()
           draggingRef.current = dragging
           if (!dragging && heldRef.current !== null) seek(heldRef.current)
         }}
