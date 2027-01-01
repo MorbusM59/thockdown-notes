@@ -99,10 +99,11 @@ import { KeyboardSettings } from './thumbKeyboard/KeyboardSettings'
 import { NotesList, NotesListDock } from './NotesList'
 import { DocumentVersions, EditorDock, LibraryDock, LibraryList, NoteContents, ReaderDock, type NoteDockProps } from './NotesTab'
 import { hasChapters, keepNoteView, leaveNote, refreshNotes, reloadOpenNote, saveUnsaved, setKeyboardShown, setSpeedReading, showShelf, setReportedCorner, useNotes } from './noteStore'
+import { DOCK_TOP_ROW_SLOTS } from '@thockdown/visualizer/soundkeeper/dockGrid'
 import { DashboardDock, type PlayPresetRow, DashboardSets, DashboardSoundscapes, CountdownDock } from '@thockdown/visualizer/soundkeeper/Dashboard'
 import type { DockChoice } from '@thockdown/visualizer/soundkeeper/dockPieces'
 import { PresetDock, PresetGrid, PresetIconPicker } from '@thockdown/interaction/PresetListControls'
-import { FACTORY_SOUNDSTAGE_IDS, isFactorySoundstageId, NEUTRAL_SOUNDSTAGE, SOUNDSTAGE_KIND, withActiveSoundstage } from '@thockdown/visualizer/shared/soundstages'
+import { FACTORY_SOUNDSTAGE_IDS, NEUTRAL_SOUNDSTAGE, SOUNDSTAGE_KIND, withActiveSoundstage } from '@thockdown/visualizer/shared/soundstages'
 import { SoundscapeControls } from '@thockdown/soundscape/SoundscapeOptions'
 import { SoundscapeDock } from '@thockdown/soundscape/SoundscapeDock'
 import { IconPickerGrid } from '@thockdown/interaction/iconPicker/IconPicker'
@@ -164,7 +165,7 @@ import { LOOP_03 } from '@thockdown/visualizer/beat/beatLoops'
 import { createNativeBeatLoopPlayer } from './nativeBeatLoop'
 import { useSelectorReorder } from '@thockdown/interaction/useSelectorReorder'
 import { PoolSongList } from '@thockdown/visualizer/library/PoolSongList'
-import { readDashboardPage, readDockFolds, setDockFolds, showDashboardPage, subscribeDashboardPage } from '@thockdown/visualizer/soundkeeper/dashboardPage'
+import { closeDockFolds, readDashboardPage, readDockFolds, showDashboardPage, subscribeDashboardPage } from '@thockdown/visualizer/soundkeeper/dashboardPage'
 import { phonePlayPresets } from './playPresets'
 import { OutputPicker } from '@thockdown/visualizer/soundkeeper/OutputPicker'
 import { PoolTagPicker, SongTagEditor } from '@thockdown/visualizer/library/SongTagsPage'
@@ -280,10 +281,8 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
   // A song's Thockdown Tags (songTagsEdit.ts: a hold on its card), in place of the
   // dashboard's page or the Songs tab's list, where the cards are.
   const songTagsId = useSyncExternalStore(subscribeSongTagsEdit, readSongTagsEdit)
-  // The play presets a hold of play puts in place of the dock's bottom rows (Dashboard.tsx).
-  const dockPresetsOpen = useSyncExternalStore(subscribeDashboardPage, () => readDockFolds().presets)
-  // The soundstages a toggle gave the dock's bottom row, which the back gesture returns.
-  const dockBottomOpen = useSyncExternalStore(subscribeDashboardPage, () => readDockFolds().bottom !== 'playback')
+  // A row of choices in the dashboard's dock (Dashboard.tsx), which the back gesture closes.
+  const dockRowOpen = useSyncExternalStore(subscribeDashboardPage, () => readDockFolds().stages || readDockFolds().presets)
   const [poolSongFocusRequest, setPoolSongFocusRequest] = useState<{ sequence: number; songId: number | null } | null>(null)
   const poolSongFocusSequence = useRef(0)
   const openPoolAtSong = useCallback((songId: number | null) => {
@@ -565,8 +564,7 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
     : shownNote ? leaveNote
     : scheduleShown && editingEntryId !== null ? () => setEditingEntryId(null)
     : tab === 'keyboard' && settingsFromNote ? () => selectTab('editor')
-    : dockPresetsOpen && tab === 'dashboard' ? () => setDockFolds({ presets: false })
-    : dockBottomOpen && tab === 'dashboard' ? () => setDockFolds({ bottom: 'playback' })
+    : dockRowOpen && tab === 'dashboard' ? closeDockFolds
     : dashboardPage !== 'songs' && tab === 'dashboard' ? () => showDashboardPage('songs')
     : tab !== 'dashboard' ? () => selectTab('dashboard')
     : null
@@ -957,7 +955,7 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
 
   // The Layouts tab's row (MobileTabs.tsx's FactoryLayouts): the five looks of
   // the mode in force and the light/dark switch; and the dock's soundstage row
-  // (Dashboard.tsx): the six factory ones.
+  // (Dashboard.tsx): the first ones in their order, the active one always among them.
   const stagePresets = presetsOf(SOUNDSTAGE_KIND, soundstages)
   const activeStagePreset = activeSoundstage(soundstages)
   const stageFace = <PresetMark preset={activeStagePreset} />
@@ -978,8 +976,9 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
   }))
   // The dock's play preset row (Dashboard.tsx): the car's presets, and what their faces name.
   const playPresetRow: PlayPresetRow = { port: phonePlayPresets, stages: stagePresets, soundscapes: presets }
+  const activeStageIndex = stagePresets.findIndex(({ id }) => id === soundstages.activeId)
   const stageChoices: DockChoice[] = stagePresets
-    .filter((stage) => isFactorySoundstageId(stage.id))
+    .filter((_, index) => index < DOCK_TOP_ROW_SLOTS - (activeStageIndex < DOCK_TOP_ROW_SLOTS ? 0 : 1) || index === activeStageIndex)
     .map((stage) => ({
       id: stage.id,
       label: stage.name,

@@ -54,15 +54,16 @@ export function DockBar({ children }: { children: ReactNode }) {
 }
 
 /**
- * The row a HOLD of play puts in place of the bottom rows (`holdChoice`), up
- * from the moment the hold completes until its host takes it down. A press
- * anywhere outside it closes it (the press still does what it does). It is
- * mounted while the finger that opened it is still down, so the click that
- * ends that press is not a choice and is swallowed.
+ * A row of choices in place of what stands there, up until its host takes it
+ * down. A press anywhere outside it closes it (the press still does what it
+ * does). One opened by a HOLD (`byHold`) is mounted while the finger that opened
+ * it is still down, so the click that ends that press is not a choice and is
+ * swallowed. Without a place of its own (`style`) it takes no box, and each
+ * choice stands on the dock's grid (`holdChoice`).
  */
-export function DockHoldRow({ label, onClose, children }: { label: string; onClose: () => void; children: ReactNode }) {
+export function DockChoiceRow({ label, byHold = false, style, onClose, children }: { label: string; byHold?: boolean; style?: CSSProperties; onClose: () => void; children: ReactNode }) {
   const rowRef = useRef<HTMLDivElement | null>(null)
-  const swallowClickRef = useRef(true)
+  const swallowClickRef = useRef(byHold)
   const onCloseRef = useRef(onClose)
   useEffect(() => { onCloseRef.current = onClose })
   useEffect(() => {
@@ -76,7 +77,8 @@ export function DockHoldRow({ label, onClose, children }: { label: string; onClo
   return (
     <div
       ref={rowRef}
-      className="soundkeeper-dock-presets"
+      className={style ? 'soundkeeper-dock-sort' : 'soundkeeper-dock-presets'}
+      style={style}
       role="group"
       aria-label={label}
       onPointerDownCapture={() => { swallowClickRef.current = false }}

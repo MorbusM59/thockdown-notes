@@ -264,18 +264,27 @@ describe('the dashboard dock as drawn', () => {
     const stages = dock.locator('button[aria-label^="Soundstage"]')
     await stages.click()
     await expectSound(page, 'phone soundstage row open')
-    await stages.click()
+    await dock.locator('button[aria-label="Wide"]').click()
+    await dock.locator('button[aria-label^="Soundstage Wide"]').waitFor()
 
-    // A hold of play opens the presets in place of the bottom rows.
-    const play = dock.locator('button[aria-label*="play presets"]')
+    await dock.locator('button[aria-label="Play presets"]').click()
+    await page.locator('.soundkeeper-dock-presets').waitFor()
+    await expectSound(page, 'phone play presets')
+    await page.mouse.click(5, 5)
+    await dock.locator('button[aria-label="Play presets"]').waitFor()
+
+    // A hold of play opens the audio outputs in the song list's place.
+    const play = dock.locator('button[aria-label*="audio outputs"]')
     const target = await play.boundingBox()
     if (!target) throw new Error('no play button')
     await page.mouse.move(target.x + target.width / 2, target.y + target.height / 2)
     await page.mouse.down()
-    await page.locator('.soundkeeper-dock-presets').waitFor()
+    // Empty in a browser, which has none to name.
+    await page.locator('.soundkeeper-outputs').waitFor({ state: 'attached' })
     await page.mouse.up()
-    await expectSound(page, 'phone play presets')
-    await page.mouse.click(5, 5)
+    await expectSound(page, 'phone audio outputs')
+    await play.click({ button: 'right' })
+    await page.locator('.soundkeeper-outputs').waitFor({ state: 'detached' })
     await checkSongPreviews(page, true)
   }, 120_000)
 
@@ -299,7 +308,7 @@ describe('the dashboard dock as drawn', () => {
       await page.mouse.up()
     }
     /** The dock's states, each reached by the control that opens it and left by the one that closes it. */
-    const statesOf = async (dock: string, names: { lead: string, trail: string, lower?: string, upper: string }) => {
+    const statesOf = async (dock: string, names: { lead: string, trail: string, lower?: string, upper?: string }) => {
       const states: Record<string, string[]> = {}
       const record = async (state: string) => {
         states[state] = await geometry()
@@ -318,12 +327,14 @@ describe('the dashboard dock as drawn', () => {
         await record('last row from the left toggle')
         await toggle(names.lower)
       }
-      await toggle(names.upper)
-      await record('last row from the right toggle')
-      await toggle(names.upper)
+      if (names.upper) {
+        await toggle(names.upper)
+        await record('last row from the right toggle')
+        await toggle(names.upper)
+      }
       return states
     }
-    const dashboard = await statesOf(DOCK, { lead: 'Filter', trail: 'Choose play order', upper: 'Soundstage' })
+    const dashboard = await statesOf(DOCK, { lead: 'Filter', trail: 'Choose play order' })
 
     const enter = () => hold('button[aria-label="User guide"]', '.quest-dock')
     await enter()

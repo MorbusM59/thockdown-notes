@@ -9,27 +9,26 @@
  * ask for the song list before the dashboard has drawn. What closes it
  * (Back, another tab, help) is decided in MobileSoundscapeApp.tsx.
  *
- * Beside it, the dock's FOLDS, which change what the dock's bottom rows hold
- * and outlive a visit to another tab: the row given to the
- * soundstages in place of the full-height play button, and the PLAY PRESETS
- * that a hold of play puts in place of both bottom rows (playPresets.ts).
+ * Beside it, the dock's FOLDS, each a row of choices in place of what stands
+ * there until one is made: the SOUNDSTAGES in the phone's top row, and the PLAY
+ * PRESETS in both bottom rows (playPresets.ts).
  */
 import { closeSongTags } from '../library/songTagsEdit'
 
 export type DashboardPage = 'songs' | 'sets' | 'soundscapes' | 'timer' | 'outputs' | 'tags'
 
-/** What the half row under the play button holds: nothing (the play button is two rows tall), or the soundstages. */
-export type DockBottom = 'playback' | 'soundstages'
-
 export interface DockFolds {
-  bottom: DockBottom
-  /** The play presets replace the bottom rows; a pick, or the back gesture, returns them. */
+  /** The soundstages replace the phone's top row; a pick, a press outside or the back gesture returns it. */
+  stages: boolean
+  /** The play presets replace the bottom rows, and go the same ways. */
   presets: boolean
 }
 
+const UNFOLDED: DockFolds = { stages: false, presets: false }
+
 const listeners = new Set<() => void>()
 let page: DashboardPage = 'songs'
-let folds: DockFolds = { bottom: 'playback', presets: false }
+let folds = UNFOLDED
 
 const notify = () => { for (const listener of listeners) listener() }
 
@@ -49,13 +48,12 @@ export const readDockFolds = (): DockFolds => folds
 
 export function setDockFolds(change: Partial<DockFolds>): void {
   const next = { ...folds, ...change }
-  if (next.bottom === folds.bottom && next.presets === folds.presets) return
+  if (next.stages === folds.stages && next.presets === folds.presets) return
   folds = next
   notify()
 }
 
-/** Gives the bottom row to the soundstages, or back to the play button when they already hold it. */
-export const toggleDockStages = (): void => setDockFolds({ bottom: folds.bottom === 'soundstages' ? 'playback' : 'soundstages' })
+export const closeDockFolds = (): void => setDockFolds(UNFOLDED)
 
 export function subscribeDashboardPage(listener: () => void): () => void {
   listeners.add(listener)

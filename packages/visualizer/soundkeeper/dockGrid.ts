@@ -26,13 +26,15 @@ export const at = (row: number, column: number, width = 1, height = 1): CSSPrope
  *             (1 x 2), play (2 x 2), next (1 x 2), trailUpper over trailLower
  *             (2), trailCorner (2 x 2)
  *
- * Three FOLDS replace pieces with others in the same cells:
+ * FOLDS replace pieces with others in the same cells:
+ * - `top` gives the whole of row 1 to a row of choices (`topRow`);
  * - `middle` gives its place to a field or to a few choices, toggled by
  *   leadChip and trailChip;
  * - leadLower and trailLower each open six chips in row 6 (`foldChoice`),
  *   beside the pressed toggle and over the other one's place, while
  *   previous, play and next shrink to row 5 (`stepsAndPlay(true)`);
- * - a hold of play gives rows 5 and 6 to six full buttons (`holdChoice`).
+ * - trailCorner on the phone, a hold of play on the desktop, gives rows 5 and 6
+ *   to six full buttons (`holdChoice`).
  *
  * The desktop's dock has rows 2 to 4 in common and its own below them
  * (`DESKTOP_DOCK`).
@@ -41,6 +43,7 @@ export const DOCK = {
   leadSlider: at(1, 1, 5),
   top: at(1, 6, 2),
   trailSlider: at(1, 8, 5),
+  topRow: at(1, 1, 12),
   leadFull: at(2, 1, 2, 2),
   title: at(2, 3, 8, 2),
   trailFull: at(2, 11, 2, 2),
@@ -78,11 +81,14 @@ export function stepsAndPlay(folded: boolean): { previous: CSSProperties; play: 
 /** Play alone, over previous's and next's places too: a dock that steps by other means (ThockQuest's). */
 export const widePlay = (folded: boolean): CSSProperties => at(5, 5, 4, folded ? 1 : 2)
 
-/** How many chips a bottom fold gives row 6, and how many full buttons a hold of play shows. */
+/** The most choices `DOCK.topRow` has room for. */
+export const DOCK_TOP_ROW_SLOTS = 8
+
+/** How many chips a bottom fold gives row 6, and how many full buttons `holdChoice` has places for. */
 export const DOCK_FOLD_SLOTS = 6
 
 /** Chip `index` of the row 6 fold opened by leadLower (after its toggle) or trailLower (before it). */
 export const foldChoice = (toggle: 'leadLower' | 'trailLower', index: number): CSSProperties => at(6, (toggle === 'leadLower' ? 5 : 3) + index)
 
-/** Full button `index` of the row a hold of play shows, over the playback rows of either app's dock. */
+/** Full button `index` of the play presets' row, over the playback rows of either app's dock. */
 export const holdChoice = (index: number, app: 'phone' | 'desktop'): CSSProperties => at(app === 'phone' ? 5 : 6, 1 + 2 * index, 2, 2)

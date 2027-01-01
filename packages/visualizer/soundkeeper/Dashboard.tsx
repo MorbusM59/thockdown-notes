@@ -29,11 +29,11 @@ import { musicListening, subscribeMusicDuration } from '@thockdown/visualizer/so
 import { mixHeard, switchMusicChannel, switchSoundscapeChannel, toggleMix } from '@thockdown/visualizer/sound/mixTransport'
 import type { RegularMode } from '@thockdown/visualizer/sound/mixTransport'
 import { readAudioConnection, subscribeAudioConnection } from '@thockdown/visualizer/sound/audioConnection'
-import { readDockFolds, setDockFolds, subscribeDashboardPage, toggleDashboardPage, toggleDockStages, type DashboardPage } from './dashboardPage'
+import { closeDockFolds, readDockFolds, setDockFolds, subscribeDashboardPage, toggleDashboardPage, type DashboardPage } from './dashboardPage'
 import { PLAY_PRESET_SLOTS, type PlayPreset, type PlayPresetList, type PlayPresetsPort } from './playPresets'
 import { BlankButton } from '@thockdown/interaction/BlankButton'
-import { at, DESKTOP_DOCK, DOCK, foldChoice, holdChoice, stepsAndPlay } from './dockGrid'
-import { CHIP, ChoiceChip, DockBar, type DockChoice, DockHoldRow, DockTitle } from './dockPieces'
+import { at, DESKTOP_DOCK, DOCK, holdChoice, stepsAndPlay } from './dockGrid'
+import { CHIP, ChoiceChip, DockBar, type DockChoice, DockChoiceRow, DockTitle } from './dockPieces'
 import { jumpPlayGroup } from '@thockdown/visualizer/shared/poolQueue'
 import { AudioOutputIcon } from './OutputPicker'
 import { encodeTooltip } from '@thockdown/interaction/tooltipContent'
@@ -376,8 +376,8 @@ function PlayPresetFace({ preset, row }: { preset: PlayPreset; row: PlayPresetRo
  *
  *   bar    phone: how the pool was built (PoolSources: a tap opens the tags
  *          to narrow it by, a hold drops them)
- *   1      phone: music volume (5 chips), the AUDIO OUTPUT (2), soundscape
- *          volume (5). Desktop omits this row.
+ *   1      phone: music volume (5 chips), the SOUNDSTAGE (2), soundscape
+ *          volume (5), or the soundstages to pick from. Desktop omits this row.
  *   2-3    SONG SETS (2 x 2), the title field (8 x 2: title, then
  *          "artist (album)", one line each), SOUNDSCAPES (2 x 2)
  *   4      FILTER and SORT under them (desktop: Mix and the order); between
@@ -386,17 +386,17 @@ function PlayPresetFace({ preset, row }: { preset: PlayPreset; row: PlayPresetRo
  *   5      desktop: how the pool was built
  *   last two   phone: a blank (2 x 2), schedule over a blank, PREVIOUS
  *          (1 x 2), the PLAY button (2 x 2), NEXT (1 x 2), timer over
- *          soundstages, a blank (2 x 2); the blanks are places kept free.
+ *          a blank, the PLAY PRESETS (2 x 2); the blanks are places kept free.
  *          Desktop (no `phone`): eight columns: output beside timer over schedule (2), previous,
  *          play (2), next, and six soundstages in a 3 x 2 grid (2)
  *
  * PREVIOUS and NEXT step one song on a tap, and on a hold one folder or one
  * artist in folder or artist order (SongStepButton).
  *
- * The phone's soundstage button is a toggle that gives the last row to the
- * six factory soundstages, before it and over the blank's place: previous,
- * play and next shrink to the row above (dashboardPage.ts's `bottom`).
- * A hold on the soundstage button opens all of them to edit, as a page.
+ * The phone's SOUNDSTAGE button shows the active one. A tap gives row 1 to the
+ * soundstages, the active one pressed: a tap on one makes it active and returns
+ * the row, as a press anywhere else and the back gesture do without a change.
+ * A hold opens all of them to edit, as a page.
  *
  * SONG SETS and SOUNDSCAPES each open their choices as the dashboard's page
  * on a tap (pressed while it is open) and, on a hold, switch their channel
@@ -414,9 +414,9 @@ function PlayPresetFace({ preset, row }: { preset: PlayPreset; row: PlayPresetRo
  * whatever plays, and the button shows a broken link; a tap resumes on the
  * output available, and changes nothing else.
  *
- * A HOLD of play (or a right press) replaces the last two rows with the PLAY
- * PRESETS (playPresets.ts; on the phone the ones the car saves and recalls),
- * six full buttons, one per numbered slot: a tap on a preset selects it
+ * The PLAY PRESETS (playPresets.ts; on the phone the ones the car saves and
+ * recalls) replace the last two rows on a tap of the phone's button for them,
+ * and on the desktop on a HOLD of play (or a right press): six full buttons, one per numbered slot: a tap on a preset selects it
  * (what plays changes, nothing starts) and returns the rows, a hold writes
  * the current settings to it, at the longer hold, since what the slot held
  * is gone; an empty slot is a "+", which a tap or a hold writes. A preset
@@ -426,16 +426,16 @@ function PlayPresetFace({ preset, row }: { preset: PlayPreset; row: PlayPresetRo
  * outside the row returns the rows, as does the dock going away (another
  * tab, another sidebar view) and, on the phone, the back gesture.
  *
- * The AUDIO OUTPUT button (both apps; the desktop's is
- * desktopAudioConnection.ts) shows the output media plays through
- * (its icon dimmed while disconnected), and a tap opens the outputs, named,
- * as the dashboard's page (OutputPicker.tsx): the one output picker.
+ * The AUDIO OUTPUTS, named, are the dashboard's page (OutputPicker.tsx), the
+ * one output picker. On the phone a HOLD of play opens and closes it. The
+ * desktop has a button for it, which shows the output media plays through
+ * (desktopAudioConnection.ts), its icon dimmed while disconnected.
  */
 /** What only the phone's dock has below the play button (DashboardDock's `phone`). */
 export interface PhoneDockRow {
   /** Hidden behind the visualizer, whose own bar shows the song's position: this one stops ticking. */
   covered: boolean
-  /** The soundstage toggle's face and name. */
+  /** The soundstage button's face and name. */
   stageFace: ReactNode
   stageLabel: string
   /** A hold on the soundstage button: the soundstages, to edit. */
@@ -462,14 +462,14 @@ export function DashboardDock({ page, onOpenPool, timeLeftMs, timer, onTimerTogg
   /** The timer: a tap on its button opens the picker, a hold switches it on or off (dimmed while off). */
   timer: TimerSettings
   onTimerToggle: () => void
-  /** The six factory soundstages: the last row's choices on the phone, the soundstage grid on the desktop. */
+  /** The soundstages to pick from: in row 1 on the phone, at most DOCK_TOP_ROW_SLOTS; the soundstage grid on the desktop. */
   stageChoices: readonly DockChoice[]
   /**
    * What only the phone's dock has: its bar, the volumes and the soundstage
-   * toggle. Absent on the desktop.
+   * and play preset buttons. Absent on the desktop.
    */
   phone?: PhoneDockRow
-  /** The play presets a hold of play shows (both apps). */
+  /** The play presets (both apps). */
   playPresets: PlayPresetRow
   /** The schedule is on; it plays now (it is what is heard). */
   schedule: boolean
@@ -529,9 +529,9 @@ export function DashboardDock({ page, onOpenPool, timeLeftMs, timer, onTimerTogg
   const writePreset = (index: number) => {
     void presetPort.write(index).then(setPresetList, () => {})
   }
-  // The dock going away closes the row too (a press outside it does, DockHoldRow):
-  // it is a fold of this dock, never a state to come back to.
-  useEffect(() => () => { if (readDockFolds().presets) setDockFolds({ presets: false }) }, [])
+  // The dock going away closes its rows of choices too (a press outside them does,
+  // DockChoiceRow): folds of this dock, never a state to come back to.
+  useEffect(() => closeDockFolds, [])
   const heard = mixHeard(musicPlaying, soundscapeHeard)
   const disconnected = !connection.connected
   // The output the dock's output button shows: the one media plays through (dimmed while disconnected).
@@ -548,8 +548,8 @@ export function DashboardDock({ page, onOpenPool, timeLeftMs, timer, onTimerTogg
   // desktop filters from its search bar, so there row 4 is always the
   // position: its chips are Mix and the order (DesktopPlayOrder).
   const row4 = !phone ? 'position' : sorting ? 'sort' : filtering ? 'filter' : 'position'
-  const steps = phone ? stepsAndPlay(folds.bottom !== 'playback') : { previous: at(1, 3), play: at(1, 4, 2), next: at(1, 6) }
-  const stagesOpen = folds.bottom === 'soundstages'
+  const steps = phone ? stepsAndPlay(false) : { previous: at(1, 3), play: at(1, 4, 2), next: at(1, 6) }
+  const playHold = phone ? 'the audio outputs' : 'the play presets'
   const toggleMusicChannel = () => switchMusicChannel(!musicChannel, heard)
   const scheduleButton = (
     <TapHoldButton
@@ -568,7 +568,7 @@ export function DashboardDock({ page, onOpenPool, timeLeftMs, timer, onTimerTogg
     <button
       type="button"
       className={`${CHIP}${page === 'outputs' ? ' is-active' : ''}${disconnected ? ' is-dimmed' : ''}`}
-      style={phone ? DOCK.top : at(1, 1, 1, 2)}
+      style={at(1, 1, 1, 2)}
       aria-pressed={page === 'outputs'}
       aria-label={page === 'outputs'
         ? 'Close the audio outputs'
@@ -595,11 +595,22 @@ export function DashboardDock({ page, onOpenPool, timeLeftMs, timer, onTimerTogg
   return (<>
     {phone ? <DockBar>{sourcesOf()}</DockBar> : null}
     <div className="soundkeeper-dashboard-dock" data-desktop={!phone || undefined} role="group" aria-label="Dashboard">
-      {phone && <>
+      {phone && folds.stages ? (
+        <DockChoiceRow label="Soundstages" style={DOCK.topRow} onClose={closeDockFolds}>
+          {stageChoices.map((choice) => (
+            <ChoiceChip key={choice.id} choice={{ ...choice, onPick: () => {
+              if (!choice.active) choice.onPick()
+              closeDockFolds()
+            } }} />
+          ))}
+        </DockChoiceRow>
+      ) : phone ? <>
         <div className="soundkeeper-dock-slider" style={DOCK.leadSlider}>
           <MusicVolumeSlider />
         </div>
-        {outputButton}
+        <TapHoldButton hold="confirm" style={DOCK.top} active={false} label={phone.stageLabel} onTap={() => setDockFolds({ stages: true })} onHold={phone.onStagesEdit}>
+          {phone.stageFace}
+        </TapHoldButton>
         <div className="soundkeeper-dock-slider" style={DOCK.trailSlider}>
           <CompactScrollbarSlider
             id="mobile-dashboard-soundscape-volume"
@@ -613,7 +624,7 @@ export function DashboardDock({ page, onOpenPool, timeLeftMs, timer, onTimerTogg
             onCommit={(value) => onSoundscapeVolume(value / 100)}
           />
         </div>
-      </>}
+      </> : null}
 
       <TapHoldButton
         hold="confirm"
@@ -702,7 +713,7 @@ export function DashboardDock({ page, onOpenPool, timeLeftMs, timer, onTimerTogg
       {phone ? null : sourcesOf(DESKTOP_DOCK.line)}
 
       {presetsOpen ? (
-        <DockHoldRow label="Play presets" onClose={() => setDockFolds({ presets: false })}>
+        <DockChoiceRow label="Play presets" byHold={!phone} onClose={closeDockFolds}>
           {Array.from({ length: PLAY_PRESET_SLOTS }, (_, index) => {
             // Before the first read has answered, a slot is an inert chip in
             // its cell, so the row's geometry never waits on the read.
@@ -736,7 +747,7 @@ export function DashboardDock({ page, onOpenPool, timeLeftMs, timer, onTimerTogg
                 label={`Preset ${index + 1}: tap to select it, hold to save the current settings to it`}
                 onTap={() => {
                   presetPort.recall(preset.id)
-                  setDockFolds({ presets: false })
+                  closeDockFolds()
                 }}
                 onHold={() => writePreset(index)}
               >
@@ -744,7 +755,7 @@ export function DashboardDock({ page, onOpenPool, timeLeftMs, timer, onTimerTogg
               </TapHoldButton>
             )
           })}
-        </DockHoldRow>
+        </DockChoiceRow>
       ) : (
         <PlaybackRow desktop={!phone}>
           {phone ? <>
@@ -764,10 +775,10 @@ export function DashboardDock({ page, onOpenPool, timeLeftMs, timer, onTimerTogg
             style={steps.play}
             active={heard && !disconnected}
             label={disconnected
-              ? 'Disconnected: tap to resume on the output available, hold for the play presets'
-              : `${heard ? `Pause${timeLeftMs !== null ? `, ${remainingText(timeLeftMs)} left` : ''}` : 'Play'}: hold for the play presets`}
+              ? `Disconnected: tap to resume on the output available, hold for ${playHold}`
+              : `${heard ? `Pause${timeLeftMs !== null ? `, ${remainingText(timeLeftMs)} left` : ''}` : 'Play'}: hold for ${playHold}`}
             onTap={() => { toggleMix(heard, onSoundscapeTransport, onPause) }}
-            onHold={() => setDockFolds({ presets: true })}
+            onHold={() => { if (phone) toggleDashboardPage('outputs'); else setDockFolds({ presets: true }) }}
           >
             {disconnected
               ? <span className="fa-solid fa-link-slash" aria-hidden="true" />
@@ -778,20 +789,11 @@ export function DashboardDock({ page, onOpenPool, timeLeftMs, timer, onTimerTogg
           <SongStepButton direction={1} playMode={playMode} style={steps.next} />
           {phone ? <>
             {timerButton(DOCK.trailUpper)}
-            {stagesOpen
-              ? stageChoices.map((choice, index) => <ChoiceChip key={choice.id} choice={choice} style={foldChoice('trailLower', index)} />)
-              : <BlankButton style={DOCK.leadLower} />}
-            <TapHoldButton
-              hold="confirm"
-              style={DOCK.trailLower}
-              active={stagesOpen}
-              label={phone.stageLabel}
-              onTap={toggleDockStages}
-              onHold={phone.onStagesEdit}
-            >
-              {phone.stageFace}
-            </TapHoldButton>
-            <BlankButton style={DOCK.trailCorner} />
+            <BlankButton style={DOCK.leadLower} />
+            <BlankButton style={DOCK.trailLower} />
+            <button type="button" className={`${CHIP} soundkeeper-dock-full`} style={DOCK.trailCorner} aria-label="Play presets" onClick={() => setDockFolds({ presets: true })}>
+              <span className="fa-solid fa-star" aria-hidden="true" />
+            </button>
           </> : (
             <div className="soundkeeper-dock-stages" style={at(1, 7, 2)} role="group" aria-label="Soundstage">
               {stageChoices.map((choice) => <ChoiceChip key={choice.id} choice={choice} />)}
