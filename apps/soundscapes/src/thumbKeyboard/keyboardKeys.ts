@@ -21,13 +21,16 @@ export type PageName = 'letters' | 'symbols'
 export const KEY_PAGES: Readonly<Record<PageName, { readonly tap: KeyPage; readonly up: KeyPage }>> = {
   letters: {
     tap: { left: ['qwert', 'asdfg', 'yxcv'], right: ['zuiop', 'hjkl.', 'bnm,'] },
-    up: { left: ['QWERT', 'ASDFG', 'YXCV'], right: ['ZUIOP', 'HJKL:', 'BNM;'] },
+    up: { left: ['QWERT', 'ASDFG', 'YXCV'], right: ['ZUIOP', 'HJKL?', 'BNM;'] },
   },
   symbols: {
     tap: { left: ['12345', '-\'":;', '#*_`'], right: ['67890', '/()!?', 'äöüß'] },
     up: { left: ['+=<>~', '@&%$€', '„“”’'], right: ['[]{}|', '\\^°§–', 'ÄÖÜẞ'] },
   },
 }
+
+/** What a slide down types on a key that is no letter's, where it types anything. */
+const MARKS_DOWN: Readonly<Partial<Record<string, string>>> = { '.': '!', ',': ':' }
 
 /** What a slide to the middle offers on a letter's key, nearest first; the first is also what a slide down types until another was picked. */
 export const ACCENTS: Readonly<Partial<Record<string, string>>> = {
@@ -51,11 +54,11 @@ export function charactersAt(page: PageName, slot: KeySlot): { tap: string; up: 
   return { tap: read(KEY_PAGES[page].tap), up: read(KEY_PAGES[page].up) }
 }
 
-/** What stands on a key: a letter as its capital, as on a keycap, any other character with its second one. */
-export function faceOf({ tap, up }: { tap: string; up: string }): { main: string; second: string | null } {
-  if (up !== capitalOf(tap)) return { main: tap, second: up }
+/** What stands on a key: a letter as its capital, as on a keycap, any other character with what slides up and down on it type. */
+export function faceOf({ tap, up }: { tap: string; up: string }): { main: string; up: string | null; down: string | null } {
+  if (up !== capitalOf(tap)) return { main: tap, up, down: MARKS_DOWN[tap] ?? null }
   // No keycap shows the capital of ß.
-  return { main: tap === 'ß' ? tap : up, second: null }
+  return { main: tap === 'ß' ? tap : up, up: null, down: null }
 }
 
 /** What a slide makes of the character a key has typed. One that has nothing to offer leaves it. */
@@ -64,7 +67,10 @@ export function amendmentFor({ tap, up }: { tap: string; up: string }, drag: Key
   const accents = ACCENTS[tap] ?? ''
   switch (drag.direction) {
     case 'up': return { kind: 'become', text: up }
-    case 'down': return accents === '' ? AS_TYPED : { kind: 'become', text: picked[tap] ?? accents[0] }
+    case 'down': {
+      const text = MARKS_DOWN[tap] ?? picked[tap] ?? accents[0]
+      return text === undefined ? AS_TYPED : { kind: 'become', text }
+    }
     case 'center': return accents === '' ? AS_TYPED : { kind: 'become', text: accents[Math.min(drag.step, accents.length - 1)] }
     // An S does not ask for the ß of a word to be a capital.
     case 'side': return capitalOf(tap) === tap ? AS_TYPED : { kind: 'capitalize earlier', among: tap + accents.replace('ß', '') }

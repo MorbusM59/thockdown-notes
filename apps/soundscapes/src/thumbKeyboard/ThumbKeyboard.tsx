@@ -382,7 +382,8 @@ export function ThumbKeyboard({ shape, slantedLetters, bar, split, barEdit, onSe
               {face ? (
                 <span className="thumb-key-face" style={slantedLetters ? undefined : { rotate: `${-key.turn}deg` }}>
                   {face.main}
-                  {face.second !== null ? <span className="thumb-key-second">{face.second}</span> : null}
+                  {face.up !== null ? <span className="thumb-key-second">{face.up}</span> : null}
+                  {face.down !== null ? <span className="thumb-key-second is-down">{face.down}</span> : null}
                 </span>
               ) : icon}
             </span>

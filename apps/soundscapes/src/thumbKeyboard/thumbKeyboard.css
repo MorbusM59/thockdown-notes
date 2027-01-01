@@ -79,7 +79,7 @@
   text-align: center;
 }
 
-/* As large as its key, for a second character in a corner of it. */
+/* As large as its key, for what slides up and down type, in the corners there. */
 .thumb-key-face {
   position:    absolute;
   inset:       0;
@@ -88,10 +88,17 @@
 }
 
 .thumb-key-second {
-  position:  absolute;
-  top:       6%;
-  right:     10%;
-  font-size: 0.7em;
+  position:    absolute;
+  top:         4%;
+  right:       6%;
+  width:       1em;
+  font-size:   0.6em;
+  line-height: 1;
+  text-align:  center;
+}
+.thumb-key-second.is-down {
+  top:    auto;
+  bottom: 4%;
 }
 
 /* The accents a thumb slides over, clear of the thumb above its key. */

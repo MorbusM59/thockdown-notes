@@ -192,11 +192,11 @@ describe('the thumb keyboard', () => {
     }
   })
 
-  it('shows letters as their capitals, and a second character beside any other', () => {
-    expect(faceOf({ tap: 'a', up: 'A' })).toEqual({ main: 'A', second: null })
-    expect(faceOf({ tap: 'ß', up: 'ẞ' })).toEqual({ main: 'ß', second: null })
-    expect(faceOf({ tap: '1', up: '+' })).toEqual({ main: '1', second: '+' })
-    expect(faceOf({ tap: ',', up: ';' })).toEqual({ main: ',', second: ';' })
+  it('shows letters as their capitals, and what slides type beside any other', () => {
+    expect(faceOf({ tap: 'a', up: 'A' })).toEqual({ main: 'A', up: null, down: null })
+    expect(faceOf({ tap: 'ß', up: 'ẞ' })).toEqual({ main: 'ß', up: null, down: null })
+    expect(faceOf({ tap: '1', up: '+' })).toEqual({ main: '1', up: '+', down: null })
+    expect(faceOf({ tap: ',', up: ';' })).toEqual({ main: ',', up: ';', down: ':' })
   })
 
   it('makes of a letter what the slide on its key means', () => {
@@ -213,6 +213,14 @@ describe('the thumb keyboard', () => {
     for (const direction of ['down', 'center'] as const) expect(amendmentFor({ tap: 'k', up: 'K' }, slide(direction), {})).toBe(AS_TYPED)
     for (const direction of ['down', 'center', 'side'] as const) expect(amendmentFor({ tap: '1', up: '+' }, slide(direction), {})).toBe(AS_TYPED)
     expect(amendmentFor({ tap: '1', up: '+' }, slide('up'), {})).toEqual({ kind: 'become', text: '+' })
+  })
+
+  it('types ? and ! by slides on the period, ; and : on the comma', () => {
+    const period = charactersAt('letters', { kind: 'letter', side: 'right', line: 1, place: 0 })
+    const comma = charactersAt('letters', { kind: 'letter', side: 'right', line: 2, place: 0 })
+    const typed = [period, comma].map((key) => key && [key.tap, ...(['up', 'down'] as const).map((direction) => amendmentFor(key, { direction, step: 0 }, {}))])
+    const become = (text: string) => ({ kind: 'become', text })
+    expect(typed).toEqual([['.', become('?'), become('!')], [',', become(';'), become(':')]])
   })
 
   it('offers only letters a note can hold, and keeps only picks that are on offer', () => {
