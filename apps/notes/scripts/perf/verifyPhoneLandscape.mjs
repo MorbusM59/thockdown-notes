@@ -110,6 +110,22 @@ await runPhoneNotesCheck(5493, async ({ page, check, settle, shot, button, tab, 
     check(`a shape of ${JSON.stringify(change)} fits`, (await misplaced()).length === 0, (await misplaced()).join())
     await shot(`3-${change.angle}`)
   }
+  const sendWithoutFolder = () => page.evaluate(async () => (await import('/src/noteStore.ts')).sendOpenNote())
+  for (const formats of [false, true]) {
+    if (formats) await tap('Text formats')
+    await sendWithoutFolder()
+    const said = page.locator('.options-music-add-notice')
+    await said.waitFor()
+    await settle(200)
+    await shot(`3-notice-${formats}`)
+    const box = await said.boundingBox()
+    const isOnTop = await said.evaluate((element) => { const { x, y, width, height } = element.getBoundingClientRect(); return element.contains(document.elementFromPoint(x + width / 2, y + height / 2)) })
+    check(`a notice${formats ? ' under the formats' : ''} is beside the note and can be tapped`, box.x + box.width <= between.x && isOnTop, JSON.stringify([box, isOnTop]))
+    await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2)
+    await settle(200)
+    check('which takes it away', await said.count() === 0)
+  }
+  await tap('Text formats')
   await tap('Keyboard settings')
   await page.setViewportSize(upright)
   await settle(500)

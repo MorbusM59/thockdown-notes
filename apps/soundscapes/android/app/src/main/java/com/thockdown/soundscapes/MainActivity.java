@@ -142,6 +142,10 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(DisplayPlugin.class);
         registerPlugin(AudioRoutePlugin.class);
         super.onCreate(savedInstanceState);
+        // Android keeps a requested orientation when it makes the activity
+        // anew (MusicFileServer, when the page's process is gone), and a new
+        // page is upright until it asks (setMode).
+        setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
         keySounds = (KeySoundsPlugin) getBridge().getPlugin("KeySounds").getInstance();
         // The music files, served to the page for the visualizer's beat analysis.
         getBridge().setWebViewClient(new MusicFileServer(getBridge()));

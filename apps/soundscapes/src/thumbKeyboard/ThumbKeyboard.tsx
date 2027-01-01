@@ -206,9 +206,12 @@ export function ThumbKeyboard({ shape, slantedLetters, bar, split, barEdit, onSe
     const observer = new ResizeObserver(tell)
     observer.observe(board)
     window.addEventListener('resize', tell)
+    // From one side to the other the camera's cutout changes sides, and nothing its size.
+    window.screen.orientation?.addEventListener('change', tell)
     return () => {
       observer.disconnect()
       window.removeEventListener('resize', tell)
+      window.screen.orientation?.removeEventListener('change', tell)
     }
   }, [layout, page, isBarEdited])
 

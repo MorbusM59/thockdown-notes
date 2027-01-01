@@ -369,7 +369,7 @@ it. A tab without sections has a section bar of blanks and the info button.
 - **Visualizer** starts the visualizer; it has no page. Its settings are
   Soundkeeper's Visualization section.
 - **Notes**, for writing: the list of notes, or the open one. A note opens in the
-  Editor; the Reader is the section beside it.
+  Editor; the Editor's button in the section bar is a switch, off being the Reader.
 - **Library**, for reading: a list and an open file of its own, always in the
   Reader, never changed from there.
 - **Layouts**, over **Keyboard**: the thumb keyboard's settings, with the keyboard
@@ -397,7 +397,7 @@ pictures beside it, which then goes its own way. No file of the library is ever 
 `packages/notes/reader/useReaderPane.tsx`) and Editor. The Library opens files in the
 Reader only and borrows the Editor's frame for speed reading's boxes.
 
-The Editor and the Reader are two modes of one note, the sections of the Notes tab, and
+The Editor and the Reader are two modes of one note, the Editor's switch in the section bar, and
 Escape on a connected keyboard switches between them. A note tapped in the list opens in
 the Editor. While no note is open, both show the one list.
 

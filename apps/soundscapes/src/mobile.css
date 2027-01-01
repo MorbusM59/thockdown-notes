@@ -702,7 +702,21 @@ html[data-beat-pane] .visualizer-page > .editor-beat-pane.has-grid {
 /* The keyboard, as large as what the two bars above it leave. Two rows of
    buttons have the section bar's place as well, so that the keys stay. */
 .is-landscape .mobile-keyboard-dock {
-  margin: 0 calc(-1 * var(--spacing-regular)) calc(-1 * var(--spacing-regular));
+  --notice-top: var(--bar-height);
+  position: relative;
+  margin:   0 calc(-1 * var(--spacing-regular)) calc(-1 * var(--spacing-regular));
+}
+
+/* There is no room above the bars, so a notice lies over the left half's keys until it is tapped. */
+.is-landscape .mobile-keyboard-dock:has(.has-rows) { --notice-top: calc(2 * var(--bar-height)); }
+.is-landscape .mobile-keyboard-dock > .options-music-add-notice {
+  position:       absolute;
+  top:            calc(var(--notice-top) + var(--spacing-regular));
+  left:           0;
+  z-index:        1;
+  box-sizing:     border-box;
+  width:          var(--side-room);
+  pointer-events: auto;
 }
 
 .is-landscape .mobile-keyboard-dock > .thumb-keyboard {
