@@ -45,7 +45,7 @@ import { readStored, writeStored } from './storedText'
 import { activePreset, editActivePreset } from '@thockdown/interaction/presetList'
 import { sanitizePickedAccents, type PickedAccents } from './thumbKeyboard/keyboardKeys'
 import type { SectionRange } from './thumbKeyboard/keyBar'
-import { sanitizeScreenCorner } from './thumbKeyboard/screenCorners'
+import { initialScreenCorner, sanitizeScreenCorner } from './thumbKeyboard/screenCorners'
 import { KEYBOARD_KIND, keyboardPresetsFrom, sanitizeKeyboardPresets, type KeyboardPresets, type KeyboardSettings } from './thumbKeyboard/keyboardPresets'
 
 export interface OpenNote {
@@ -98,8 +98,9 @@ export interface NotesState {
   keyboardShown: boolean
   keyboards: KeyboardPresets
   keystrokesMuted: boolean
-  /** How round the screen's corners are (screenCorners.ts). */
-  screenCorner: number
+  /** How round the screen's corners are, as the reader set it, null until they do, and what it is until then (screenCorners.ts). */
+  screenCorner: number | null
+  initialCorner: number
   /** Whether the keyboard draws how near its keys a touch must be, while that is being set. */
   keyTouchShown: boolean
   /** While the key bar's sections are given keys: those chosen for the next one, null before any is. Null while they are not. */
@@ -206,6 +207,7 @@ let state: NotesState = {
   keyboards: storedKeyboards(),
   keystrokesMuted: load(KEYSTROKES_MUTED_KEY) === true,
   screenCorner: sanitizeScreenCorner(load(SCREEN_CORNER_KEY)),
+  initialCorner: initialScreenCorner(0),
   keyTouchShown: false,
   barEdit: null,
   pickedAccents: sanitizePickedAccents(load(PICKED_ACCENTS_KEY)),
@@ -1145,7 +1147,9 @@ export const setReaderFont = (change: Partial<ReaderFont>): void => publish({ fo
 
 export const setEditorFont = (change: Partial<EditorFont>): void => publish({ editorFont: { ...state.editorFont, ...change } })
 export const setKeyboardShown = (keyboardShown: boolean): void => publish({ keyboardShown })
-export const setScreenCorner = (screenCorner: number): void => publish({ screenCorner })
+export const setScreenCorner = (screenCorner: number | null): void => publish({ screenCorner })
+/** Android has said how round the screen's corners are. */
+export const setReportedCorner = (reported: number): void => publish({ initialCorner: initialScreenCorner(reported) })
 export const setKeyboards = (keyboards: KeyboardPresets): void => publish({ keyboards })
 /** What the thumb keyboard is set to: the active preset's settings. */
 export const readKeyboard = (): KeyboardSettings => activePreset(KEYBOARD_KIND, state.keyboards).settings

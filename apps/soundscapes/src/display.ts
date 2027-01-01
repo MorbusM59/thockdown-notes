@@ -35,6 +35,7 @@ interface DisplayPlugin {
   setMode(options: { fullScreen: boolean, scale: number, landscape: boolean }): Promise<DisplayApplied>
   ready(): Promise<void>
   keepAwake(options: { on: boolean }): Promise<void>
+  screenCorner(): Promise<{ radius: number }>
 }
 
 const plugin = Capacitor.isNativePlatform() ? registerPlugin<DisplayPlugin>('Display') : null
@@ -52,4 +53,9 @@ export async function revealDisplay(): Promise<void> {
 /** Keeps the screen on while the page is watched and not touched (speed reading). */
 export async function keepScreenAwake(on: boolean): Promise<void> {
   if (plugin) await plugin.keepAwake({ on })
+}
+
+/** The radius of the screen's own rounded corners in CSS pixels at x 1, as Android reports it; 0 where it does not. */
+export async function readScreenCorner(): Promise<number> {
+  return plugin ? (await plugin.screenCorner()).radius : 0
 }

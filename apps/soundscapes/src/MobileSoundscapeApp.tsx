@@ -15,6 +15,7 @@
 import { logPlayback } from './playbackLog'
 import { resumeDebugLogs } from './debugLogs'
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react'
+import { readScreenCorner } from './display'
 import { useDisplayMode, useWideScreen } from './useDisplayMode'
 import { readNowPlaying } from '@thockdown/visualizer/sound/nowPlaying'
 import { useNowPlaying } from '@thockdown/visualizer/sound/useNowPlaying'
@@ -97,7 +98,7 @@ import { FactoryKeyboards } from './thumbKeyboard/KeyboardPresetBars'
 import { KeyboardSettings } from './thumbKeyboard/KeyboardSettings'
 import { NotesList, NotesListDock } from './NotesList'
 import { DocumentVersions, EditorDock, LibraryDock, LibraryList, NoteContents, ReaderDock, type NoteDockProps } from './NotesTab'
-import { hasChapters, keepNoteView, leaveNote, refreshNotes, reloadOpenNote, saveUnsaved, setKeyboardShown, setSpeedReading, showShelf, useNotes } from './noteStore'
+import { hasChapters, keepNoteView, leaveNote, refreshNotes, reloadOpenNote, saveUnsaved, setKeyboardShown, setSpeedReading, showShelf, setReportedCorner, useNotes } from './noteStore'
 import { DashboardDock, type PlayPresetRow, DashboardSets, DashboardSoundscapes, CountdownDock } from '@thockdown/visualizer/soundkeeper/Dashboard'
 import type { DockChoice } from '@thockdown/visualizer/soundkeeper/dockPieces'
 import { PresetDock, PresetGrid, PresetIconPicker } from '@thockdown/interaction/PresetListControls'
@@ -307,7 +308,7 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
   // and a file open from it, are read again whenever it comes to be seen:
   // nothing watches the files meanwhile. The Library only reads: the Editor's frame is
   // there for speed reading's row of boxes alone.
-  const { open: openedNote, speedReading, keyboardShown, screenCorner } = useNotes()
+  const { open: openedNote, speedReading, keyboardShown, screenCorner, initialCorner } = useNotes()
   const inLibrary = tab === 'library'
   const [boxesInLibrary, setBoxesInLibrary] = useState(false)
   if (boxesInLibrary && !(inLibrary && speedReading)) setBoxesInLibrary(false)
@@ -752,7 +753,8 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
     saveUiFontScale(uiFontScale)
   }, [uiFontScale])
   // For the bars that stand in the screen's corners (mobile.css).
-  useLayoutEffect(() => document.documentElement.style.setProperty('--screen-corner', `${screenCorner}px`), [screenCorner])
+  useLayoutEffect(() => document.documentElement.style.setProperty('--screen-corner', `${screenCorner ?? initialCorner}px`), [screenCorner, initialCorner])
+  useEffect(() => { void readScreenCorner().then(setReportedCorner) }, [])
   useEffect(() => saveTimer(timer), [timer])
   const timerSeconds = activeTimerSeconds(timer)
   useEffect(() => {
