@@ -2,6 +2,9 @@
 [CmdletBinding()]
 param(
     [string]$Serial,
+    # A branch on origin to build: this checkout is brought to its tip first.
+    # The web build then leaves out the type check, which whoever pushed the branch runs.
+    [string]$From,
     [string]$Prepare,
     [switch]$Web,
     [switch]$BuildOnly,
@@ -42,10 +45,32 @@ function Build-KeySounds([string]$Sdk) {
     }
 }
 
+# Brings this checkout to the tip of a branch on origin. Answers whether the packages changed on the way.
+function Update-Checkout([string]$Branch) {
+    # Line endings alone make a file "modified" without a difference in content, so the content decides.
+    if (& git -c core.safecrlf=false diff HEAD --numstat) { throw 'This checkout has changes of its own. Nothing was built.' }
+    $before = & git rev-parse HEAD
+    & git fetch --quiet origin $Branch
+    if ($LASTEXITCODE) { throw "Could not fetch $Branch." }
+    & git checkout --quiet --force --detach FETCH_HEAD
+    if ($LASTEXITCODE) { throw "Could not check out $Branch." }
+    Write-Host ('Building {0}' -f (& git log -1 '--format=%h %s'))
+    & git diff --quiet $before HEAD -- ':(top)package-lock.json'
+    return [bool]$LASTEXITCODE
+}
+
 if ($Prepare) { $Prepare = (Resolve-Path -LiteralPath $Prepare).Path }
 Push-Location $PSScriptRoot
 try {
     $clock = [Diagnostics.Stopwatch]::StartNew()
+    $webScript = 'build'
+    if ($From) {
+        if (Update-Checkout $From) {
+            # New packages can be native plugins too, so this build is the whole one.
+            & npm.cmd install --no-audit --no-fund --prefix ../../..
+            if ($LASTEXITCODE) { throw 'npm install failed.' }
+        } else { $webScript = 'bundle:phone' }
+    }
     $sdk = $env:ANDROID_HOME
     if (Test-Path local.properties) {
         $line = Get-Content local.properties | Where-Object { $_ -match '^sdk\.dir=' } | Select-Object -First 1
@@ -59,13 +84,14 @@ try {
     if ($jdk) { $env:JAVA_HOME = $jdk.FullName }
     if ($Prepare) { Import-SoundkeeperDecoder $Prepare }
     Build-KeySounds $sdk
-    if ($Web -or $Prepare -or !(Test-Path app/src/main/assets/public/index.html)) {
+    if ($Web -or $From -or $Prepare -or !(Test-Path app/src/main/assets/public/index.html)) {
         Push-Location ..
         try {
-            & npm.cmd run build
+            & npm.cmd run --silent $webScript
             if ($LASTEXITCODE) { throw 'Web build or Capacitor sync failed.' }
         } finally { Pop-Location }
     }
+    Write-Host ('Web assets ready in {0:N1}s' -f $clock.Elapsed.TotalSeconds)
     & .\gradlew.bat '-PsoundkeeperDev=true' ':app:assembleDev' --console=plain --quiet
     if ($LASTEXITCODE) { throw 'Dev build failed.' }
     $apk = 'app/build/outputs/apk/dev/app-dev.apk'
@@ -86,7 +112,7 @@ try {
     if ($LASTEXITCODE) { throw 'Installation failed. No app was uninstalled.' }
     & $adb -s $Serial shell am start -n "$id/com.thockdown.soundscapes.MainActivity"
     if ($LASTEXITCODE) { throw 'Could not open Soundkeeper Dev.' }
-    if (!$NoHeadUnit) {
+    if (!$NoHeadUnit -and !$From) {
         if (!((& $adb forward --list) -contains "$Serial tcp:5277 tcp:5277")) {
             & $adb -s $Serial forward --no-rebind tcp:5277 tcp:5277
             if ($LASTEXITCODE) { throw 'Could not forward the head unit connection.' }
