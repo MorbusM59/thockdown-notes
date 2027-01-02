@@ -199,7 +199,7 @@ await runPhoneNotesCheck(5431, async ({ page, keyboardSwitch, check, settle, sho
   // ---- The Editor with a connected keyboard ----
   await toMode('Editor')
   await settle(300)
-  await page.locator('.windowed-row .mobile-note-title').nth(1).tap()
+  await page.locator('.windowed-row .mobile-note-title').first().tap()
   await page.locator('.mobile-reader .editor-text').waitFor()
   await settle(500)
   await keyboardSwitch.tap()
