@@ -141,7 +141,8 @@ The page draws under both system bars from its first layout: `capacitor.config.t
 ## Layout
 Portrait (`android:screenOrientation` in the manifest): the panel is one
 six-column grid laid out for a phone held upright. The one exception is an open
-NOTE IN LANDSCAPE, which a button of its docks and of the keyboard's context bar asks for
+NOTE IN LANDSCAPE, which a button of the Editor's dock and of the keyboard's context bar asks for, and a hold
+on the Reader's full screen button
 (`wantsLandscape` in `MobileSoundscapeApp.tsx`, by way of `useDisplayMode.ts` and
 `MainActivity.setMode`) and which is a real rotation by Android, unlike the turned
 visualizer: so its home gesture is below the keyboard and the keys are heard and
@@ -380,16 +381,27 @@ it. A tab without sections has a section bar of blanks and the info button.
   The dock's blanks are places kept free.
 - **Visualizer** starts the visualizer; it has no page. Its settings are
   Soundkeeper's Visualization section.
-- **Notes**, for writing: a list of notes, or the open one. Its section bar is full: the
-  lists (`noteSections.ts`: pinned, by date, by category, the Trash; the one shown, or the one the
-  open note is from, is lit, and a tap closes the note), the Editor's switch, off being the
-  Reader, and the info button. A note opens in the Editor. What acts on the open note is in its
-  dock. By date and the Trash list cards, the pinned notes are the same cards in a grid of three,
+- **Notes**, for writing: a list of notes, or the open one. While it is shown its place in the tab
+  bar is a plus: a new note, open in the Editor with the keyboard out (`createNote`; an open note
+  that is still empty is that one). Its section bar is full: the
+  lists (`noteSections.ts`: pinned, by date, by category, the Trash; a tap closes the
+  open note), the note's button and the info button. One of them is lit, saying what is shown: a
+  list, or with a note open its button alone, or the guide. The note's button goes back to the
+  note last open (`openLast`) from a list, and a hold on it switches between the Editor and
+  the Reader, a note being open or not; its icon says which. Notes open in that mode, a new one
+  in the Editor. Over an open note the bar says its title instead (`OpenTitle`,
+  `MobileTabs.tsx`): a tap on it shows the six buttons, and a tap on anything but the five leading
+  elsewhere shows it again. What acts on the open note is in its
+  dock; a card by date has Send to the Library and the Trash. By date and the Trash list cards, the pinned notes are the same cards in a grid of three,
   and by category is drawn as the pool's songs are (`NotesList.tsx`). A card says what was last
   written in the note, read from its newest undo step (`packages/notes/store/lastChange.ts`).
   Nothing pins a note yet: the section lists those with the tag `pinned`.
 - **Library**, for reading: a list and an open file of its own, always in the
-  Reader, never changed from there.
+  Reader, never changed from there. Its section bar is made as Notes' is (`librarySections.ts`):
+  pinned, by folder, by tag, the VAULT (the notes sent there, the last one first; they stand under their
+  folder as well), the book last open, and the info button. Nothing pins or tags a book yet, so those two
+  sections are empty. A card has a pen, which opens the note a text was sent from or makes one of it and opens
+  that (`writeIn`), and that of a sent note a clock for its versions.
 - **Layouts**, over **Keyboard**: the thumb keyboard's settings, with the keyboard
   and a strip to type in, whether a note is open or not. Both have the desktop's
   FACTORY PRESETS in the section bar, with its light and dark switch or its mute at the
@@ -409,15 +421,23 @@ one that asks Android for the gesture.
 NOTES are written and live in the app's own database; the LIBRARY is read, and is the
 `.md` and `.txt` files of the folders and files the reader picked. Nothing the app does
 in one shows in the other but by the reader's hand: Send to the Library puts a copy of a
-note there, and Copy to Notes makes a note of a file (or of a folder's files) with the
+note there, and the pen on a file's card makes a note of it (Copy to Notes of a whole folder's files) with the
 pictures beside it, which then goes its own way. No file of the library is ever changed. `noteStore.ts` shows one of the two at a time, each with its own open text
 (`showShelf`), in the same Reader (`MobileReader.tsx`, over
 `packages/notes/reader/useReaderPane.tsx`) and Editor. The Library opens files in the
 Reader only and borrows the Editor's frame for speed reading's boxes.
 
-The Editor and the Reader are two modes of one note, the Editor's switch in the section bar, and
-Escape on a connected keyboard switches between them. A note tapped in the list opens in
-the Editor. While no note is open, both show the one list.
+The Editor and the Reader are two modes of one note, a hold on the note's button in the section bar, or
+Escape on a connected keyboard, switches between them. A note tapped in the list opens in
+the one chosen last. While no note is open, both show the one list.
+
+THE NOTE LAST OPEN is kept behind the lists (`NotesState.kept`), its text, undo history and built
+page with it, so that it is back in the frame the note's button is tapped. It is saved as it is left,
+and its page sleeps: `content-visibility: hidden` leaves it unstyled, not laid out and not drawn, and it has no keys
+(`isShown` in `MobileReader.tsx` and `MobileEditor.tsx`). Its dock is not kept but its height is (`DockFrame`), or a text at its end would be
+moved in the taller page. Whatever still moves the text stops as it is left. One note is kept, in the mode Notes is in, until another text opens,
+in Notes or the Library, or it goes to the Trash. Whatever works on the open note asks `open`, which is null
+meanwhile. `apps/notes/scripts/perf/measurePhoneNoteReturn.mjs` times the way back.
 
 THE NOTE DATABASE is one SQLite file in the app's storage (`NoteDatabase.java`), with the
 desktop's tables and rules (`packages/notes/store/`). Those are written against a
@@ -430,7 +450,10 @@ the common operations to their number of calls.
 - THE LIST is filtered from memory (`packages/notes/store/noteIndex.ts`), last edited first;
   it stands still while a note from it is open. A note is called by its first line, and has
   no other name. Without archive, timeline and snapshots, on purpose (Joe, 2026-12-31): the
-  filter takes the archive's place, and lasting undo the timeline's.
+  filter takes the archive's place, and lasting undo the timeline's. The filter is one for all
+  sections: words, in the dock's context bar as the Dashboard's pool line is (a tap puts the
+  field there, a hold takes the filter off), and the desktop's months and years below it
+  (`packages/notes/list/dateFilter.ts`).
 - SAVING: 350 ms after an edit, at the latest a second after the first one while typing goes on, and when the note or the app is left. A
   text the database did not take is kept while the app runs and tried again, when the app or
   the note is left at the latest. `noteLoss.test.ts` edits, refuses writes and closes the app at
@@ -456,9 +479,9 @@ the common operations to their number of calls.
   brings the same IDs. Sending only ever adds files, each there whole or not at all
   (`NewFiles.java`), the text last: a version counts once its text is there, so what is cut
   off changes nothing, and the next sending makes it anew. A note the document has already
-  adds nothing. The Library lists a document once, as its latest version, and offers its note
-  as it is now where a file has Copy to Notes; without its records it is files like any other.
-- VERSIONS of a document are listed from its dock, each to be read, and to be restored by a
+  adds nothing. The Library lists a document once, as its latest version, and its pen opens its note
+  as it is now; without its records it is files like any other.
+- VERSIONS of a document are listed from its card, each to be read, and to be restored by a
   long hold: the note then has that text as one more undo step (`storedUndoHistory.ts`'s
   `stepReplacing`), out of the Trash if it was there. One deleted for good is there again
   under its old ID, so its document stays its own. The worker writes it only over the text

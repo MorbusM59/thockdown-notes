@@ -8,7 +8,7 @@
 
 import { SOUNDKEEPER_TABS, type SoundkeeperTab } from '@thockdown/visualizer/soundkeeper/soundkeeperTabs'
 
-/** The two modes the open note is shown in. Notes' section bar has one button for both, after its sections (MobileTabs.tsx's NoteSections). */
+/** The two modes the open note is shown in. Notes' section bar has one button for the note, whose hold switches them, after its sections (MobileTabs.tsx's NoteSections). */
 export type NoteTab = 'editor' | 'notes'
 
 /** The primary tabs of one page each. */

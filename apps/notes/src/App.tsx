@@ -333,10 +333,9 @@ import {
   WHEEL_SPIN_THRESHOLD_OFF,
 } from '@thockdown/visualizer/scroll/wheelSpin'
 import {
-  FILTER_MONTHS,
-  FILTER_YEARS,
   handleMultiSelect,
 } from './shared/filterConstants'
+import { FILTER_MONTHS, filterYears, hasDateFilter, matchesDateFilter } from '@thockdown/notes/list/dateFilter'
 import {
   DEFAULT_TEXTURE_MATERIALS,
   type TextureMaterialSettings,
@@ -559,7 +558,7 @@ const HIDDEN_SECTION_ROW = Array.from({ length: 6 }, () => SECTION_SELECTOR_GAP)
 const LIST_SECTION_ENTRIES: Record<SidebarListView, ReadonlyArray<SectionSelectorEntry<SidebarListSection> | typeof SECTION_SELECTOR_GAP>> = {
   // The fourth cell is left empty, so External and Trash sit at the row's end.
   notes: [
-    { id: 'date', label: 'By date', icon: 'fa-solid fa-clock' },
+    { id: 'date', label: 'By date', icon: 'fa-solid fa-bars' },
     { id: 'category', label: 'By category', icon: 'fa-solid fa-tags' },
     { id: 'external', label: 'External Files', icon: 'fa-solid fa-file-import' },
     SECTION_SELECTOR_GAP,
@@ -6612,29 +6611,9 @@ function App() {
     focusTarget.select()
   }, [isFindMode, isReplaceMode])
   useLayoutEffect(takePendingFindFocus)
-  const hasMonthFilter = selectedMonths.size > 0
-  const hasYearFilter = selectedYears.size > 0
-  const hasDateFilter = hasMonthFilter || hasYearFilter
-
-  const matchesSelectedDateFilter = useCallback((timestampMs: number) => {
-    const date = new Date(timestampMs)
-    const noteMonth = date.getMonth() + 1
-    const noteYear = date.getFullYear()
-    const oldestYear = new Date().getFullYear() - 4
-
-    const monthMatch = !hasMonthFilter || selectedMonths.has(noteMonth)
-
-    let yearMatch = !hasYearFilter
-    if (hasYearFilter) {
-      if (selectedYears.has(noteYear)) {
-        yearMatch = true
-      } else if (selectedYears.has('older') && noteYear < oldestYear) {
-        yearMatch = true
-      }
-    }
-
-    return monthMatch && yearMatch
-  }, [hasMonthFilter, hasYearFilter, selectedMonths, selectedYears])
+  const dateFilter = useMemo(() => ({ months: selectedMonths, years: selectedYears }), [selectedMonths, selectedYears])
+  const isDateFiltered = hasDateFilter(dateFilter)
+  const matchesSelectedDateFilter = useCallback((timestampMs: number) => matchesDateFilter(dateFilter, timestampMs), [dateFilter])
 
   const notesById = notesByIdOf(notes)
 
@@ -6647,7 +6626,7 @@ function App() {
     {
       notes,
       searchQuery,
-      matchesDate: hasDateFilter ? matchesSelectedDateFilter : null,
+      matchesDate: isDateFiltered ? matchesSelectedDateFilter : null,
       unlistedNoteIds: HELP_GUIDE_NOTE_IDS,
       readText: readNoteContent,
     },
@@ -7042,7 +7021,7 @@ function App() {
   }, [selectedMonths])
 
   const handleYearToggle = useCallback((year: number | 'older', event: MouseEvent<HTMLButtonElement>) => {
-    handleMultiSelect(year, event, selectedYears, FILTER_YEARS, setSelectedYears)
+    handleMultiSelect(year, event, selectedYears, filterYears(), setSelectedYears)
   }, [selectedYears])
 
   const handleMonthRowContextMenu = useCallback((event: MouseEvent<HTMLDivElement>) => {
@@ -8524,7 +8503,7 @@ function App() {
                     data-secondary-press="action"
                     onContextMenu={handleYearRowContextMenu}
                   >
-                    {FILTER_YEARS.map((year) => (
+                    {filterYears().map((year) => (
                       <button
                         key={year}
                         type="button"
@@ -8564,7 +8543,7 @@ function App() {
                       </div>
                     ) : isPagedNoteSection(sidebarMode) ? (
                       <div
-                        className={`notes-list date-view thockdown-custom-scrollbar${hasDateFilter ? ' is-filtered' : ''}`}
+                        className={`notes-list date-view thockdown-custom-scrollbar${isDateFiltered ? ' is-filtered' : ''}`}
                         ref={setSidebarTreeScrollerEl}
                       >
                         <div className="notes-list-rows" role="listbox" aria-label="Note list">
@@ -8616,7 +8595,7 @@ function App() {
                           <div className="notes-empty-state">
                             {searchQuery.trim()
                               ? 'No notes match the current search.'
-                              : hasDateFilter
+                              : isDateFiltered
                                 ? 'No notes match the current date filters.'
                                 : sidebarMode === 'external'
                                   ? 'No notes opened from files.'
@@ -8956,7 +8935,7 @@ function App() {
                       />
                     ) : (
                       <div
-                        className={`notes-list tree-view thockdown-custom-scrollbar${hasDateFilter ? ' is-filtered' : ''}`}
+                        className={`notes-list tree-view thockdown-custom-scrollbar${isDateFiltered ? ' is-filtered' : ''}`}
                         ref={setSidebarTreeScrollerEl}
                       >
                         <CategoryTreeView

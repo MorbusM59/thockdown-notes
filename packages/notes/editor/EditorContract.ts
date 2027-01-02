@@ -330,6 +330,8 @@ export interface EditorAdapter {
    * caret stays behind what it was behind. False as for `applyEdit`.
    */
   amendTyping(changes: readonly { from: number; to: number; insert: string }[], expectedText: string): boolean;
+  /** Ends whatever still moves the text, a coast after a swipe or a smooth travel, where it is: what shows it is being put away. */
+  stopScrolling(): void;
   /** How many steps there are to undo and to redo: what a button for either is lit by. */
   readUndoDepths(): { undo: number; redo: number };
   /**

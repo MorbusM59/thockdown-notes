@@ -7,7 +7,7 @@
  */
 import { runPhoneNotesCheck } from './phoneNotesHarness.mjs'
 
-await runPhoneNotesCheck(5418, async ({ page, check, settle, shot, button, tab, toMode, start, scroller, topText, same, both, openFromList, addNotes }) => {
+await runPhoneNotesCheck(5418, async ({ page, check, settle, shot, button, tab, toMode, start, scroller, topText, same, both, openFromList, addNotes, backToList }) => {
   const NESTED = `# Nested\n\nBefore it.\n\n${'>'.repeat(3000)} deep\n\nAfter it.\n`
   await page.addInitScript(() => {
     if (!window.__files) return
@@ -74,7 +74,7 @@ await runPhoneNotesCheck(5418, async ({ page, check, settle, shot, button, tab, 
   check('back in time, it is read after all', !await failed.isVisible() && (await scroller.textContent()).includes('Paragraph'))
 
   // Gone between two readings of it, the first not yet done.
-  await button('Back to the list').tap()
+  await backToList()
   await page.evaluate(() => { window.__slow = 1200 })
   await row('later').tap()
   const kept = await page.evaluate(() => window.__texts['later.md'])
@@ -89,7 +89,7 @@ await runPhoneNotesCheck(5418, async ({ page, check, settle, shot, button, tab, 
 
   // What cannot be rendered.
   await put('nested.md', NESTED)
-  await button('Back to the list').tap()
+  await backToList()
   await comeBack()
   await settle(600)
   // React reports the error it hands to the block, which is not one of the page's.

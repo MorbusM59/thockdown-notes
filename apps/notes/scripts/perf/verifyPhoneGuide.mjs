@@ -7,11 +7,12 @@
  */
 import { runPhoneNotesCheck } from './phoneNotesHarness.mjs'
 
-await runPhoneNotesCheck(5423, async ({ page, check, settle, shot, button, tab, toMode, start, openFromList, addNotes, drag }) => {
+await runPhoneNotesCheck(5423, async ({ page, check, settle, shot, button, tab, toMode, start, openFromList, addNotes, drag, showSections }) => {
   const name = page.locator('[aria-label="Contents of the guide"]')
   const heading = page.locator('[aria-label="User guide"] .sidebar-options-section-heading')
   const scroller = page.locator('.sidebar-content:has([aria-label="User guide"])')
   const opensAt = async (where, section) => {
+    await showSections()
     await button('User guide').tap()
     await settle(200)
     const shown = await name.count() ? `${await name.textContent()} / ${await heading.textContent()}` : 'nothing'

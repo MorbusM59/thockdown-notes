@@ -10,7 +10,7 @@ await runPhoneNotesCheck(5392, async ({ page, check, settle, shot, button, start
   await addFolder()
   // The chapters of a book too long to be mounted whole.
   await openFromList('book')
-  const name = page.locator('.mobile-reader-name')
+  const name = page.locator(':is(.mobile-reader-name, .mobile-reader-line)')
   const contents = page.locator('.mobile-note-contents button')
   check('the dock names the chapter the reader is in', (await name.textContent()) === 'The book', await name.textContent())
   const stands = async (text) => (await topText()).text.startsWith(text) && await name.textContent()

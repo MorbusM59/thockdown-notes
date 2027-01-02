@@ -10,6 +10,7 @@ import { installTouchScroll } from '@thockdown/interaction/touchScroll'
 import { ContentsList } from './ContentsList'
 import { DividerEntry } from './DividerEntry'
 import { CHIP, DockButton } from './noteDock'
+import { iconClassOf } from './iconClass'
 import { PageScrollbar } from './PageScrollbar'
 import { GUIDE_SECTIONS, type GuideSectionId } from './guideText'
 
@@ -81,7 +82,7 @@ export function UserGuide({ openAt }: { openAt: GuideSectionId }) {
                   {title === section.title
                     // What a section says of itself stands right under its name.
                     ? <div className="divider-entry"><p>{body.split('\n').map(guideLine)}</p></div>
-                    : <DividerEntry icon={`fa-solid ${icon}`} title={title}><p>{body.split('\n').map(guideLine)}</p></DividerEntry>}
+                    : <DividerEntry icon={iconClassOf(icon)} title={title}><p>{body.split('\n').map(guideLine)}</p></DividerEntry>}
                 </div>
               ))}
             </OptionsFixedSection>

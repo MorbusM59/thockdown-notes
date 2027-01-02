@@ -7,7 +7,7 @@
 //   node apps/notes/scripts/perf/verifyPhoneProgressBars.mjs [--shots=<directory>]
 import { runPhoneNotesCheck } from './phoneNotesHarness.mjs'
 
-await runPhoneNotesCheck(5494, async ({ page, check, settle, shot, button, drag, scroller, addNotes, putNote, toMode, setSize }) => {
+await runPhoneNotesCheck(5494, async ({ page, check, settle, shot, button, hold, drag, scroller, addNotes, putNote, toMode, setSize, backToList }) => {
   const words = 'lorem ipsum dolor sit amet consectetur adipiscing elit sed do eiusmod tempor '
   const tome = ['# The tome', '', 'By nobody.', '']
   for (let c = 1; c <= 40; c += 1) {
@@ -24,9 +24,8 @@ await runPhoneNotesCheck(5494, async ({ page, check, settle, shot, button, drag,
   await putNote('plan', plain)
   await settle()
   const open = async (title) => {
-    await page.locator(':is(.options-music-song-title, .mobile-note-title)', { hasText: title }).first().tap()
-    await page.locator('.mobile-reader .cm-content').waitFor()
     await toMode('Reader')
+    await page.locator(':is(.options-music-song-title, .mobile-note-title)', { hasText: title }).first().tap()
     await scroller.waitFor()
     await settle(800)
   }
@@ -156,7 +155,7 @@ await runPhoneNotesCheck(5494, async ({ page, check, settle, shot, button, drag,
   await setSize(16)
   await settle(800)
   const upright = page.viewportSize()
-  await page.locator('[aria-label="Landscape"]').tap()
+  await hold('Full screen')
   await page.setViewportSize({ width: upright.height, height: upright.width })
   await settle(900)
   now = await read()
@@ -165,7 +164,7 @@ await runPhoneNotesCheck(5494, async ({ page, check, settle, shot, button, drag,
   await tapAt(at(now.book, 0.2), now.book.y)
   now = await read()
   check('and work there', Math.abs(now.book.to - 0.2) < 0.005 && agrees(now), say(now))
-  await page.locator('[aria-label="Landscape"]').tap()
+  await hold('Full screen')
   await page.setViewportSize(upright)
   await settle(900)
 
@@ -183,7 +182,7 @@ await runPhoneNotesCheck(5494, async ({ page, check, settle, shot, button, drag,
   await button('Page by page').tap()
   await settle(400)
 
-  await button('Back to the list').tap()
+  await backToList()
   await settle(500)
   await open('Place 1')
   now = await read()

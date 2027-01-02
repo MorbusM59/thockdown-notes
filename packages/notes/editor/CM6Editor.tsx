@@ -1365,6 +1365,8 @@ export const CM6Editor = memoWithStableCallbacks(function CM6Editor({
   // This editor's page keys (@thockdown/interaction/pageKeys.ts), for the scrollbar's
   // right-hold, which pages through the same press and release.
   const pageKeysRef = useRef<PageKeys | null>(null);
+  /** Ends the wheel's or a swipe's coast, while there is an editor. */
+  const stopWheelSpinRef = useRef<((reason: string) => void) | null>(null);
   const isEditScrollInteractionBlocked = useCallback(() => {
     const extraBlocked = !hasViewportLinesRef.current || isSnapshotRestorePendingRef.current;
     return scrollTransitionControllerRef.current.shouldBlockUserInput(extraBlocked);
@@ -4450,6 +4452,7 @@ export const CM6Editor = memoWithStableCallbacks(function CM6Editor({
     const wheelNotchState = rowWheel.notchState;
     const handleWheel = rowWheel.handleWheel;
     const stopWheelSpin = rowWheel.stop;
+    stopWheelSpinRef.current = stopWheelSpin;
     const wheelSpinThresholdMs = () => getWheelSpinEffectiveThresholdMs();
     // Ctrl+wheel over this scroller adjusts edit-view typography (editorSection/typographyWheel.ts).
     view.scrollDOM.setAttribute('data-typography-surface', 'edit');
@@ -4928,6 +4931,7 @@ export const CM6Editor = memoWithStableCallbacks(function CM6Editor({
       view.scrollDOM.style.touchAction = '';
       view.scrollDOM.removeEventListener('keydown', cancelWheelSpinOnOtherInput, { capture: true });
       stopWheelSpin('unmount');
+      stopWheelSpinRef.current = null;
       window.removeEventListener('keydown', handlePageKeyDownAnywhere);
       window.removeEventListener('keyup', handlePageKeyUp);
       document.removeEventListener('pointerdown', handlePointerDown, true);
@@ -5795,6 +5799,12 @@ export const CM6Editor = memoWithStableCallbacks(function CM6Editor({
         const amended = view.state.changes([...changes]);
         view.dispatch({ changes: amended, selection: view.state.selection.map(amended, 1), userEvent: AMEND_USER_EVENT });
         return true;
+      },
+      stopScrolling() {
+        stopWheelSpinRef.current?.('put away');
+        rubberBand.stop();
+        const view = viewRef.current;
+        if (view) cancelSmoothScroll(view.scrollDOM);
       },
       readUndoDepths() {
         const state = viewRef.current?.state;

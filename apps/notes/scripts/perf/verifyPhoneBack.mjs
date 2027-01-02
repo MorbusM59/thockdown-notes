@@ -9,7 +9,7 @@
  */
 import { runPhoneNotesCheck } from './phoneNotesHarness.mjs'
 
-await runPhoneNotesCheck(5417, async ({ page, keyboardSwitch, check, settle, button, tab, isOn, start, openFromList, addNotes }) => {
+await runPhoneNotesCheck(5417, async ({ page, keyboardSwitch, check, settle, button, tab, isOn, start, openFromList, addNotes, showSections }) => {
   await page.route('**/src/backgroundAudioHost.ts*', (route) => route.fulfill({
     contentType: 'text/javascript',
     body: `const listeners = new Set()
@@ -80,6 +80,7 @@ export const nativeSoundscape = new Proxy({}, { get: (_, name) => (name === 'the
   await settle(1200)
   await button('Contents of').tap()
   await settle()
+  await showSections()
   await button('User guide').tap()
   await settle()
   const inside = await left()
@@ -95,10 +96,10 @@ export const nativeSoundscape = new Proxy({}, { get: (_, name) => (name === 'the
   await settle(600)
   await back()
   check('full screen ends', await page.locator('.is-reader-full').count() === 0 && await isUp(reader))
-  await button('Speed reading').tap()
+  await button('Auto scroll').tap()
   await settle(600)
   await back()
-  check('speed reading ends', await isUp(button('Page by page')))
+  check('speed reading ends', await button('Auto scroll').getAttribute('aria-pressed') === 'false' && await button('Slower').count() === 0)
   await back()
   await settle(700)
   check('a followed link goes back to its text', (await reader.textContent()).includes('A short note'))
@@ -118,7 +119,7 @@ export const nativeSoundscape = new Proxy({}, { get: (_, name) => (name === 'the
   await back()
   check('the keyboard to the dock', await page.locator('.thumb-keyboard').count() === 0 && await isUp(button('Undo')))
   await back()
-  check('the note to its list', await isUp(button('New note')))
+  check('the note to its list', await isUp(page.locator('.mobile-notes-months')))
   await tab('Trash').tap()
   await settle()
   await back()

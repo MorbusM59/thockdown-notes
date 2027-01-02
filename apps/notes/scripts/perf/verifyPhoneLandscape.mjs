@@ -6,13 +6,19 @@
 //   node apps/notes/scripts/perf/verifyPhoneLandscape.mjs [--shots=<directory>]
 import { runPhoneNotesCheck } from './phoneNotesHarness.mjs'
 
-await runPhoneNotesCheck(5493, async ({ page, keyboardSwitch, check, settle, shot, button, tab, addNotes, toMode, isOn, drag, scroller, topText, same, both }) => {
+await runPhoneNotesCheck(5493, async ({ page, keyboardSwitch, check, settle, shot, button, tab, addNotes, toMode, isOn, drag, scroller, topText, same, both, backToList, showSections, holdAt }) => {
   // A narrow phone, where a side dock has the least room.
   const upright = { width: 360, height: 804 }
   await page.setViewportSize(upright)
   const onSide = { width: upright.height, height: upright.width }
   const turnButton = page.locator('[aria-label="Landscape"]')
   const wantsSide = async () => await turnButton.count() === 1 && await turnButton.getAttribute('aria-pressed') === 'true'
+  /** The Reader's, which has no button of its own for it. */
+  const turnReader = async () => {
+    await holdAt(button('Full screen'))
+    await page.setViewportSize(page.viewportSize().width === upright.width ? onSide : upright)
+    await settle(700)
+  }
   const turn = async () => {
     await turnButton.tap()
     await page.setViewportSize(await wantsSide() ? onSide : upright)
@@ -59,7 +65,9 @@ await runPhoneNotesCheck(5493, async ({ page, keyboardSwitch, check, settle, sho
   await shot('1-editor')
   const between = await pane()
   check('the note stands between two side docks, at full height', Math.abs(between.x - onSide.height / 2) < 3 && between.width > onSide.width - onSide.height - 30 && between.height > onSide.height - 15, JSON.stringify(between))
-  check('the tab bar is gone, the section bar is not', !await tab('Notes').isVisible() && await turnButton.isVisible() && await button('User guide').isVisible())
+  check('the tab bar is gone, the section bar is not', !await tab('Notes').isVisible() && await turnButton.isVisible() && await page.locator('.mobile-open-title').isVisible())
+  await showSections()
+  await shot('1-sections')
   check('nothing lies over the note or off the screen', (await misplaced()).length === 0, (await misplaced()).join())
   check('or over another button', (await overlapping()).length === 0, (await overlapping()).join())
   check('the text stays where it was', await firstRow() === rowBefore, `${rowBefore} | ${await firstRow()}`)
@@ -114,7 +122,7 @@ await runPhoneNotesCheck(5493, async ({ page, keyboardSwitch, check, settle, sho
     check(`a shape of ${JSON.stringify(change)} fits`, (await misplaced()).length === 0, (await misplaced()).join())
     await shot(`3-${change.angle}`)
   }
-  const sendWithoutFolder = () => page.evaluate(async () => (await import('/src/noteStore.ts')).sendOpenNote())
+  const sendWithoutFolder = () => page.evaluate(async () => (await import('/src/noteStore.ts')).sendToLibrary((await import('/src/noteStore.ts')).readNotes().open.id))
   for (const formats of [false, true]) {
     if (formats) await tap('Text formats')
     await sendWithoutFolder()
@@ -140,7 +148,7 @@ await runPhoneNotesCheck(5493, async ({ page, keyboardSwitch, check, settle, sho
   await page.setViewportSize(onSide)
   await settle(500)
   await keyboardSwitch.tap()
-  await button('Back to the list').tap()
+  await backToList()
   await page.setViewportSize(upright)
   await settle(500)
   check('the list is upright, and the next note too', !await wantsSide())
@@ -154,12 +162,12 @@ await runPhoneNotesCheck(5493, async ({ page, keyboardSwitch, check, settle, sho
   await drag({ x: 200, y: 600 }, { x: 200, y: 200 }, { restMs: 200 })
   await settle(900)
   const readBefore = await topText()
-  await turn()
+  await turnReader()
   await settle(600)
   await shot('4-reader')
   check('the Reader has the same place between the docks', (await topText()).text === readBefore.text, both(readBefore, await topText()))
   check('with nothing over it or off the screen', (await misplaced()).length === 0 && (await overlapping()).length === 0, [...await misplaced(), ...await overlapping()].join())
-  await page.locator('.mobile-soundscape-shell > .sidebar-section-row [aria-label="Editor"]').tap()
+  await toMode('Editor')
   await settle(700)
   check('the switch in the section bar changes the mode without turning back', await isOn('Editor') && await page.locator('.is-landscape .cm-content').isVisible())
   await toMode('Reader')
@@ -170,6 +178,7 @@ await runPhoneNotesCheck(5493, async ({ page, keyboardSwitch, check, settle, sho
   check('the contents stand in the note\'s place', await page.locator('.is-landscape .mobile-note-contents').isVisible() && (await misplaced()).length === 0, (await misplaced()).join())
   await button('Contents of').tap()
   await settle(500)
+  await showSections()
   await button('User guide').tap()
   await settle(300)
   await shot('4-guide')
@@ -177,11 +186,11 @@ await runPhoneNotesCheck(5493, async ({ page, keyboardSwitch, check, settle, sho
   check('and so does the guide', guide.x >= onSide.height / 2 - 1 && guide.width > 200, JSON.stringify(guide))
   await button('Close the user guide').tap()
   await settle(500)
-  await button('Speed reading').tap()
+  await button('Auto scroll').tap()
   await settle(300)
   await shot('4-speed')
   check('speed reading has its dock there', await button('Slower').isVisible() && (await misplaced()).length === 0 && (await overlapping()).length === 0, [...await misplaced(), ...await overlapping()].join())
-  await button('Speed reading').tap()
+  await button('Auto scroll').tap()
   await button('Full screen').tap()
   await settle(700)
   const whole = await pane()
@@ -192,6 +201,6 @@ await runPhoneNotesCheck(5493, async ({ page, keyboardSwitch, check, settle, sho
   await button('Full screen').tap()
   await settle(400)
   const readOnSide = await topText()
-  await turn()
+  await turnReader()
   check('turned back, it is at the same place', same(readOnSide, await topText()) || (await topText()).text === readOnSide.text, both(readOnSide, await topText()))
 })
