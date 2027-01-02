@@ -17,6 +17,7 @@
  * document-size values; the desktop's useDisplayedNoteText.ts does the same).
  */
 import { useMemo, useSyncExternalStore } from 'react'
+import { hasDateFilter, matchesDateFilter, NO_DATE_FILTER, type DateFilter } from '@thockdown/notes/list/dateFilter'
 import { chapterAt, lastLineOfText, listChapters, type NoteChapter } from '@thockdown/notes/text/chapters'
 import { sanitizeSpeedReadingSettings } from '@thockdown/notes/speedReading/speedReadingSettings'
 import { commitSpeedReadingSettings, getSpeedReadingSettings, onSpeedReadingSettingsCommit, setSpeedReadingSettings } from '@thockdown/notes/speedReading/speedReadingStore'
@@ -81,6 +82,8 @@ export interface NotesState {
   /** The section of Notes chosen, and the filter typed: what `list` is read for. */
   section: NoteSection
   filter: string
+  /** The months and years chosen, which narrow it further. */
+  dates: DateFilter
   /** The list shown; null until the notes were first read. */
   list: NoteList | null
   library: NoteLibrary
@@ -205,6 +208,7 @@ function storedKeyboards(): KeyboardPresets {
 let state: NotesState = {
   section: sanitizeNoteSection(load(NOTE_SECTION_KEY)),
   filter: '',
+  dates: NO_DATE_FILTER,
   list: null,
   library,
   sentNotes: new Map(),
@@ -624,6 +628,7 @@ export function openNoteOf({ id, inTrash }: { id: string; inTrash: boolean }): v
     openNote(id)
     return
   }
+  publish(NO_FILTER)
   showSection('trash')
   publish({ notice: 'The note is in the Trash. Restore it to open it.' })
 }
@@ -716,9 +721,9 @@ function refreshList(): void {
   }
   lists += 1
   const ticket = lists
-  const { section, filter } = state
+  const { section, filter, dates } = state
   notesDatabase.list(filter, section === 'trash').then(
-    (notes) => { if (ticket === lists) publish({ list: { section, isFiltered: filter !== '', notes: notesOfSection(section, notes) } }) },
+    (notes) => { if (ticket === lists) publish({ list: { section, isFiltered: isFiltered({ filter, dates }), notes: notesOfSection(section, notes.filter(({ updatedAtMs }) => matchesDateFilter(dates, updatedAtMs))) } }) },
     (error: unknown) => {
       reportActionFailure('Notes not listed', error)
       if (ticket === lists) publish({ notice: 'The notes could not be read. Close the app and open it again.' })
@@ -726,14 +731,28 @@ function refreshList(): void {
   )
 }
 
+/** Whether the lists leave anything out: by words or by dates, one filter for all of them. */
+export const isFiltered = ({ filter, dates }: Pick<NotesState, 'filter' | 'dates'>): boolean => filter.trim() !== '' || hasDateFilter(dates)
+const NO_FILTER = { filter: '', dates: NO_DATE_FILTER }
+
 export function setNotesFilter(filter: string): void {
   publish({ filter })
   refreshList()
 }
 
+export function setNotesDates(change: Partial<DateFilter>): void {
+  publish({ dates: { ...state.dates, ...change } })
+  refreshList()
+}
+
+export function clearNotesFilter(): void {
+  publish(NO_FILTER)
+  refreshList()
+}
+
 /** Notes lists `section`, in the place of the open note too. */
 export function showSection(section: NoteSection): void {
-  publish({ section, filter: '' })
+  publish({ section })
   closeNote()
 }
 
@@ -746,7 +765,8 @@ export async function createNote(): Promise<boolean> {
       return false
     }
     // It is neither pinned nor in the Trash, so closing it would lead to a list without it.
-    if (state.section === 'pinned' || state.section === 'trash') publish({ section: 'date', filter: '' })
+    if (state.section === 'pinned' || state.section === 'trash') publish({ section: 'date' })
+    publish(NO_FILTER)
     openNote(id)
     return true
   } catch (error) {

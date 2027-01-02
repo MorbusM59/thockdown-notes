@@ -5,17 +5,20 @@
  * artists; and the dock below them. The Library's list of files is
  * NotesTab.tsx's; what both show is noteStore.ts's.
  */
-import { memo, useCallback, useLayoutEffect, useMemo, useRef, type ReactNode, type RefObject } from 'react'
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { TapHoldButton } from '@thockdown/interaction/TapHoldButton'
+import { armPressHold, holdOnSecondaryPress } from '@thockdown/interaction/pressHold'
+import { useLeaveFieldOnPressOutside } from '@thockdown/interaction/useLeaveFieldOnPressOutside'
+import { FILTER_MONTHS, filterYears, type FilterYear } from '@thockdown/notes/list/dateFilter'
 import { ModifiedDateLabel } from '@thockdown/notes/list/ModifiedDateLabel'
 import type { ListedNote } from '@thockdown/notes/store/noteIndex'
 import { GENERAL_SECONDARY_NAME } from '@thockdown/notes/store/tagHierarchy'
 import { RowWindowProvider, WindowedRows } from '@thockdown/visualizer/library/windowedRows'
 import { useRowWindowDriver } from '@thockdown/visualizer/library/rowWindow'
-import { BlankButton } from '@thockdown/interaction/BlankButton'
+import { DockBar } from '@thockdown/visualizer/soundkeeper/dockPieces'
 import { DockButton, NotesListNotice } from './noteDock'
 import { categoriesOf, nameOfSection, type NoteSection } from './noteSections'
-import { createNote, deleteNote, openNote, setNotesFilter, setNoteTrashed, useNotes, type NoteList } from './noteStore'
+import { clearNotesFilter, createNote, deleteNote, openNote, setNotesDates, setNotesFilter, setNoteTrashed, useNotes, type NoteList } from './noteStore'
 
 /** Where a list was scrolled to when a note was opened from it, for the way back. */
 let left: { section: NoteSection; top: number } | null = null
@@ -23,16 +26,13 @@ let left: { section: NoteSection; top: number } | null = null
 type Open = (id: string) => void
 
 export function NotesList({ scrollerRef }: { scrollerRef: RefObject<HTMLElement | null> }) {
-  const { list, section, filter } = useNotes()
+  const { list } = useNotes()
   // Nothing said while it is read: it is there in a moment.
   if (list === null) return null
-  // The field stays while the notes for an emptied filter are read: it is being typed into.
-  const filtered = list.section === section && (filter !== '' || list.isFiltered)
   return (
     <div className="options-content sidebar-options-content" aria-label={nameOfSection(list.section)}>
-      {list.section !== 'pinned' && (list.notes.length > 0 || filtered) ? <NotesFilter filter={filter} /> : null}
       {list.notes.length > 0 ? <NoteCards key={list.section} list={list} scrollerRef={scrollerRef} /> : (
-        <p className="mobile-notes-empty">{filtered ? 'No note has all of these words.' : EMPTY[list.section]}</p>
+        <p className="mobile-notes-empty">{list.isFiltered ? 'No note here matches the filter.' : EMPTY[list.section]}</p>
       )}
     </div>
   )
@@ -47,34 +47,6 @@ const EMPTY: Record<NoteSection, ReactNode> = {
   date: NO_NOTES,
   category: NO_NOTES,
   trash: 'The Trash is empty.',
-}
-
-function NotesFilter({ filter }: { filter: string }) {
-  const input = useRef<HTMLInputElement | null>(null)
-  return (
-    <div className="mobile-notes-filter">
-      <input
-        ref={input}
-        className="options-curve-cell options-curve-field"
-        type="text"
-        value={filter}
-        placeholder="Filter notes..."
-        aria-label="Filter notes"
-        enterKeyHint="done"
-        spellCheck={false}
-        autoComplete="off"
-        autoCapitalize="off"
-        onChange={(event) => setNotesFilter(event.currentTarget.value)}
-        onKeyDown={(event) => {
-          if (event.key !== 'Enter' && event.key !== 'Escape') return
-          event.preventDefault()
-          if (event.key === 'Escape') setNotesFilter('')
-          event.currentTarget.blur()
-        }}
-      />
-      {filter === '' ? null : <DockButton className="mobile-notes-filter-clear" label="Clear the filter" icon="fa-xmark" onTap={() => setNotesFilter('')} />}
-    </div>
-  )
 }
 
 /** How many cards the grid of pinned notes has beside each other. */
@@ -212,20 +184,103 @@ function NoteActions({ id, title, inTrash }: { id: string; title: string; inTras
   )
 }
 
+/**
+ * What the lists are narrowed to, on the dock's bar as the Dashboard's has how
+ * the pool was built: the words and the dates, or the list's own name while
+ * there are none. A tap puts the field for the words in its place, a hold
+ * takes the whole filter off.
+ */
+function FilterBar() {
+  const { list, section, filter, dates } = useNotes()
+  const [writing, setWriting] = useState(false)
+  if (writing) return <DockBar><FilterField filter={filter} onClose={() => setWriting(false)} /></DockBar>
+  const words = filter.trim()
+  const named = [
+    words && `"${words.replaceAll('"', '')}"`,
+    FILTER_MONTHS.filter((month) => dates.months.has(month)).map((month) => MONTH_NAMES[month - 1]).join(', '),
+    filterYears().filter((year) => dates.years.has(year)).map(nameOfYear).join(', '),
+  ].filter(Boolean).join(' | ')
+  const text = named || nameOfSection(section)
+  return (
+    <DockBar>
+      <div
+        role="button"
+        className="options-curve-cell options-curve-display soundkeeper-dock-line ui-btn"
+        aria-label={`${text}: tap to filter${named ? ', hold to show all notes' : ''}`}
+        data-secondary-press="action"
+        onClick={() => setWriting(true)}
+        onPointerDown={(event) => armPressHold(event.nativeEvent, clearNotesFilter)}
+        onContextMenu={(event) => holdOnSecondaryPress(event, clearNotesFilter)}
+      >
+        <span>{`${text}${list?.section === section ? ` (${list.notes.length})` : ''}`}</span>
+      </div>
+    </DockBar>
+  )
+}
+
+/** The list follows it as it is typed into, and keeps to it when it is left; Escape empties it. */
+function FilterField({ filter, onClose }: { filter: string; onClose: () => void }) {
+  const input = useRef<HTMLInputElement | null>(null)
+  useLeaveFieldOnPressOutside(input)
+  useEffect(() => { input.current?.focus() }, [])
+  return (
+    <input
+      ref={input}
+      className="options-curve-cell options-curve-field soundkeeper-dock-field"
+      type="text"
+      value={filter}
+      placeholder="Filter notes..."
+      aria-label="Filter notes"
+      enterKeyHint="done"
+      spellCheck={false}
+      autoComplete="off"
+      autoCapitalize="off"
+      onChange={(event) => setNotesFilter(event.currentTarget.value)}
+      onBlur={onClose}
+      onKeyDown={(event) => {
+        if (event.key !== 'Enter' && event.key !== 'Escape') return
+        event.preventDefault()
+        if (event.key === 'Escape') setNotesFilter('')
+        event.currentTarget.blur()
+      }}
+    />
+  )
+}
+
+const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+const nameOfYear = (year: FilterYear): string => (year === 'older' ? 'Older' : `${year}`)
+
+/** The desktop's date filter. A tap adds a button or takes it out, a hold chooses it alone, as with the sets of songs. */
+function DateButtons<Value extends FilterYear>({ values, chosen, name, label, className, onChange }: { values: readonly Value[]; chosen: ReadonlySet<FilterYear>; name: (value: Value) => string; label: (value: Value) => string; className: string; onChange: (chosen: Set<Value>) => void }) {
+  return (
+    <div className={className} role="group">
+      {values.map((value) => (
+        <TapHoldButton
+          key={value}
+          hold="confirm"
+          active={chosen.has(value)}
+          label={`Notes of ${label(value)}. Hold: these alone`}
+          onTap={() => onChange(new Set(values.filter((one) => chosen.has(one) !== (one === value))))}
+          onHold={() => onChange(new Set([value]))}
+        >
+          <span>{name(value)}</span>
+        </TapHoldButton>
+      ))}
+    </div>
+  )
+}
+
 /** `onNewNote`: one was made and is open. */
 export function NotesListDock({ onNewNote }: { onNewNote: () => void }) {
-  const { list, section } = useNotes()
+  const { dates } = useNotes()
   return (
     <div className="options-curve-rows options-dock-rows mobile-notes-dock">
       <NotesListNotice />
-      <div className="options-curve-row preset-dock-row mobile-notes-dock-row is-notes">
-        <div className="options-curve-cell options-curve-display options-dock-entry-name has-suffix">
-          <span className="options-dock-entry-title">{nameOfSection(section)}</span>
-          <span className="options-dock-entry-suffix">{list?.section === section ? ` (${list.notes.length})` : ''}</span>
-        </div>
+      <FilterBar />
+      <div className="options-curve-row preset-dock-row mobile-notes-dock-row">
+        <DateButtons className="mobile-notes-months" values={FILTER_MONTHS} chosen={dates.months} name={String} label={(month) => MONTH_NAMES[month - 1]} onChange={(months) => setNotesDates({ months })} />
+        <DateButtons className="mobile-notes-years" values={filterYears()} chosen={dates.years} name={nameOfYear} label={(year) => (year === 'older' ? 'older years' : `${year}`)} onChange={(years) => setNotesDates({ years })} />
         <DockButton className="mobile-notes-new" label="New note" icon="fa-plus" onTap={() => { void createNote().then((made) => { if (made) onNewNote() }) }} />
-        <BlankButton className="mobile-dock-second-spare" />
-        <BlankButton className="mobile-dock-spare" />
       </div>
     </div>
   )

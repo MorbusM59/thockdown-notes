@@ -56,8 +56,9 @@ await runPhoneNotesCheck(5431, async ({ page, keyboardSwitch, check, settle, sho
   await page.evaluate(async () => { const { loadVisualizerFont, saveVisualizerFont } = await import('/src/visualizerStore.ts'); saveVisualizerFont({ ...loadVisualizerFont(), sizePx: 10 }) })
   await addNotes()
 
-  // ---- A filter in the page ----
-  await page.locator('[aria-label="Filter notes"]').tap()
+  // ---- The notes' filter, in the dock's context bar ----
+  const notesFilter = page.locator('.mobile-notes-dock .soundkeeper-dock-line')
+  await notesFilter.tap()
   await isUp('notes filter')
   await type('shoo')
   await key('Backspace')
@@ -85,14 +86,14 @@ await runPhoneNotesCheck(5431, async ({ page, keyboardSwitch, check, settle, sho
   await key('Backspace')
   await key('Enter')
   await isGone('Enter')
-  check('Enter keeps the filter', await page.locator('[aria-label="Filter notes"]').inputValue() === 'book')
+  check('Enter keeps the filter', (await notesFilter.textContent()).startsWith('"book"'))
 
   // ---- A press outside ends on what it was aimed at ----
-  await page.locator('[aria-label="Filter notes"]').tap()
+  await notesFilter.tap()
   await isUp('again')
   await tab('Library').tap()
   await isGone('a press on the tab bar')
-  check('and the button it was on has acted', await page.locator('[aria-label="Filter notes"]:visible').count() === 0)
+  check('and the button it was on has acted', await page.locator('.mobile-notes-months').count() === 0)
   await tab('Notes').tap()
   await settle(300)
   check('the dock the keys stood in is whole again', await page.locator('.mobile-notes-dock .mobile-notes-new').evaluate((button) => {

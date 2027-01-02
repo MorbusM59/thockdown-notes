@@ -440,7 +440,10 @@ the common operations to their number of calls.
 - THE LIST is filtered from memory (`packages/notes/store/noteIndex.ts`), last edited first;
   it stands still while a note from it is open. A note is called by its first line, and has
   no other name. Without archive, timeline and snapshots, on purpose (Joe, 2026-12-31): the
-  filter takes the archive's place, and lasting undo the timeline's.
+  filter takes the archive's place, and lasting undo the timeline's. The filter is one for all
+  sections: words, in the dock's context bar as the Dashboard's pool line is (a tap puts the
+  field there, a hold takes the filter off), and the desktop's months and years below it
+  (`packages/notes/list/dateFilter.ts`).
 - SAVING: 350 ms after an edit, at the latest a second after the first one while typing goes on, and when the note or the app is left. A
   text the database did not take is kept while the app runs and tried again, when the app or
   the note is left at the latest. `noteLoss.test.ts` edits, refuses writes and closes the app at

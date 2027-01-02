@@ -1,15 +1,6 @@
 import type React from 'react'
 
-export const FILTER_MONTHS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12] as const
-
-const currentYear = new Date().getFullYear()
-const earliestFilterYear = currentYear - 4
-export const FILTER_YEARS = ['older', earliestFilterYear, earliestFilterYear + 1, earliestFilterYear + 2, earliestFilterYear + 3, currentYear] as const
-
-export const CLEAR_YEARS_SIGNAL = 'clear-all' as const
-
-export type YearValue = number | 'older' | typeof CLEAR_YEARS_SIGNAL
-
+/** Choosing with a mouse among the date filter's buttons (@thockdown/notes/list/dateFilter), as files are in a file manager. */
 export function handleMultiSelect<T>(
   value: T,
   event: React.MouseEvent,
