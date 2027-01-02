@@ -1,7 +1,7 @@
 /**
  * The keys a speed reading session is worked with
  * (`speedReadingSession.ts`), on the desktop and on the phone's connected keyboard: Space or Down holds
- * it (which stops what reads by itself, and reads on in what does not), Up goes back, Left and Right change the pace.
+ * it (which stops what goes on by itself, and reads on in what does not), Up goes back, Left and Right change the pace.
  *
  * ## Which keys it takes
  * Its own keys are taken in the window's CAPTURE phase, before the editor or

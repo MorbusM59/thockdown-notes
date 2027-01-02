@@ -29,7 +29,7 @@ import type { NoteTab } from './mobileTabList'
 import { SINGLE_FILES, shownFolderOf, type NoteEntry, type NoteGroup } from './noteLibrary'
 import { sayWhen } from './libraryFolder'
 import { CHIP, DockButton, NotesNotice } from './noteDock'
-import { addNoteFiles, addNoteFolder, changePace, closeNote, copyable, copyToNotes, goToLine, hasChapters, noteOf, openNote, removeNoteGroup, restoreVersion, sendToLibrary, setEditorFont, setOpenNoteGroup, setPaged, setReaderFont, setSpeedRowWidth, showVersion, stepChapter, turnPage, useBesideOpen, useLibraryGroups, useNotes, useOpenVersions, writeIn } from './noteStore'
+import { addNoteFiles, addNoteFolder, changePace, closeNote, copyable, copyToNotes, goBackInWords, goToLine, hasChapters, noteOf, openNote, playWords, removeNoteGroup, restoreVersion, sendToLibrary, setEditorFont, setOpenNoteGroup, setPaged, setReaderFont, setSpeedRowWidth, showVersion, stepChapter, turnPage, useBesideOpen, useLibraryGroups, useNotes, useOpenVersions, writeIn } from './noteStore'
 
 // ---- The list ----
 
@@ -245,7 +245,7 @@ export function DocumentVersions({ onPick, onRestored }: { onPick: () => void; o
   )
 }
 
-/** Words per minute | time left, in the context bar while a note is speed read. */
+/** Words per minute | time left. */
 function PaceReadout({ mode }: { mode: NoteTab }) {
   const display = useSyncExternalStore(subscribeSpeedReadingDisplay, getSpeedReadingDisplay)
   const settings = getSpeedReadingSettings()
@@ -256,13 +256,31 @@ function PaceReadout({ mode }: { mode: NoteTab }) {
   )
 }
 
-/** Slower or faster: a step at the press, and on from there while held. */
-function PaceButton({ direction, className }: { direction: 1 | -1; className: string }) {
-  const end = () => changePace(null)
-  useEffect(() => () => changePace(null), [])
+/** The context bar while a note is speed read: its pace, and over the words in boxes, which stand until they are played, what has them go back and on. */
+function SpeedReadingBar({ mode }: { mode: NoteTab }) {
+  const playing = useSyncExternalStore(subscribeSpeedReadingDisplay, () => getSpeedReadingDisplay()?.playing ?? false)
+  if (mode !== 'editor') return <DockBar><PaceReadout mode={mode} /></DockBar>
   return (
-    <button type="button" className={`${CHIP} ${className}`} aria-label={direction === 1 ? 'Faster' : 'Slower'} onPointerDown={() => changePace(direction)} onPointerUp={end} onPointerCancel={end} onPointerLeave={onPressLeave(end)}>
-      <span className={`fa-solid ${direction === 1 ? 'fa-plus' : 'fa-minus'}`} aria-hidden="true" />
+    <DockBar>
+      <PressButton className="mobile-reader-bar-button" label="Words before" icon="fa-backward" start={startGoingBack} end={endGoingBack} />
+      <PaceReadout mode={mode} />
+      <DockButton className="mobile-reader-bar-button" label="Play" icon="fa-play" active={playing} onTap={() => playWords(!playing)} />
+    </DockBar>
+  )
+}
+
+const startGoingBack = () => goBackInWords(true)
+const endGoingBack = () => goBackInWords(false)
+const slower = () => changePace(-1)
+const faster = () => changePace(1)
+const keepPace = () => changePace(null)
+
+/** A step at the press, and on from there while held: `start` and `end`, which stay the same functions. */
+function PressButton({ className, label, icon, start, end }: { className: string; label: string; icon: string; start: () => void; end: () => void }) {
+  useEffect(() => end, [end])
+  return (
+    <button type="button" className={`${CHIP} ${className}`} aria-label={label} onPointerDown={start} onPointerUp={end} onPointerCancel={end} onPointerLeave={onPressLeave(end)}>
+      <span className={`fa-solid ${icon}`} aria-hidden="true" />
     </button>
   )
 }
@@ -368,14 +386,14 @@ export function ReaderDock({ mode, onSpeedReading, fullScreen, onFullScreenToggl
   return (
     <div className="mobile-reader-dock">
       <NotesNotice />
-      <DockBar>{speedReading ? <PaceReadout mode={mode} /> : <ChapterBar contentsOpen={contentsOpen} onContentsToggle={onContentsToggle} />}</DockBar>
+      {speedReading ? <SpeedReadingBar mode={mode} /> : <DockBar><ChapterBar contentsOpen={contentsOpen} onContentsToggle={onContentsToggle} /></DockBar>}
       {!fontOpen ? null : mode === 'editor' ? <EditorFontControls /> : <div className="mobile-reader-font"><FontControls {...readerFontControls(font, setReaderFont, DEFAULT_READER_FONT.sizePx)} /></div>}
       {speedReading && mode === 'editor' ? <RowWidthSlider /> : null}
       <div className="mobile-reader-dock-row is-reader">
         <SpeedReadingButtons mode={speedReading ? mode : null} onSpeedReading={onSpeedReading} />
-        {speedReading ? <PaceButton direction={-1} className="mobile-reader-previous" /> : <StepButton direction={-1} to={previous} pages={paged ? { more: pageEdges?.hasPrevious ?? false } : null} />}
+        {speedReading ? <PressButton className="mobile-reader-previous" label="Slower" icon="fa-minus" start={slower} end={keepPace} /> : <StepButton direction={-1} to={previous} pages={paged ? { more: pageEdges?.hasPrevious ?? false } : null} />}
         <DockButton className="mobile-reader-font-button" label={mode === 'editor' ? 'Editor font' : 'Reader font'} icon="fa-font" active={fontOpen} onTap={onFontToggle} />
-        {speedReading ? <PaceButton direction={1} className="mobile-reader-next" /> : <StepButton direction={1} to={next} pages={paged ? { more: pageEdges?.hasNext ?? false } : null} />}
+        {speedReading ? <PressButton className="mobile-reader-next" label="Faster" icon="fa-plus" start={faster} end={keepPace} /> : <StepButton direction={1} to={next} pages={paged ? { more: pageEdges?.hasNext ?? false } : null} />}
         <FullScreenButton fullScreen={fullScreen} onFullScreenToggle={onFullScreenToggle} onLandscape={onLandscape} />
         {/* Speed reading has no pages. */}
         <DockButton className="mobile-reader-paged" label="Page by page" icon="fa-book-open" active={paged} dimmed={speedReading} onTap={() => { if (!speedReading) setPaged(!paged) }} />

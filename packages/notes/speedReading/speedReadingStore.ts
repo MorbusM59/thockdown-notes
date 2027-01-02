@@ -57,6 +57,8 @@ export interface SpeedReadingDisplay {
    * to its last chunk, in the render view until its last line is in view.
    */
   secondsLeft: number
+  /** Reading goes on by itself. */
+  playing: boolean
   /** Null in the render view, which shows the page itself. */
   row: SpeedReadingRow | null
 }

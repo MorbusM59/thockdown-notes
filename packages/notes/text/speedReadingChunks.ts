@@ -171,6 +171,29 @@ export function nextChunk(text: string, from: number, width: number): SpeedReadi
 }
 
 /**
+ * Where each chunk before the one at `before` begins, in order, back to the
+ * start of the nearest line with words ahead of it: reading BACK from a place nobody read up
+ * to. Chunks are only defined forwards, so they are taken from a line's start,
+ * where one always begins. Empty at the note's first word.
+ */
+export function chunkStartsBefore(text: string, before: number, width: number): number[] {
+  let lineStart = before
+  while (lineStart > 0) {
+    // The line `before` is in, and then the lines above it, one by one.
+    lineStart = lineStart === before && text[before - 1] !== '\n' ? text.lastIndexOf('\n', before - 1) + 1 : text.lastIndexOf('\n', lineStart - 2) + 1
+    const starts: number[] = []
+    let hasWords = false
+    for (let chunk = nextChunk(text, lineStart, width); chunk && chunk.start < before; chunk = nextChunk(text, chunk.end, width)) {
+      if (!hasWords && chunk.words === 0) continue
+      hasWords = true
+      starts.push(chunk.start)
+    }
+    if (hasWords) return starts
+  }
+  return []
+}
+
+/**
  * How many words reading on from `from` would show: the words of every chunk
  * `nextChunk` would return from there, counted without building one. One
  * pass over the source, so a session pays for it once rather than per chunk

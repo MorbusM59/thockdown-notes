@@ -132,21 +132,34 @@ await runPhoneNotesCheck(5393, async ({ page, check, settle, shot, button, start
     }
     return rows
   }
-  check('they go on by themselves', (await rowsFor(5000)).length > 4)
+  check('they stand until they are played', (await rowsFor(1500)).length === 1 && await button('Play').getAttribute('aria-pressed') === 'false')
+  const ends = await page.evaluate(() => ['.mobile-reader-bar-button[aria-label="Words before"]', '.mobile-reader-line', '.mobile-reader-bar-button[aria-label="Play"]'].map((at) => { const { left, width, height } = document.querySelector(at).getBoundingClientRect(); return { left, width, height } }))
+  check('back and play are a sixth of the context bar at its ends', ends[0].left < ends[1].left && ends[1].left < ends[2].left && ends[0].width === ends[2].width && Math.abs(ends[0].width - 60) < 8 && ends[0].height === ends[1].height, JSON.stringify(ends))
+  await button('Play').tap()
+  check('played they go on by themselves', (await rowsFor(5000)).length > 4 && await button('Play').getAttribute('aria-pressed') === 'true')
   const held = drag({ x: 250, y: 300 }, { x: 250, y: 300 }, { steps: 1, restMs: 4500 })
   await settle(1800)
   const heldRows = await rowsFor(2000)
   await held
   check('a finger held stops them', heldRows.length === 1, heldRows.join(' | '))
   check('and lifted lets them go on', (await rowsFor(4000)).length > 2)
-  const ahead = (await rowsFor(1500)).at(-1)
+  const placeOfRow = (words) => placeOf(words, pageAt.text)
+  await button('Words before').tap()
+  const wentBack = await rowsFor(1500)
+  check('back stops them', wentBack.length === 1 && await button('Play').getAttribute('aria-pressed') === 'false', wentBack.join(' | '))
+  const backBox = await button('Words before').boundingBox()
+  const onBack = { x: backBox.x + backBox.width / 2, y: backBox.y + backBox.height / 2 }
+  const goingBack = drag(onBack, onBack, { steps: 1, restMs: 5000 })
+  const backwards = (await rowsFor(4500)).filter(Boolean)
+  await goingBack
+  check('and held goes on backwards, past where they began', backwards.length > 3 && placeOfRow(backwards.at(-1)) < placeOfRow(backwards[0]) && (await rowsFor(1500)).length === 1, backwards.join(' | '))
+  await page.touchscreen.tap(250, 300)
+  await settle(200)
+  const ahead = await row.textContent()
   await page.touchscreen.tap(40, 300)
   await settle(100)
   const back = await row.textContent()
   check('a tap on the left shows the words before', placeOf(back, pageAt.text) < placeOf(ahead, pageAt.text), `${ahead} | ${back}`)
-  /** Stopped by a connected keyboard's key, for what is looked at on words that stand. */
-  const stop = async () => { await page.keyboard.down('Space'); await settle(1500) }
-  await stop()
   const stopped = await row.textContent()
 
   /** The row, in boxes of the grid. */
@@ -186,19 +199,19 @@ await runPhoneNotesCheck(5393, async ({ page, check, settle, shot, button, start
   // A connected keyboard, which must not reach the note behind the words.
   const before2 = await page.evaluate(async () => (await import('/src/noteStore.ts')).readNoteText())
   const shown = await row.textContent()
-  await settle(600)
-  const stood = await row.textContent()
+  await page.keyboard.press('Space')
+  await settle(200)
+  const spaced = await row.textContent()
   await page.keyboard.press('ArrowUp')
   await settle(200)
   const upped = await row.textContent()
   await page.keyboard.press('x')
   await page.keyboard.press('Control+v')
   await page.keyboard.press('Backspace')
-  check('a keyboard stops them and goes back, and types nothing', stood === shown && placeOf(upped, pageAt.text) < placeOf(shown, pageAt.text) && await page.evaluate(async () => (await import('/src/noteStore.ts')).readNoteText()) === before2, `${shown} | ${stood} | ${upped}`)
+  check('a keyboard reads on and back, and types nothing', spaced !== shown && upped === shown && await page.evaluate(async () => (await import('/src/noteStore.ts')).readNoteText()) === before2, `${shown} | ${spaced} | ${upped}`)
 
   // To the gliding page and back, by the tabs.
   const words = await row.textContent()
-  await page.keyboard.up('Space')
   await toMode('Reader')
   await scroller.waitFor()
   await settle(900)
@@ -225,12 +238,11 @@ await runPhoneNotesCheck(5393, async ({ page, check, settle, shot, button, start
   await button('Speed reading').tap()
   await row.waitFor()
   await settle(700)
-  await settle(1500)
-  await stop()
+  await page.touchscreen.tap(250, 300)
+  await settle(200)
   // And in the Editor there, the caret after the last words.
   const last = await row.textContent()
   await button('Words in boxes').tap()
-  await page.keyboard.up('Space')
   await settle(700)
   await shot('25-boxes-end')
   const end = await page.evaluate(async () => {
@@ -249,7 +261,9 @@ await runPhoneNotesCheck(5393, async ({ page, check, settle, shot, button, start
   await button('Full screen').tap()
   await settle(900)
   check('full screen shows the boxes alone', !(await page.locator('.mobile-reader-dock').isVisible()) && await row.isVisible() && !(await tab('Notes').isVisible()))
-  check('and they go on there', (await rowsFor(3000)).length > 1)
+  await page.touchscreen.tap(250, 300)
+  await settle(200)
+  check('and a tap still reads on', await row.textContent() !== resumed)
   await shot('26-boxes-full')
   await start()
   await toMode('Reader')

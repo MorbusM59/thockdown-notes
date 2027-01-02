@@ -11,9 +11,10 @@
  *   (`../text/speedReadingChunks.ts`). A press shows the next chunk at once;
  *   holding it carries on at the reader's words per minute, eased in on the
  *   same curve -- the way a held page key steps once and then travels.
- *   `back` goes back a chunk. Started to read BY ITSELF (`byItself`, the
- *   phone's), it is eased in at once and runs on, and holding it eases it to a
- *   stop as it does the page.
+ *   `back` goes back a chunk. It can also PLAY (`play`, the phone's, which is
+ *   read with the hands off it): eased in, it goes on by itself, and holding
+ *   it eases it to a stop as it does the page. `startBack` goes back a chunk
+ *   and, until `endBack`, on backwards at the same pace.
  * - **The pace** goes up and down in steps of five: a tap is one step, a hold
  *   accelerates on the same press-and-hold curve the music player's volume
  *   uses (`packages/interaction/holdToAdjust.ts`).
@@ -23,15 +24,15 @@
  * `MobileEditor.tsx`).
  *
  * One `requestAnimationFrame` loop drives everything that moves, and it runs
- * only while something does: always where reading runs by itself, and otherwise
- * only while the session is held or the pace is changing.
+ * only while something does: always in the render view, and in the edit view
+ * only while it plays, is held or goes back, or the pace is changing.
  */
 import { buildHoldRampPlan, holdFullTravelSec, quantizeHoldTravel, sampleHoldTravel, type HoldRampPlan } from '@thockdown/interaction/holdToAdjust'
 import { borrowAutoScrollBehavior } from '@thockdown/interaction/scrollBehaviorLock'
 import { writeScrollTop } from '@thockdown/interaction/scrollWrites'
 import { cancelSmoothScroll, isSmoothScrollActive } from '@thockdown/interaction/smoothScrollRegistry'
 import { RESTING, stepSpeedEnvelope, type SpeedCurve, type SpeedEnvelopeState } from './speedEnvelope'
-import { nextChunk, wordStartAt } from '../text/speedReadingChunks'
+import { chunkStartsBefore, nextChunk, wordStartAt } from '../text/speedReadingChunks'
 import { EditPacer } from './speedReadingPace'
 import {
   clampWpm,
@@ -44,7 +45,7 @@ import {
 import { commitSpeedReadingSettings, getSpeedReadingSettings, setSpeedReadingDisplay } from './speedReadingStore'
 
 export type SpeedReadingSessionTarget =
-  | { view: 'edit'; text: string; from: number; byItself?: boolean }
+  | { view: 'edit'; text: string; from: number }
   | {
     view: 'render'
     scroller: HTMLElement
@@ -59,6 +60,11 @@ export interface SpeedReadingSession {
   release: () => void
   /** The edit view's chunk before this one. */
   back: () => void
+  /** Has the edit view's row go on by itself, or stand. */
+  play: (on: boolean) => void
+  /** To the words before at once, also those before where the session began, and on backwards until `endBack`. What plays stops. */
+  startBack: () => void
+  endBack: () => void
   /** The edit view's row has room for `roomInRow` letters now, or the reader's row width has changed: the words on show are cut to it from the same first word. */
   refit: (roomInRow: number) => void
   /** One step slower (-1) or faster (1) at once, and on from there until `endPaceChange`. */
@@ -251,6 +257,9 @@ export function startSpeedReadingSession(
 
   let envelope: SpeedEnvelopeState = RESTING
   let held = false
+  /** Reading goes on unless it is held, rather than only while it is: the page always, the row once it is played. */
+  let playing = target.view === 'render'
+  let goingBack = false
   let wpmHold: { direction: -1 | 1; from: number; plan: HoldRampPlan | null; startMs: number } | null = null
   let rafId: number | null = null
   let lastFrameMs: number | null = null
@@ -264,6 +273,7 @@ export function startSpeedReadingSession(
     setSpeedReadingDisplay({
       wpm,
       secondsLeft: Math.round(secondsLeft),
+      playing,
       row: pacer ? { text: pacer.current.text, widthBoxes } : null,
     })
   }
@@ -277,13 +287,51 @@ export function startSpeedReadingSession(
     return true
   }
 
-  const back = () => {
-    if (!pacer) return
+  /** To the chunk before; `beyondStart`, also to those before the one the session began with. */
+  const stepBack = (beyondStart: boolean): boolean => {
+    if (!pacer || target.view !== 'edit') return false
+    if (history.length === 0 && beyondStart) history.push(...chunkStartsBefore(target.text, pacer.current.start, widthBoxes))
     const start = history.pop()
-    if (start === undefined) return
-    pacer.back(start)
+    if (start === undefined) return false
+    const chunk = nextChunk(target.text, start, widthBoxes)
+    // A session may begin inside what is a chunk from the line's start on: reading on from that one, the chunks are its own.
+    if (chunk && chunk.end > pacer.current.start) pacer = new EditPacer(target.text, chunk, widthBoxes)
+    else pacer.back(start)
+    publish()
+    return true
+  }
+
+  const play = (on: boolean) => {
+    if (ended || !pacer || playing === on) return
+    playing = on
+    goingBack = false
+    envelope = RESTING
     timeCredit = 0
     publish()
+    ensureFrames()
+  }
+
+  const back = () => {
+    play(false)
+    stepBack(false)
+  }
+
+  const startBack = () => {
+    if (ended || !pacer) return
+    play(false)
+    // A tap is to show words, and not the pause between two lines.
+    while (stepBack(true) && pacer.current.words === 0) { /* one further */ }
+    goingBack = true
+    envelope = RESTING
+    timeCredit = 0
+    ensureFrames()
+  }
+
+  const endBack = () => {
+    if (!goingBack) return
+    goingBack = false
+    envelope = RESTING
+    timeCredit = 0
   }
 
   const refit = (room: number) => {
@@ -296,9 +344,7 @@ export function startSpeedReadingSession(
     publish()
   }
 
-  /** Reading goes on unless it is held, rather than only while it is. */
-  const runsByItself = target.view === 'render' || target.byItself === true
-  const needsFrames = () => runsByItself || held || wpmHold !== null
+  const needsFrames = () => playing || held || goingBack || wpmHold !== null
 
   const frame = (nowMs: number) => {
     rafId = null
@@ -317,8 +363,8 @@ export function startSpeedReadingSession(
       }
     }
 
-    if (target.view === 'edit' && (runsByItself || held)) {
-      const step = stepSpeedEnvelope(curve(), envelope, runsByItself && held ? 0 : 1, dtSec)
+    if (target.view === 'edit' && (playing || held || goingBack)) {
+      const step = stepSpeedEnvelope(curve(), envelope, goingBack || playing !== held ? 1 : 0, dtSec)
       envelope = step.state
       timeCredit += step.fullPaceSec
       const { fixationMs } = getSpeedReadingSettings()
@@ -326,8 +372,10 @@ export function startSpeedReadingSession(
         const duration = pacer.durationSec(wpm, fixationMs)
         if (timeCredit < duration) break
         timeCredit -= duration
-        if (!advance()) {
+        if (!(goingBack ? stepBack(true) : advance())) {
           timeCredit = 0
+          // At the note's end it no longer plays.
+          play(false)
           break
         }
       }
@@ -395,7 +443,7 @@ export function startSpeedReadingSession(
   const hold = () => {
     if (held || ended) return
     held = true
-    if (!runsByItself) {
+    if (!playing) {
       envelope = RESTING
       timeCredit = 0
       advance()
@@ -405,7 +453,7 @@ export function startSpeedReadingSession(
 
   const release = () => {
     held = false
-    if (!runsByItself) timeCredit = 0
+    if (!playing) timeCredit = 0
   }
 
   const startPaceChange = (direction: -1 | 1) => {
@@ -446,5 +494,5 @@ export function startSpeedReadingSession(
 
   publish()
   ensureFrames()
-  return { hold, release, back, startPaceChange, endPaceChange, refit, leave, end }
+  return { hold, release, play, back, startBack, endBack, startPaceChange, endPaceChange, refit, leave, end }
 }

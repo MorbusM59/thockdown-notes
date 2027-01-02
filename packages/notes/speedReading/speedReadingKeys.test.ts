@@ -7,7 +7,7 @@ function fakeSession() {
   const calls: string[] = []
   const log = (name: string) => (...args: unknown[]) => { calls.push([name, ...args].join(' ')) }
   const session: SpeedReadingSession = {
-    hold: log('hold'), release: log('release'), back: log('back'), startPaceChange: log('pace'),
+    hold: log('hold'), release: log('release'), play: log('play'), back: log('back'), startBack: log('startBack'), endBack: log('endBack'), startPaceChange: log('pace'),
     endPaceChange: log('paceEnd'), leave: log('leave'), end: log('end'), refit: log('refit'),
   }
   return { session, calls }

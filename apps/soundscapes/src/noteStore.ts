@@ -1260,6 +1260,10 @@ export interface NotePage {
   turn?: (direction: 1 | -1) => void
   /** Speed reading goes one step slower (-1) or faster (1), and on until `null`. */
   changePace?: (direction: 1 | -1 | null) => void
+  /** Speed reading goes on by itself, or stands. The Editor's alone, as is the next. */
+  play?: (on: boolean) => void
+  /** Speed reading goes to the words before, and on backwards until `false`. */
+  goBack?: (on: boolean) => void
 }
 
 let page: NotePage | null = null
@@ -1310,6 +1314,8 @@ export function setSpeedRowRoom(speedRowRoom: number): void {
 }
 
 export const changePace = (direction: 1 | -1 | null): void => page?.changePace?.(direction)
+export const playWords = (on: boolean): void => page?.play?.(on)
+export const goBackInWords = (on: boolean): void => page?.goBack?.(on)
 
 export const setPaged = (paged: boolean): void => publish({ paged })
 

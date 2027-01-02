@@ -226,3 +226,54 @@ describe('the row given another width', () => {
     session.end()
   })
 })
+
+describe('played and taken back', () => {
+  const rows = (ms: number) => {
+    const seen = [getSpeedReadingDisplay()!.row!.text]
+    runFor(ms, () => {
+      const row = getSpeedReadingDisplay()!.row!.text
+      if (row !== seen.at(-1)) seen.push(row)
+    })
+    return seen
+  }
+
+  it('stands until it is played, and stops at the note\'s end', () => {
+    setSpeedReadingSettings({ ...DEFAULT_SPEED_READING_SETTINGS, editWpm: 300, rowWidth: 12 })
+    const session = startSpeedReadingSession({ view: 'edit', text: 'one two, three four, five six.', from: 0 }, { onLeave: () => {} })!
+    expect(rows(3000)).toEqual(['one two,'])
+    session.play(true)
+    expect(getSpeedReadingDisplay()!.playing).toBe(true)
+    expect(rows(10_000)).toEqual(['one two,', 'three four,', 'five six.'])
+    expect(getSpeedReadingDisplay()!.playing).toBe(false)
+    session.end()
+  })
+
+  it('goes back past where it began, a row at once and on while held, and forward again by the same rows', () => {
+    setSpeedReadingSettings({ ...DEFAULT_SPEED_READING_SETTINGS, editWpm: 300, rowWidth: 12 })
+    const text = '# Title\n\none two, three four, five six.\n\nseven eight'
+    const session = startSpeedReadingSession({ view: 'edit', text, from: text.indexOf('seven') }, { onLeave: () => {} })!
+    session.play(true)
+    session.startBack()
+    session.endBack()
+    expect(getSpeedReadingDisplay()!.playing).toBe(false)
+    // The pause between the lines is passed over by the tap.
+    expect(rows(3000)).toEqual(['five six.'])
+    session.startBack()
+    expect(rows(10_000)).toEqual(['three four,', 'one two,', '', 'Title'])
+    session.endBack()
+    session.play(true)
+    expect(rows(20_000)).toEqual(['Title', '', 'one two,', 'three four,', 'five six.', '', 'seven eight'])
+    session.end()
+  })
+
+  it('goes on without a word twice from a row it began inside of', () => {
+    setSpeedReadingSettings({ ...DEFAULT_SPEED_READING_SETTINGS, editWpm: 300, rowWidth: 12 })
+    const text = 'aaa bbb ccc ddd eee fff'
+    const session = startSpeedReadingSession({ view: 'edit', text, from: text.indexOf('bbb') }, { onLeave: () => {} })!
+    session.startBack()
+    session.endBack()
+    session.play(true)
+    expect(rows(10_000).join(' ')).toBe(text)
+    session.end()
+  })
+})

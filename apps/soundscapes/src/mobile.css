@@ -916,6 +916,17 @@ html[data-beat-pane] .visualizer-page > .editor-beat-pane.has-grid {
   touch-action: none;
 }
 
+/* Back and play, at the ends of the context bar: each as wide as a section bar's button. */
+.notes-sidebar .soundkeeper-dock-bar > .sidebar-section-row > .mobile-reader-bar-button {
+  flex:           0 0 calc((100% - 5 * var(--toolbar-options-gap)) / 6);
+  height:         var(--section-row-height);
+  pointer-events: auto;
+}
+
+/* On the side the bar is half as wide, so the pace leaves them more of it. */
+.notes-sidebar.is-landscape .soundkeeper-dock-bar > .sidebar-section-row > .mobile-reader-bar-button { flex-basis: 20%; }
+.notes-sidebar.is-landscape .mobile-reader-bar-button + .mobile-reader-line { padding: 0; }
+
 /* A table or code block wider than the page is panned sideways by the
    browser; up and down stays the page's (sidewaysBox.ts). */
 .mobile-app-shell .mobile-reader :is(.markdown-table-box, pre),
