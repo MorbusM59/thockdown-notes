@@ -335,6 +335,77 @@ describe('a note', () => {
     expect(app.store.readNotes().open).toBeNull()
   })
 
+  /** Two versions of one note in the Library, the later its text now. */
+  const sentTwice = async () => {
+    const app = await startApp()
+    const id = await app.make('one')
+    const send = async () => {
+      let isDone = false
+      void app.store.sendToLibrary(id).then(() => { isDone = true })
+      while (!isDone) {
+        await app.worker()
+        await new Promise((resolve) => { turn(resolve) })
+      }
+    }
+    const view = await app.open(id)
+    await send()
+    type(view, ' two')
+    await send()
+    app.store.showShelf('library')
+    await app.worker()
+    const document = noteGroups(app.store.readNotes().library).flatMap(({ notes }) => notes).find(({ sent }) => sent)!
+    return { app, id, document }
+  }
+
+  it('opened while a version of it is restored is shown as it was restored', async () => {
+    const { app, id, document } = await sentTwice()
+    app.store.openNote(document.id)
+    const first = versionsOf(app.store.readNotes().library, document).find(({ number }) => number === 1)!
+    let isDone = false
+    void app.store.restoreVersion(first).then(() => { isDone = true })
+    await settle()
+    app.store.showShelf('notes')
+    app.store.openNote(id)
+    while (!isDone) {
+      await app.worker(1)
+      await new Promise((resolve) => { turn(resolve) })
+    }
+    await app.worker()
+    expect(await app.stored(id)).toBe('one')
+    expect(app.store.readNotes().open?.id).toBe(id)
+    expect(app.store.readNoteText()).toBe('one')
+  })
+
+  it('is the one written in from its document, known to be there or not', async () => {
+    const { id, document } = await sentTwice()
+    HeldWorker.current.terminate()
+    const again = await startApp()
+    again.store.showShelf('library')
+    // Not read yet.
+    expect(again.store.readNotes().sentNotes.size).toBe(0)
+    const shown = again.store.writeIn(document, () => true)
+    await again.worker()
+    await again.worker()
+    expect(await shown).toBe(true)
+    expect(again.store.readNotes().open?.id).toBe(id)
+  })
+
+  it('new and empty is not made twice by a second tap', async () => {
+    const app = await startApp()
+    const first = app.store.createNote()
+    await app.worker(1)
+    expect(await first).toBe(true)
+    expect(app.store.readNotes().open?.status).toBe('loading')
+    const id = app.store.readNotes().open?.id
+    const second = app.store.createNote()
+    await app.worker()
+    expect(await second).toBe(true)
+    expect(app.store.readNotes().open?.id).toBe(id)
+    app.store.refreshNotes()
+    await app.worker()
+    expect(app.store.readNotes().list?.notes.length ?? 1).toBe(1)
+  })
+
   for (const refusals of [false, true]) {
     it(`undoes only to texts it had, however it was edited, saved, sent, restored and closed${refusals ? ', and with writes refused' : ''}`, async () => {
       for (let seed = 1; seed <= SEEDS; seed += 1) {

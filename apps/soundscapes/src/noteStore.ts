@@ -513,21 +513,36 @@ const copying = new Set<string>()
 /**
  * A text of the Library is written in: Notes shows the note it was sent from,
  * or else a new one made of it. False when there is none to show, or the
- * reader has left the Library's list meanwhile.
+ * reader has left the Library's list meanwhile (`isListShown`).
  */
-export async function writeIn(entry: NoteEntry): Promise<boolean> {
-  const note = noteOf(entry, state)
-  if (note) {
-    openNoteOf(note)
-    return true
-  }
+export async function writeIn(entry: NoteEntry, isListShown: () => boolean): Promise<boolean> {
   if (copying.has(entry.id)) return false
   copying.add(entry.id)
+  const isWaiting = () => isListShown() && state.shelf === 'library' && state.open === null
   try {
+    if (entry.sent) {
+      // Asked for now: what the list knows of it may be old, or not read yet.
+      const { note } = entry.sent
+      const now = (await notesDatabase.statesOf([note])).get(note)
+      const sentNotes = new Map(state.sentNotes)
+      if (now) sentNotes.set(note, now)
+      else sentNotes.delete(note)
+      publish({ sentNotes })
+    }
+    const note = noteOf(entry, state)
+    if (note) {
+      if (!isWaiting()) return false
+      openNoteOf(note)
+      return true
+    }
     const [id] = await copyToNotes([entry])
-    if (id === undefined || state.shelf !== 'library' || state.open !== null) return false
+    if (id === undefined || !isWaiting()) return false
     openNoteOf({ id, inTrash: false })
     return true
+  } catch (error) {
+    reportActionFailure('Note of a book not opened', error)
+    publish({ notice: 'The note could not be opened: the notes could not be read.' })
+    return false
   } finally {
     copying.delete(entry.id)
   }
@@ -638,6 +653,11 @@ export async function restoreVersion(version: SentRecord): Promise<boolean> {
     const now = await notesDatabase.read(id)
     if (unsaved.has(id)) throw new Error('what was written last could not be saved')
     if (!await notesDatabase.restore(id, text, now?.text ?? null, now && stepTo(now, text))) throw new Error('the note was changed meanwhile')
+    // Opened in Notes meanwhile, it was read before: it is read anew.
+    if (read?.id === id) {
+      leaveText()
+      publish({ open: null, kept: null })
+    }
     forgetStoredImages()
     refreshSentNotes()
     showShelf('notes')
@@ -796,6 +816,7 @@ export function showLibrarySection(librarySection: LibrarySection): void {
 }
 
 let creating = false
+let lastMade: string | null = null
 
 /**
  * Makes an empty note and opens it; false when it could not, or the reader has
@@ -804,10 +825,12 @@ let creating = false
  */
 export async function createNote(): Promise<boolean> {
   if (creating) return false
-  if (state.shelf === 'notes' && state.open?.status === 'ready' && text === '') return true
+  const { open } = state
+  if (state.shelf === 'notes' && open && (open.status === 'ready' ? text === '' : open.status === 'loading' && open.id === lastMade)) return true
   creating = true
   try {
     const [id] = await notesDatabase.create([''])
+    lastMade = id
     if (state.shelf !== 'notes') {
       views.notes = unread(id)
       return false

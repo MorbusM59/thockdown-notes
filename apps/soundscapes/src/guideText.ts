@@ -161,7 +161,7 @@ export const GUIDE_SECTIONS: readonly GuideSection[] = [
       entry('fa-calendar-days', 'Months and years', 'Below the context bar. They show the notes last edited then: with months and years chosen, those months of those years.', '***Tap:*** Adds a month or a year, or takes it out.', '***Hold:*** Chooses it alone.'),
       entry('fa-plus', 'New note', 'While you are in Notes, its button in the tab bar is a plus.', '***Tap:*** Makes an empty note and opens it in the Editor, with the keyboard out.'),
       entry('fa-trash-can', 'Trash', '***Hold it on a note, by date:*** Moves the note to the Trash.', '***In the Trash:*** A note can be restored, with all of its undo steps, or deleted for good by holding its cross.'),
-      entry('fa-file-export', 'Send to the Library', 'On the card of a note, and beside its name in the Editor.', '***Hold:*** Puts the note, as it is now, into your library folder as a file, with its pictures. Send it again later and the Library shows the new version. Go on writing here: what you sent stays as it was.'),
+      entry('fa-file-export', 'Send to the Library', 'On the card of a note, by date, and beside its name in the Editor.', '***Hold:*** Puts the note, as it is now, into your library folder as a file, with its pictures. Send it again later and the Library shows the new version. Go on writing here: what you sent stays as it was.'),
     ],
   },
   {

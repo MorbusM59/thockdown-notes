@@ -300,6 +300,9 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
   const [visualizerOpen, setVisualizerOpen] = useState(false)
   // The tab shown (MobileTabs.tsx), remembered across launches.
   const [tab, setTab] = useState<MobileTab>(loadTab)
+  // The one shown by the time something asked for has been done.
+  const tabRef = useRef(tab)
+  tabRef.current = tab
   // The SCHEDULE's entry open for editing. Leaving the section closes it, so
   // that coming back does not start its audition.
   const scheduleShown = tab === 'schedules'
@@ -319,9 +322,10 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
   // The open note's contents take the place of its text.
   const [contentsOpen, setContentsOpen] = useState(false)
   if (contentsOpen && !(openedNote && hasChapters(openedNote))) setContentsOpen(false)
-  // And so do the versions of a document of the Library.
-  const [versionsOpen, setVersionsOpen] = useState(false)
-  if (versionsOpen && !(openedNote && inLibrary)) setVersionsOpen(false)
+  // And so do the versions of a document of the Library, of the one they were opened for.
+  const [versionsOf, setVersionsOf] = useState<string | null>(null)
+  const versionsOpen = versionsOf !== null && inLibrary && openedNote?.id === versionsOf
+  if (versionsOf !== null && !versionsOpen) setVersionsOf(null)
   const noteUp = notesShown && !guideOpen && !contentsOpen && !versionsOpen ? openedNote : null
   // The thumb keyboard in place of the Editor's dock, with its text above it.
   const keyboardConnected = useConnectedKeyboard()
@@ -434,16 +438,16 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
   }, [inLibrary, noteTab, openedNote, selectTab, speedReading])
   const changeSpeedReading = (mode: NoteTab | null) => {
     setContentsOpen(false)
-    setVersionsOpen(false)
+    setVersionsOf(null)
     if (mode) setSpeedMode(mode)
     setSpeedReading(mode !== null)
   }
   // From the Notes tab's own button: the note is there to be typed in, the keyboard out.
   const newNote = () => {
     setSpeedReading(false)
-    setVersionsOpen(false)
+    setVersionsOf(null)
     void createNote().then((made) => {
-      if (!made) return
+      if (!made || !isNoteTab(tabRef.current)) return
       setReaderFontOpen(false)
       setFormatsOpen(false)
       setKeyboardShown(true)
@@ -591,7 +595,7 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
     : readerFull && speedReading && !readerDockShown ? toggleReaderDock
     : readerFull ? toggleReaderFull
     : readNote && speedReading ? () => setSpeedReading(false)
-    : noteTab && versionsOpen ? () => setVersionsOpen(false)
+    : noteTab && versionsOpen ? () => setVersionsOf(null)
     : noteTab && contentsOpen ? () => setContentsOpen(false)
     : noteTurns && wantsLandscape ? () => setWantsLandscape(false)
     : shownNote ? leaveNote
@@ -1120,7 +1124,7 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
   const toggleLandscape = () => setWantsLandscape(!wantsLandscape)
   const noteDock: NoteDockProps = {
     contentsOpen,
-    onContentsToggle: () => { setVersionsOpen(false); setContentsOpen((current) => !current) },
+    onContentsToggle: () => { setVersionsOf(null); setContentsOpen((current) => !current) },
     fontOpen: readerFontOpen,
     onFontToggle: () => setReaderFontOpen((current) => !current),
     landscape: wantsLandscape,
@@ -1142,7 +1146,7 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
 
   // Notes' section bar and the Library's, over an open text behind its title, which a tap on the text's own button brings back.
   const noteSections = (showTitle: () => void) => {
-    const toOpen = () => { showTitle(); setGuideOpen(false); setContentsOpen(false); setVersionsOpen(false); openLast() }
+    const toOpen = () => { showTitle(); setGuideOpen(false); setContentsOpen(false); setVersionsOf(null); openLast() }
     return inLibrary
       ? <LibrarySections shown={guideOpen ? null : openedNote ? 'book' : librarySection} onSection={(section) => { selectTab(tab); showLibrarySection(section) }} onBook={toOpen} trailing={infoButton} />
       : <NoteSections shown={guideOpen ? null : openedNote ? 'note' : noteSection} onSection={(section) => { selectTab(tab); showSection(section) }} onNote={toOpen} editing={noteTab === 'editor'} onModeSwitch={switchMode} trailing={infoButton} />
@@ -1278,7 +1282,7 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
                 scrollbar={<PageScrollbar scrollerRef={pageScrollerRef} />}
               >
               <div className="options-content sidebar-options-content mobile-tab-content">
-                {noteTab && !(guideOpen && openedNote) ? (versionsOpen ? <DocumentVersions onPick={() => setVersionsOpen(false)} onRestored={() => selectTab('editor')} /> : contentsOpen ? <NoteContents onPick={() => setContentsOpen(false)} /> : inLibrary ? <LibraryList scrollerRef={pageScrollerRef} onWrite={() => selectTab('editor')} onVersions={() => setVersionsOpen(true)} /> : <NotesList scrollerRef={pageScrollerRef} />) : null}
+                {noteTab && !(guideOpen && openedNote) ? (versionsOpen ? <DocumentVersions onPick={() => setVersionsOf(null)} onRestored={() => selectTab('editor')} /> : contentsOpen ? <NoteContents onPick={() => setContentsOpen(false)} /> : inLibrary ? <LibraryList scrollerRef={pageScrollerRef} onWrite={() => selectTab('editor')} isShown={() => tabRef.current === 'library'} onVersions={setVersionsOf} /> : <NotesList scrollerRef={pageScrollerRef} />) : null}
                 {tab === 'keyboard' ? <KeyboardSettings layoutRadiusPx={loadout.borderRadiusRegularPx} /> : null}
                 {tab === 'options' ? <OptionsPage uiFont={uiFontControls} importExport={importExportCells} /> : null}
                 {tab === 'dashboard' && !editingTags && dashboardPage === 'songs' ? (

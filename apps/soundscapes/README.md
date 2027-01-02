@@ -392,7 +392,7 @@ it. A tab without sections has a section bar of blanks and the info button.
   in the Editor. Over an open note the bar says its title instead (`OpenTitle`,
   `MobileTabs.tsx`): a tap on it shows the six buttons, and a tap on anything but the five leading
   elsewhere shows it again. What acts on the open note is in its
-  dock; a card has Send to the Library and the Trash. By date and the Trash list cards, the pinned notes are the same cards in a grid of three,
+  dock; a card by date has Send to the Library and the Trash. By date and the Trash list cards, the pinned notes are the same cards in a grid of three,
   and by category is drawn as the pool's songs are (`NotesList.tsx`). A card says what was last
   written in the note, read from its newest undo step (`packages/notes/store/lastChange.ts`).
   Nothing pins a note yet: the section lists those with the tag `pinned`.

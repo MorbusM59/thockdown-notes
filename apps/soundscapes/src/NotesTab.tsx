@@ -33,10 +33,11 @@ import { addNoteFiles, addNoteFolder, changePace, closeNote, copyable, copyToNot
 
 // ---- The list ----
 
-/** What is done to a text from its card: `onWrite`, Notes shows its note; `onVersions`, its versions are listed. */
+/** What is done to a text from its card: `onWrite`, Notes shows its note, unless the list `isShown` no more by then; `onVersions`, its versions are listed. */
 interface BookActions {
+  isShown: () => boolean
   onWrite: () => void
-  onVersions: () => void
+  onVersions: (id: string) => void
 }
 
 export function LibraryList({ scrollerRef, ...actions }: BookActions & { scrollerRef: RefObject<HTMLElement | null> }) {
@@ -58,7 +59,7 @@ export function LibraryList({ scrollerRef, ...actions }: BookActions & { scrolle
 }
 
 /** The books of a section, mounted with the first: the row window measures a list that is there (rowWindow.ts). */
-function Books({ section, groups, scrollerRef, onWrite, onVersions }: BookActions & { section: 'folder' | 'vault'; groups: readonly NoteGroup[]; scrollerRef: RefObject<HTMLElement | null> }) {
+function Books({ section, groups, scrollerRef, isShown, onWrite, onVersions }: BookActions & { section: 'folder' | 'vault'; groups: readonly NoteGroup[]; scrollerRef: RefObject<HTMLElement | null> }) {
   const { openGroup, reading, sentNotes } = useNotes()
   const listRef = useRef<HTMLDivElement | null>(null)
   const probeRef = useRef<HTMLDivElement | null>(null)
@@ -68,9 +69,9 @@ function Books({ section, groups, scrollerRef, onWrite, onVersions }: BookAction
   useListScroll('library', section, driver.pitch > 0, scrollerRef)
   const openVersions = (id: string) => {
     openNote(id)
-    onVersions()
+    onVersions(id)
   }
-  const write = (note: NoteEntry) => { void writeIn(note).then((shown) => { if (shown) onWrite() }) }
+  const write = (note: NoteEntry) => { void writeIn(note, isShown).then((shown) => { if (shown) onWrite() }) }
   const card = (note: NoteEntry) => {
     const source = noteOf(note, { sentNotes })
     return (
