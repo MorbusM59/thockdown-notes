@@ -422,6 +422,13 @@ The Editor and the Reader are two modes of one note, a hold on the note's button
 Escape on a connected keyboard, switches between them. A note tapped in the list opens in
 the one chosen last. While no note is open, both show the one list.
 
+THE NOTE LAST OPEN is kept behind the lists (`NotesState.kept`), its text, undo history and built
+page with it, so that it is back in the frame the note's button is tapped. It is saved as it is left,
+and its page sleeps: `content-visibility: hidden` leaves it unstyled, not laid out and not drawn, and it has no keys
+(`isShown` in `MobileReader.tsx` and `MobileEditor.tsx`). One note is kept, in the mode Notes is in, until another text opens,
+in Notes or the Library, or it goes to the Trash. Whatever works on the open note asks `open`, which is null
+meanwhile. `apps/notes/scripts/perf/measurePhoneNoteReturn.mjs` times the way back.
+
 THE NOTE DATABASE is one SQLite file in the app's storage (`NoteDatabase.java`), with the
 desktop's tables and rules (`packages/notes/store/`). Those are written against a
 synchronous database, so they run in a worker (`notesDatabase.worker.ts`, `phoneNotes.ts`),

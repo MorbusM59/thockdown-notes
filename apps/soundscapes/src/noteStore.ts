@@ -91,6 +91,13 @@ export interface NotesState {
   /** The list shown, which `open` and `openGroup` are of: the other's wait (`showShelf`). */
   shelf: Shelf
   open: OpenNote | null
+  /**
+   * The note last open in Notes, for as long as the list is shown in its
+   * place: saved, its text and undo history still held, its page built and
+   * hidden (MobileSoundscapeApp.tsx), so the way back to it reads and builds
+   * nothing. There is one text held, so it is let go of when any other opens.
+   */
+  kept: OpenNote | null
   font: ReaderFont
   editorFont: EditorFont
   /** Whether notes are read page by page rather than scrolled, and which pages there are to turn to (null while none is shown). */
@@ -204,6 +211,7 @@ let state: NotesState = {
   sending: false,
   shelf: firstShelf,
   open: views[firstShelf],
+  kept: null,
   openGroup: libraryGroupAtStart(),
   font: sanitizeReaderFont(load(FONT_KEY)),
   editorFont: sanitizeEditorFont(load(EDITOR_FONT_KEY)),
@@ -760,12 +768,14 @@ async function changing(what: string, change: () => Promise<unknown>): Promise<v
 
 export const setNoteTrashed = (id: string, trashed: boolean): Promise<void> =>
   changing(trashed ? 'Not moved to the Trash' : 'Not restored', async () => {
+    if (trashed) letGoOf(id)
     await notesDatabase.setTrashed(id, trashed)
     if (trashed && id === lastNote) setLastNote(null)
   })
 
 /** Deletes a note for good, with its undo steps. */
 export const deleteNote = (id: string): Promise<void> => changing('Not deleted', async () => {
+  letGoOf(id)
   await notesDatabase.remove(id)
   unsaved.delete(id)
   forgetPlaces([id])
@@ -953,7 +963,7 @@ export function settleEdits(): void {
   publish({ open: { ...open, title: listTitleOf(text), textKey: `${open.id}:${texts}`, chapters, chapter: chapterAt(chapters, notePlace(open.id).line) } })
 }
 
-/** What is open is left, a note saved. */
+/** What is open, or kept, is left for good, a note saved. */
 function leaveText(): void {
   endSentNotice()
   page?.rememberPlace()
@@ -992,10 +1002,17 @@ export function openLastNote(): void {
 
 function show(id: string, place: string | null): void {
   if (state.open?.id === id) return
+  const { kept } = state
+  if (kept?.id === id) {
+    publish({ open: { ...kept, chapter: chapterAt(kept.chapters, notePlace(id).line) }, kept: null })
+    // What the database did not take is offered to it again, as at any opening.
+    saveUnsaved()
+    return
+  }
   leaveText()
   linkedPlace = place
   const title = (state.shelf === 'notes' ? state.list?.notes.find((note) => note.id === id) : findNote(libraryGroups(), id)?.note)?.title
-  publish({ open: unread(id, title), openVersion: null })
+  publish({ open: unread(id, title), kept: null, openVersion: null })
   void loadOpenNote(false)
 }
 
@@ -1048,19 +1065,34 @@ export function showShelf(shelf: Shelf): void {
   const open = views[shelf]
   // Its folder may have gone off the list meanwhile.
   const still = open && (shelf === 'notes' || findNote(libraryGroups(), open.id)) ? open : null
-  publish({ shelf, open: still, openVersion: null, speedReading: false })
+  publish({ shelf, open: still, kept: null, openVersion: null, speedReading: false })
   if (still) void loadOpenNote(false)
   // Something may have been copied to the notes, and the folders' files may have changed.
   if (shelf === 'library') scanLibrary()
   else if (!still) refreshList()
 }
 
+/** The list is shown. A note is kept behind it, a file of the Library closed. */
 export function closeNote(): void {
-  leaveText()
+  const { open, shelf, kept } = state
+  const keeps = shelf === 'notes' && open?.status === 'ready'
+  if (keeps) {
+    endSentNotice()
+    page?.rememberPlace()
+    settleEdits()
+    saveUnsaved()
+  } else if (open) leaveText()
   trail = []
   loads += 1
-  publish({ open: null, openVersion: null, speedReading: false })
+  publish({ open: null, kept: keeps ? state.open : kept, openVersion: null, speedReading: false })
   if (state.shelf === 'notes') refreshList()
+}
+
+/** The note `id` is not to be returned to. */
+function letGoOf(id: string): void {
+  if (state.kept?.id !== id) return
+  leaveText()
+  publish({ kept: null })
 }
 
 /** The open file is read again: on the app's return, and for the note the app was closed in or could not read. */
@@ -1105,7 +1137,7 @@ export function noteCaret(id: string): EditorSelectionState | null {
 
 export const setNoteCaret = (id: string, caret: EditorSelectionState): void => { carets.set(id, { caret, textLength: text.length }) }
 
-/** The page of the open note while it is on screen: the Reader's (MobileReader.tsx) or the Editor's (MobileEditor.tsx). */
+/** The page of the open note while it is on screen, and not while it is kept behind the list: the Reader's (MobileReader.tsx) or the Editor's (MobileEditor.tsx). */
 export interface NotePage {
   /** Remembers the place the page stands at now. */
   rememberPlace: () => void
@@ -1123,7 +1155,7 @@ export interface NotePage {
 
 let page: NotePage | null = null
 
-/** The Reader and the Editor hand their page over while they are mounted. Returns what takes it back. */
+/** The Reader and the Editor hand their page over while they are shown. Returns what takes it back. */
 export function installNotePage(shown: NotePage): () => void {
   page = shown
   return () => { if (page === shown) page = null }

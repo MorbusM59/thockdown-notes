@@ -146,7 +146,7 @@ import { SoundstagesDock, SoundstagesTab } from '@thockdown/visualizer/soundstag
 import { loadSoundstages, saveSoundstages } from './soundstageStore'
 import { activeSoundstage } from '@thockdown/visualizer/shared/soundstages'
 import { publishSoundstageControls, soundstageControlsFor, steppedSoundstagePreferences } from '@thockdown/visualizer/sound/soundstageControls'
-import { homeOf, isNoteTab, loadTab, primaryTabOf, saveTab, type MobileTab } from './mobileTabList'
+import { homeOf, isNoteTab, loadNoteTab, loadTab, primaryTabOf, saveTab, type MobileTab } from './mobileTabList'
 import { musicStageOf, nativeMusic, type CarSettings } from './nativeMusic'
 import { followCarVolume, setMusicStage, startMobileMusicPlayer } from './mobileMusicPlayer'
 import { installMixSoundscape, mixHeard, toggleMix } from '@thockdown/visualizer/sound/mixTransport'
@@ -309,7 +309,7 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
   // and a file open from it, are read again whenever it comes to be seen:
   // nothing watches the files meanwhile. The Library only reads: the Editor's frame is
   // there for speed reading's row of boxes alone.
-  const { open: openedNote, speedReading, keyboardShown, screenCorner, initialCorner, section: noteSection } = useNotes()
+  const { open: openedNote, kept: keptNote, speedReading, keyboardShown, screenCorner, initialCorner, section: noteSection } = useNotes()
   const inLibrary = tab === 'library'
   const [boxesInLibrary, setBoxesInLibrary] = useState(false)
   if (boxesInLibrary && !(inLibrary && speedReading)) setBoxesInLibrary(false)
@@ -329,6 +329,12 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
   // Its settings are the Keyboard tab. Come to from the keyboard's own row, the back gesture returns to the note.
   const [settingsFromNote, setSettingsFromNote] = useState(false)
   const shownNote = noteUp
+  // Behind the lists the note last open stays built, hidden and asleep, in the
+  // mode Notes is in, so that it is back in the frame it is asked for.
+  const builtNote = shownNote ?? keptNote
+  const [notesMode, setNotesMode] = useState(loadNoteTab)
+  if (isNoteTab(tab) && notesMode !== tab) setNotesMode(tab)
+  const builtMode = shownNote ? noteTab : notesMode
   // The screen on its side, for the open note and what is shown in its place. Set aside while its settings or another tab are looked at.
   const [wantsLandscape, setWantsLandscape] = useState(false)
   if (wantsLandscape && openedNote === null) setWantsLandscape(false)
@@ -1227,13 +1233,16 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
                 : isNoteTab(tab) ? <NoteSections shown={guideOpen ? null : openedNote ? 'note' : noteSection} onSection={(section) => { selectTab(tab); showSection(section) }} onNote={() => { setGuideOpen(false); openLastNote() }} editing={tab === 'editor'} onModeSwitch={switchMode} trailing={infoButton} /> : null}</MobileSectionRow>
               <div className="mobile-tab-frames">
               <div ref={tabFrameRef} className={`mobile-tab-frame${guideOpen ? ' is-covered' : ''}`}>
-              {shownNote ? (
-                <Suspense fallback={<SidebarFrame panelMode={false} dock={dock}>{null}</SidebarFrame>}>
-                  {noteTab === 'editor'
-                    ? <MobileEditor key={shownNote.id} note={shownNote} dock={dock} caretSizeDeviationPx={loadout.caretSizeDeviationPx} onTap={onReaderTap} />
-                    : <MobileReader key={shownNote.id} note={shownNote} dock={dock} onTapMiddle={onReaderTap} />}
-                </Suspense>
-              ) : <SidebarFrame
+              {builtNote ? (
+                <div className={`mobile-note-page${shownNote ? '' : ' is-kept'}`}>
+                  <Suspense fallback={<SidebarFrame panelMode={false} dock={shownNote ? dock : null}>{null}</SidebarFrame>}>
+                    {builtMode === 'editor'
+                      ? <MobileEditor key={builtNote.id} note={builtNote} isShown={shownNote !== null} dock={shownNote ? dock : null} caretSizeDeviationPx={loadout.caretSizeDeviationPx} onTap={onReaderTap} />
+                      : <MobileReader key={builtNote.id} note={builtNote} isShown={shownNote !== null} dock={shownNote ? dock : null} onTapMiddle={onReaderTap} />}
+                  </Suspense>
+                </div>
+              ) : null}
+              {shownNote ? null : <SidebarFrame
                 panelMode
                 contentRef={pageScrollerRef}
                 dock={dock}

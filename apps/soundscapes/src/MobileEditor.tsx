@@ -49,7 +49,7 @@ function isOnScreen(pane: HTMLElement | null, selector: string): boolean {
 }
 
 /** `onTap` answers a tap on the text while speed reading, in place of its fingers: full screen, it puts the dock away. */
-export default function MobileEditor({ note, dock, caretSizeDeviationPx, onTap }: { note: OpenNote; dock: ReactNode; caretSizeDeviationPx: number; onTap?: () => void }) {
+export default function MobileEditor({ note, isShown, dock, caretSizeDeviationPx, onTap }: { note: OpenNote; isShown: boolean; dock: ReactNode; caretSizeDeviationPx: number; onTap?: () => void }) {
   const { editorFont, speedReading, speedRowWidth } = useNotes()
   const { id, status, fileKey } = note
   const { family, metrics, fontReady } = useEditorFace(editorFont)
@@ -116,7 +116,7 @@ export default function MobileEditor({ note, dock, caretSizeDeviationPx, onTap }
     },
   }), [id, rememberPlace])
 
-  const takeKeyboard = useKeysOnText(paneRef, adapterRef, readNoteText)
+  const takeKeyboard = useKeysOnText(paneRef, adapterRef, readNoteText, isShown)
 
   // A taller dock takes the text's lower rows (the keyboard, controls folded
   // out): a caret that was in them comes up to the last one left, in the same
@@ -253,7 +253,7 @@ export default function MobileEditor({ note, dock, caretSizeDeviationPx, onTap }
   }, [speedReading, onTap])
 
   // What the dock's chapter steps ask of the page.
-  useEffect(() => installNotePage({
+  useEffect(() => (isShown ? installNotePage({
     rememberPlace,
     showsStartOf: (line) => {
       const adapter = adapterRef.current
@@ -275,7 +275,7 @@ export default function MobileEditor({ note, dock, caretSizeDeviationPx, onTap }
       if (direction === null) sessionRef.current?.endPaceChange()
       else sessionRef.current?.startPaceChange(direction)
     },
-  }), [id, land, rememberPlace])
+  }) : undefined), [id, land, rememberPlace, isShown])
 
   return (
     <SidebarFrame panelMode={false} dock={dock} scrollbar={<div ref={setScrollbarHost} className="mobile-editor-scrollbar" />}>
@@ -289,7 +289,7 @@ export default function MobileEditor({ note, dock, caretSizeDeviationPx, onTap }
               adapterRef={adapterRef}
               onTextShown={takeKeyboard}
               onSurfaceReady={onEditorReady}
-              isSectionActive
+              isSectionActive={isShown}
               editorReadOnly={speedReading}
               noteId={id}
               readText={readNoteText}

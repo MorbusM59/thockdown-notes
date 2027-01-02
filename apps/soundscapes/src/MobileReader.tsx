@@ -49,7 +49,7 @@ const PLACE_REST_MS = 250
 const NO_HIGHLIGHTS = createPreviewSearchHighlightRehypePlugin('', { caseSensitive: false, wholeWord: false })
 
 /** `onTapMiddle` answers a tap in the middle of the text, or anywhere on it while speed reading; full screen, it shows and hides the dock. */
-export default function MobileReader({ note, dock, onTapMiddle }: { note: OpenNote; dock: ReactNode; onTapMiddle?: () => void }) {
+export default function MobileReader({ note, isShown, dock, onTapMiddle }: { note: OpenNote; isShown: boolean; dock: ReactNode; onTapMiddle?: () => void }) {
   const { font, paged: wantsPages, speedReading } = useNotes()
   const paged = wantsPages && !speedReading
   const frameRef = useRef<HTMLDivElement | null>(null)
@@ -149,7 +149,7 @@ export default function MobileReader({ note, dock, onTapMiddle }: { note: OpenNo
   }, [note.id, shownPage])
 
   // What the dock's chapter steps ask of the page.
-  useEffect(() => installNotePage({
+  useEffect(() => (isShown ? installNotePage({
     rememberPlace: () => { if (scrollerRef.current) rememberPlace(scrollerRef.current) },
     showsStartOf: (line) => {
       const scroller = scrollerRef.current
@@ -162,7 +162,7 @@ export default function MobileReader({ note, dock, onTapMiddle }: { note: OpenNo
       if (direction === null) sessionRef.current?.endPaceChange()
       else sessionRef.current?.startPaceChange(direction)
     },
-  }), [land, rememberPlace])
+  }) : undefined), [land, rememberPlace, isShown])
 
   const { status, textKey } = note
   useLayoutEffect(() => {
@@ -300,15 +300,25 @@ export default function MobileReader({ note, dock, onTapMiddle }: { note: OpenNo
     land(() => {}, { place: text.placeOf(at), ends: true })
   }, [land, shownPage])
 
-  // A finger scrolls the text, or turns its pages.
+  const isAtDocumentEdge = useCallback((direction: -1 | 1) => positionRef.current?.isAtDocumentEdge?.(direction) ?? true, [])
+  // A finger scrolls the text; what still moves as the list takes its place stops where it was left.
+  useLayoutEffect(() => {
+    const scroller = scrollerRef.current
+    if (!scroller || paged || !isShown) return undefined
+    const stopTouch = installTouchScroll(scroller, { isAtDocumentEdge })
+    return () => {
+      stopTouch()
+      cancelSmoothScroll(scroller)
+    }
+  }, [paged, isShown, isAtDocumentEdge])
+
+  // Or turns its pages.
   const chapterLinesRef = useRef<ReadonlySet<number>>(new Set())
   chapterLinesRef.current = useMemo(() => new Set(chapters.map(({ line }) => line)), [chapters])
   useLayoutEffect(() => {
     const scroller = scrollerRef.current
     const frame = frameRef.current
-    if (!scroller || !frame) return undefined
-    const isAtDocumentEdge = (direction: -1 | 1) => positionRef.current?.isAtDocumentEdge?.(direction) ?? true
-    if (!paged) return installTouchScroll(scroller, { isAtDocumentEdge })
+    if (!scroller || !frame || !paged) return undefined
     const pages = createReaderPages({
       scroller,
       isAtDocumentEdge,
@@ -333,7 +343,7 @@ export default function MobileReader({ note, dock, onTapMiddle }: { note: OpenNo
       setPageEdges(null)
       shownPage.show(null)
     }
-  }, [paged, shownPage])
+  }, [paged, shownPage, isAtDocumentEdge])
   useEffect(() => (
     frameRef.current ? installTextTaps(frameRef.current, { ...(paged ? { tapSide: turnPage, holdSide: stepChapter } : speedReading ? { tapSide: onTapMiddle } : null), tapMiddle: onTapMiddle }) : undefined
   ), [paged, speedReading, onTapMiddle])

@@ -241,6 +241,72 @@ describe('a note', () => {
     expect(app.store.readNoteText()).toBe('text')
   })
 
+  it('left for the list is saved at once, and is there again without being read', async () => {
+    const app = await startApp()
+    const id = await app.make('one')
+    const view = await app.open(id)
+    type(view, ' two')
+    app.store.closeNote()
+    await app.worker()
+    expect(app.store.readNotes().open).toBeNull()
+    expect(await app.stored(id)).toBe('one two')
+    app.store.openLastNote()
+    // Nothing was asked of the worker, which has not been let work.
+    expect(app.store.readNotes().open).toMatchObject({ id, status: 'ready' })
+    expect(app.store.readNotes().kept).toBeNull()
+    expect(app.store.readNoteText()).toBe('one two')
+    type(view, ' three')
+    undo(view)
+    undo(view)
+    type(view, ' four')
+    vi.advanceTimersByTime(400)
+    await app.worker()
+    expect(await app.stored(id)).toBe('one four')
+    // Its steps were stored on from where they were: a fresh start takes them back.
+    HeldWorker.current.terminate()
+    const again = await startApp()
+    const reopened = await again.open(id)
+    undo(reopened)
+    expect(reopened.state.doc.toString()).toBe('one')
+  })
+
+  it('kept behind the list whose save was refused is offered again when it is returned to', async () => {
+    const app = await startApp()
+    const id = await app.make('')
+    type(await app.open(id), 'text')
+    app.store.closeNote()
+    await app.worker(undefined, 'full')
+    app.store.openLastNote()
+    await app.worker()
+    expect(await app.stored(id)).toBe('text')
+  })
+
+  it('is kept behind the list only until another text is open, or it is in the Trash', async () => {
+    const app = await startApp()
+    const ids = [await app.make('first'), await app.make('second')]
+    await app.open(ids[0])
+    app.store.closeNote()
+    app.store.showSection('category')
+    expect(app.store.readNotes().kept?.id).toBe(ids[0])
+    app.store.openNote(ids[1])
+    expect(app.store.readNotes().kept).toBeNull()
+    await app.worker()
+    expect(app.store.readNoteText()).toBe('second')
+    app.store.closeNote()
+    app.store.showShelf('library')
+    expect(app.store.readNotes().kept).toBeNull()
+    app.store.showShelf('notes')
+    app.store.openLastNote()
+    await app.worker()
+    expect(app.store.readNoteText()).toBe('second')
+    app.store.closeNote()
+    void app.store.setNoteTrashed(ids[1], true)
+    expect(app.store.readNotes().kept).toBeNull()
+    await app.worker()
+    app.store.openLastNote()
+    expect(app.store.readNotes().open).toBeNull()
+  })
+
   for (const refusals of [false, true]) {
     it(`undoes only to texts it had, however it was edited, saved, sent, restored and closed${refusals ? ', and with writes refused' : ''}`, async () => {
       for (let seed = 1; seed <= SEEDS; seed += 1) {
@@ -260,7 +326,7 @@ describe('a note', () => {
         const note = (what: string) => { trace.push(what); seen[at].add(view.state.doc.toString()) }
         for (let act = 0; act < 80; act += 1) {
           const length = view.state.doc.length
-          const kind = below(24)
+          const kind = below(25)
           if (kind < 7) { type(view, String.fromCharCode(97 + below(26)).repeat(1 + below(3)), below(length + 1)); note('type') }
           else if (kind < 9 && length > 0) { const from = below(length); type(view, '', from, Math.min(length, from + 1 + below(4))); note('delete') }
           else if (kind < 12) { undo(view); note('undo') }
@@ -269,12 +335,13 @@ describe('a note', () => {
           else if (kind < 17) { await app.worker(1 + below(2), refused(3)); trace.push('work') }
           else if (kind < 18) { app.store.saveUnsaved(); await settle(); HeldWorker.current.work(1, refused(2)); trace.push('leave app') }
           else if (kind < 19) { at = below(2); view = await app.open(ids[at]); note(`open ${at}`) }
-          else if (kind < 21) {
+          else if (kind < 20) { app.store.closeNote(); await app.worker(below(3), refused(3)); app.store.openLastNote(); note('list and back') }
+          else if (kind < 22) {
             folder.allow = refusals && below(2) === 0 ? below(4) : Infinity
             void app.store.sendOpenNote()
             for (let turn = below(4); turn > 0; turn -= 1) await app.worker()
             trace.push('send')
-          } else if (kind < 23) {
+          } else if (kind < 24) {
             const { library } = app.store.readNotes()
             const documents = noteGroups(library).flatMap(({ notes }) => notes.filter(({ sent }) => sent))
             if (documents.length === 0) continue

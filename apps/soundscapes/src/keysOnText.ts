@@ -41,13 +41,14 @@ export function useEditorFace({ style, sizePx, lineHeight, boxPaddingPx }: Edito
   return { family, metrics, fontReady: loaded !== null }
 }
 
-/** Gives the text in `paneRef` the keys for as long as it is mounted. Returns what hands it the keyboard, for once it shows. */
-export function useKeysOnText(paneRef: RefObject<HTMLElement | null>, adapterRef: RefObject<EditorAdapter | null>, read: () => string): () => void {
+/** Gives the text in `paneRef` the keys for as long as it `isShown`. Returns what hands it the keyboard, for once it shows. */
+export function useKeysOnText(paneRef: RefObject<HTMLElement | null>, adapterRef: RefObject<EditorAdapter | null>, read: () => string, isShown = true): () => void {
   const readTextElement = useCallback(() => paneRef.current?.querySelector<HTMLElement>('.editor-text') ?? null, [paneRef])
   const takeKeyboard = useCallback(() => readTextElement()?.focus({ preventScroll: true }), [readTextElement])
 
   // It stays the text's: a button that was tapped gives it back.
   useEffect(() => {
+    if (!isShown) return undefined
     let frame = 0
     const onFocusMoved = () => {
       cancelAnimationFrame(frame)
@@ -62,21 +63,26 @@ export function useKeysOnText(paneRef: RefObject<HTMLElement | null>, adapterRef
       document.removeEventListener('focusin', onFocusMoved)
       document.removeEventListener('focusout', onFocusMoved)
     }
-  }, [readTextElement, takeKeyboard])
+  }, [readTextElement, takeKeyboard, isShown])
 
-  useEffect(() => takeComposedCharacters((characters) => {
+  useEffect(() => (isShown ? takeComposedCharacters((characters) => {
     const text = readTextElement()
     // A field over it, as a preset's name is over the typing strip.
     if (document.activeElement !== text) for (const character of characters) typeLetterInField(character)?.release()
     else if (text) for (const character of characters) pressKey(text, character)
-  }), [readTextElement])
+  }) : undefined), [readTextElement, isShown])
 
   // What the dock's editing buttons work on.
-  useEffect(() => installEditorText(() => {
+  useEffect(() => (isShown ? installEditorText(() => {
     const adapter = adapterRef.current
     const element = readTextElement()
     return adapter && element ? { adapter, element, read } : null
-  }), [adapterRef, readTextElement, read])
+  }) : undefined), [adapterRef, readTextElement, read, isShown])
+
+  // Shown again, with its text already there.
+  useEffect(() => {
+    if (isShown && !isTextEntryElement(document.activeElement)) takeKeyboard()
+  }, [isShown, takeKeyboard])
 
   return takeKeyboard
 }

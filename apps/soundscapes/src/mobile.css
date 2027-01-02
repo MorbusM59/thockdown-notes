@@ -1264,6 +1264,22 @@ html[data-beat-pane] .visualizer-page > .editor-beat-pane.has-grid {
 }
 .mobile-tab-frame { display: contents; }
 .mobile-tab-frame.is-covered { visibility: hidden; }
+
+/* The open note's page, and while a list is shown in its place the same page
+   behind it: kept as it was last laid out, but neither styled, laid out nor
+   drawn, whatever changes around it. */
+.mobile-note-page {
+  display:        flex;
+  flex-direction: column;
+  flex:           1 1 0;
+  min-height:     0;
+}
+.mobile-note-page.is-kept {
+  position:           absolute;
+  inset:              0;
+  content-visibility: hidden;
+  pointer-events:     none;
+}
 .mobile-tab-frames > .sidebar-frame-stack {
   position: absolute;
   inset:    0;
