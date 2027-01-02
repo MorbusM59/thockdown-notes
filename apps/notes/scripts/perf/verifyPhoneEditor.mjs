@@ -173,11 +173,11 @@ await runPhoneNotesCheck(5394, async ({ page, check, settle, shot, button, start
   await button('Back to the list').tap()
   await settle(500)
   check('and the list is there again', await button('New note').isVisible())
-  await toMode('Reader')
+  await toMode('Editor')
   await settle(300)
   await page.locator(':is(.options-music-song-title, .mobile-note-title)', { hasText: 'book' }).last().tap()
   await text.waitFor()
-  check('a note tapped in the Reader\'s list opens in the Editor as well', await text.isVisible())
+  check('a note tapped there opens in the mode chosen in the list', await text.isVisible())
 
   // A list without an empty line in it, one item inside another now and then: item N is on line N.
   await putNote('short', ['# A short list', ...Array.from({ length: 150 }, (_, i) => `${i % 5 === 4 ? '  ' : ''}- Item ${i + 1} of the list`)].join('\n'))

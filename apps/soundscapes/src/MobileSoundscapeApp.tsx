@@ -99,7 +99,7 @@ import { FactoryKeyboards } from './thumbKeyboard/KeyboardPresetBars'
 import { KeyboardSettings } from './thumbKeyboard/KeyboardSettings'
 import { NotesList, NotesListDock } from './NotesList'
 import { DocumentVersions, EditorDock, LibraryDock, LibraryList, NoteContents, ReaderDock, type NoteDockProps } from './NotesTab'
-import { hasChapters, keepNoteView, leaveNote, refreshNotes, reloadOpenNote, saveUnsaved, setKeyboardShown, setSpeedReading, showSection, showShelf, setReportedCorner, useNotes } from './noteStore'
+import { hasChapters, keepNoteView, leaveNote, openLastNote, refreshNotes, reloadOpenNote, saveUnsaved, setKeyboardShown, setSpeedReading, showSection, showShelf, setReportedCorner, useNotes } from './noteStore'
 import { DOCK_TOP_ROW_SLOTS } from '@thockdown/visualizer/soundkeeper/dockGrid'
 import { DashboardDock, type PlayPresetRow, DashboardSets, DashboardSoundscapes, CountdownDock } from '@thockdown/visualizer/soundkeeper/Dashboard'
 import type { DockChoice } from '@thockdown/visualizer/soundkeeper/dockPieces'
@@ -146,7 +146,7 @@ import { SoundstagesDock, SoundstagesTab } from '@thockdown/visualizer/soundstag
 import { loadSoundstages, saveSoundstages } from './soundstageStore'
 import { activeSoundstage } from '@thockdown/visualizer/shared/soundstages'
 import { publishSoundstageControls, soundstageControlsFor, steppedSoundstagePreferences } from '@thockdown/visualizer/sound/soundstageControls'
-import { isNoteTab, loadTab, primaryTabOf, saveTab, type MobileTab } from './mobileTabList'
+import { homeOf, isNoteTab, loadTab, primaryTabOf, saveTab, type MobileTab } from './mobileTabList'
 import { musicStageOf, nativeMusic, type CarSettings } from './nativeMusic'
 import { followCarVolume, setMusicStage, startMobileMusicPlayer } from './mobileMusicPlayer'
 import { installMixSoundscape, mixHeard, toggleMix } from '@thockdown/visualizer/sound/mixTransport'
@@ -413,12 +413,18 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
     saveTab(next)
     pageScrollerRef.current?.scrollTo({ top: 0 })
   }, [])
-  // A note is opened to be written in.
-  const openFromList = useCallback(() => { if (!inLibrary) selectTab('editor') }, [inLibrary, selectTab])
   const switchMode = useCallback(() => {
     if (inLibrary) setBoxesInLibrary((boxes) => !boxes)
-    else selectTab(noteTab === 'editor' ? 'notes' : 'editor')
-  }, [inLibrary, noteTab, selectTab])
+    else {
+      const next = noteTab === 'editor' ? 'notes' : 'editor'
+      if (openedNote) selectTab(next)
+      else {
+        // The list stays as it is: only the next note opened is in the other mode.
+        setTab(next)
+        saveTab(next)
+      }
+    }
+  }, [inLibrary, noteTab, openedNote, selectTab])
   // Escape on a connected keyboard switches the open note between its two
   // modes, as it does on the desktop; in the Library only speed reading has
   // two. Taken whole: Android reads an Escape the page leaves alone as its
@@ -1164,7 +1170,7 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
                   : notesShown ? (openedNote === null ? inLibrary ? <LibraryDock /> : <NotesListDock onNewNote={() => selectTab('editor')} />
                     : typing ? <KeyboardDock shown={!display.visualizer} split={landscape} note={{ onSettings: () => { selectTab('keyboard'); setSettingsFromNote(true) }, landscape: wantsLandscape, onLandscape: toggleLandscape, onPutAway: () => setKeyboardShown(false) }} />
                     : noteTab === 'editor' && !speedReading ? <EditorDock {...noteDock} formatsOpen={formatsOpen} onFormatsToggle={() => { setReaderFontOpen(false); setFormatsOpen(!formatsOpen) }} onKeyboard={canType ? () => setKeyboardShown(true) : null} />
-                    : <ReaderDock {...noteDock} mode={noteTab ?? 'notes'} onModeSwitch={switchMode} onNoteOpened={() => selectTab('editor')} fullScreen={wantsReaderFull} onFullScreenToggle={toggleReaderFull} />)
+                    : <ReaderDock {...noteDock} mode={noteTab ?? 'notes'} onModeSwitch={switchMode} onNoteOpened={() => selectTab(homeOf('notes'))} fullScreen={wantsReaderFull} onFullScreenToggle={toggleReaderFull} />)
                   : tab === 'keyboard' ? <KeyboardDock shown={!display.visualizer} note={null} />
                   : tab === 'layouts' ? <LayoutBar look={looks[look.preset[look.mode]]!} />
                   : tab === 'visualizer' ? <PresetDock kind={VISUALIZER_PRESET_KIND} list={visualizerState.presets} onChange={setVisualizerPresets} pickKind="visualizer" resetTo={NEUTRAL_VISUALIZER_PRESET} />
@@ -1218,7 +1224,7 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
             <div className={`mobile-soundscape-shell notes-sidebar${landscape ? ' is-landscape' : ''}${display.reader && readNote ? ` is-reader-full${readerDockShown ? ' is-dock-shown' : ''}` : ''}`} style={questOpen ? { display: 'none' } : undefined}>
               <MobileTabSelector tab={tab} onChange={selectTab} onVisualizer={() => setVisualizerOpen(true)} />
               <MobileSectionRow tab={tab} onChange={selectTab} trailing={infoButton}>{tab === 'layouts' ? <FactoryLayouts looks={looks} modeSwitch={modeSwitch} /> : tab === 'keyboard' ? <FactoryKeyboards />
-                : isNoteTab(tab) ? <NoteSections section={noteSection} onSection={(section) => { selectTab(tab); showSection(section) }} editing={tab === 'editor'} onEditing={() => selectTab(tab === 'editor' ? 'notes' : 'editor')} trailing={infoButton} /> : null}</MobileSectionRow>
+                : isNoteTab(tab) ? <NoteSections shown={guideOpen ? null : openedNote ? 'note' : noteSection} onSection={(section) => { selectTab(tab); showSection(section) }} onNote={() => { setGuideOpen(false); openLastNote() }} editing={tab === 'editor'} onModeSwitch={switchMode} trailing={infoButton} /> : null}</MobileSectionRow>
               <div className="mobile-tab-frames">
               <div ref={tabFrameRef} className={`mobile-tab-frame${guideOpen ? ' is-covered' : ''}`}>
               {shownNote ? (
@@ -1234,7 +1240,7 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
                 scrollbar={<PageScrollbar scrollerRef={pageScrollerRef} />}
               >
               <div className="options-content sidebar-options-content mobile-tab-content">
-                {noteTab && !(guideOpen && openedNote) ? (versionsOpen ? <DocumentVersions onPick={() => setVersionsOpen(false)} onRestored={() => selectTab('editor')} /> : contentsOpen ? <NoteContents onPick={() => setContentsOpen(false)} /> : inLibrary ? <LibraryList scrollerRef={pageScrollerRef} onOpen={openFromList} /> : <NotesList scrollerRef={pageScrollerRef} onOpen={openFromList} />) : null}
+                {noteTab && !(guideOpen && openedNote) ? (versionsOpen ? <DocumentVersions onPick={() => setVersionsOpen(false)} onRestored={() => selectTab('editor')} /> : contentsOpen ? <NoteContents onPick={() => setContentsOpen(false)} /> : inLibrary ? <LibraryList scrollerRef={pageScrollerRef} /> : <NotesList scrollerRef={pageScrollerRef} />) : null}
                 {tab === 'keyboard' ? <KeyboardSettings layoutRadiusPx={loadout.borderRadiusRegularPx} /> : null}
                 {tab === 'options' ? <OptionsPage uiFont={uiFontControls} importExport={importExportCells} /> : null}
                 {tab === 'dashboard' && !editingTags && dashboardPage === 'songs' ? (

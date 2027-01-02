@@ -381,9 +381,12 @@ it. A tab without sections has a section bar of blanks and the info button.
 - **Visualizer** starts the visualizer; it has no page. Its settings are
   Soundkeeper's Visualization section.
 - **Notes**, for writing: a list of notes, or the open one. Its section bar is full: the
-  lists (`noteSections.ts`: pinned, by date, by category, the Trash; the one shown, or the one the
-  open note is from, is lit, and a tap closes the note), the Editor's switch, off being the
-  Reader, and the info button. A note opens in the Editor. What acts on the open note is in its
+  lists (`noteSections.ts`: pinned, by date, by category, the Trash; a tap closes the
+  open note), the note's button and the info button. One of them is lit, saying what is shown: a
+  list, or with a note open its button alone, or the guide. The note's button goes back to the
+  note last open (`openLastNote`) from a list, and a hold on it switches between the Editor and
+  the Reader, a note being open or not; its icon says which. Notes open in that mode, a new one
+  in the Editor. What acts on the open note is in its
   dock. By date and the Trash list cards, the pinned notes are the same cards in a grid of three,
   and by category is drawn as the pool's songs are (`NotesList.tsx`). A card says what was last
   written in the note, read from its newest undo step (`packages/notes/store/lastChange.ts`).
@@ -415,9 +418,9 @@ pictures beside it, which then goes its own way. No file of the library is ever 
 `packages/notes/reader/useReaderPane.tsx`) and Editor. The Library opens files in the
 Reader only and borrows the Editor's frame for speed reading's boxes.
 
-The Editor and the Reader are two modes of one note, the Editor's switch in the section bar, and
-Escape on a connected keyboard switches between them. A note tapped in the list opens in
-the Editor. While no note is open, both show the one list.
+The Editor and the Reader are two modes of one note, a hold on the note's button in the section bar, or
+Escape on a connected keyboard, switches between them. A note tapped in the list opens in
+the one chosen last. While no note is open, both show the one list.
 
 THE NOTE DATABASE is one SQLite file in the app's storage (`NoteDatabase.java`), with the
 desktop's tables and rules (`packages/notes/store/`). Those are written against a

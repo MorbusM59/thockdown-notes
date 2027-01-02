@@ -218,21 +218,21 @@ export const installNativeNotes = () => {
     const settle = (ms = 500) => page.waitForTimeout(ms)
     const shot = async (name) => { if (shots) await page.screenshot({ path: `${shots}/${name}.png` }) }
     /** A button by the start of its name, the tabs and their sections aside. */
-    const button = (label) => page.locator(`button:not([role=tab], [role=radio], [aria-label="Editor"])[aria-label^="${label}"]`).first()
+    const button = (label) => page.locator(`button:not([role=tab], [role=radio], .mobile-note-mode)[aria-label^="${label}"]`).first()
     /** A primary tab, or a section of the one shown. */
     const tab = (name) => page.locator(`[role=tab][aria-label="${name}"], .sidebar-section-row [role=radio][aria-label="${name}"]`)
-    /** The section bar's button that switches the Editor on, the Reader being what shows without it. */
-    const editorSwitch = page.locator('.mobile-soundscape-shell > .sidebar-section-row [aria-label="Editor"]')
+    /** The section bar's button for the note: a tap goes to it, a hold switches between the Editor and the Reader. */
+    const noteButton = page.locator('.mobile-note-mode')
     /** What puts the thumb keyboard in the place of the Editor's buttons, and there, what takes it away. */
     const keyboardSwitch = page.locator('button:not([role=tab])[aria-label="Keyboard"]')
     const isOn = async (name) => {
       if (name !== 'Editor' && name !== 'Reader') return await tab(name).getAttribute('aria-checked') === 'true'
-      return await editorSwitch.count() === 1 && await editorSwitch.getAttribute('aria-pressed') === String(name === 'Editor')
+      return await noteButton.count() === 1 && (await noteButton.getAttribute('aria-label')).includes(`in the ${name}.`)
     }
     /** Notes, in the Editor or the Reader. */
     const toMode = async (name) => {
       if (await tab('Notes').getAttribute('aria-selected') !== 'true') await tab('Notes').tap()
-      if (!await isOn(name)) await editorSwitch.tap()
+      if (!await isOn(name)) await holdAt(noteButton)
     }
     const start = async () => {
       await page.goto(`http://localhost:${port}/`)
@@ -259,23 +259,21 @@ export const installNativeNotes = () => {
     })
     const same = (a, b) => a.text === b.text && Math.abs(a.y - b.y) <= 2
     const both = (a, b) => `${JSON.stringify(a)} then ${JSON.stringify(b)}`
-    /** Opens a note, which Notes does in the Editor, and goes to the Reader, which the Library opens at once. */
+    /** Opens a note in the Reader, which the Library has alone. */
     const openFromList = async (title) => {
+      if (await tab('Notes').getAttribute('aria-selected') === 'true') await toMode('Reader')
       await page.locator('.windowed-row :is(.options-music-song-title, .mobile-note-title)', { hasText: title }).last().tap()
-      if (await tab('Notes').getAttribute('aria-selected') === 'true') {
-        await page.locator('.mobile-reader .cm-content').waitFor()
-        await toMode('Reader')
-      }
       await scroller.waitFor()
       await settle(900)
     }
 
-    const hold = async (label) => {
-      const box = await button(label).boundingBox()
+    const holdAt = async (locator) => {
+      const box = await locator.boundingBox()
       const at = { x: box.x + box.width / 2, y: box.y + box.height / 2 }
       await drag(at, at, { steps: 1, restMs: 600 })
       await settle(700)
     }
+    const hold = (label) => holdAt(button(label))
     const setSize = (sizePx) => page.evaluate(async (size) => (await import('/src/noteStore.ts')).setReaderFont({ sizePx: size }), sizePx)
     /** The text of every note that is not in the Trash, last edited first. */
     const noteTexts = () => notes().prepare(`SELECT content FROM note_content JOIN notes ON notes.id = note_content.noteId
@@ -327,7 +325,7 @@ export const installNativeNotes = () => {
       await button('Add a folder').tap()
       await settle(800)
     }
-    await verify({ page, keyboardSwitch, check, settle, shot, button, tab, isOn, toMode, start, drag, hold, scroller, topText, same, both, openFromList, setSize, addFolder, addNotes, putNote, noteTexts, mark, refuseWrites, reinstall })
+    await verify({ page, noteButton, holdAt, keyboardSwitch, check, settle, shot, button, tab, isOn, toMode, start, drag, hold, scroller, topText, same, both, openFromList, setSize, addFolder, addNotes, putNote, noteTexts, mark, refuseWrites, reinstall })
   } catch (error) {
     check(`the check ran to its end: ${error.message}`, false)
   } finally {

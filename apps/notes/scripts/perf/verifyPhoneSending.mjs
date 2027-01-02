@@ -6,7 +6,7 @@
 //   node apps/notes/scripts/perf/verifyPhoneSending.mjs [--shots=<directory>]
 import { runPhoneNotesCheck } from './phoneNotesHarness.mjs'
 
-await runPhoneNotesCheck(5487, async ({ drag, page, check, settle, shot, button, tab, isOn, start, addFolder, hold, openFromList, noteTexts, scroller }) => {
+await runPhoneNotesCheck(5487, async ({ drag, page, check, settle, shot, button, tab, isOn, start, addFolder, hold, openFromList, noteTexts, scroller, toMode }) => {
   const notice = async () => (await page.locator('.options-music-add-notice').allTextContents()).join(' ')
   const files = () => page.evaluate(() => [...Object.keys(window.__phone.texts), ...Object.keys(window.__phone.pictures)].filter((path) => path.startsWith('Short/')))
   const row = (title) => page.locator('.options-music-song-row', { has: page.locator('.options-music-song-title', { hasText: title }) }).last()
@@ -52,9 +52,11 @@ await runPhoneNotesCheck(5487, async ({ drag, page, check, settle, shot, button,
   check('it is read with its picture', (await pictureShown()).join() === '120', (await pictureShown()).join())
   check('and has its note, not a copy, to go to', await button('Copy to Notes').count() === 0 && await button('Open its note').getAttribute('aria-label') === 'Open its note')
   await button('Open its note').tap()
-  await page.locator('.mobile-reader .cm-content').waitFor()
+  await scroller.waitFor()
   await settle(700)
-  check('which opens in the Editor', await tab('Notes').getAttribute('aria-selected') === 'true' && await isOn('Editor'))
+  check('which opens in the mode notes were last shown in', await tab('Notes').getAttribute('aria-selected') === 'true' && await isOn('Reader'))
+  await toMode('Editor')
+  await page.locator('.mobile-reader .cm-content').waitFor()
   await hold('Send to the Library')
   check('it says again that the Library has it', (await notice()).includes('as it is now'))
   await page.locator('.mobile-reader .cm-line').nth(2).tap()

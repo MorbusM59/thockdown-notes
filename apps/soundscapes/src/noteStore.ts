@@ -128,6 +128,7 @@ export interface NotesState {
 const LIBRARY_KEY = 'thockdown:notes'
 const PLACES_KEY = 'thockdown:note-places'
 const OPEN_KEYS: Record<Shelf, string> = { notes: 'thockdown:open-note', library: 'thockdown:open-in-library' }
+const LAST_NOTE_KEY = 'thockdown:last-note'
 const NOTE_SECTION_KEY = 'thockdown:note-section'
 const FONT_KEY = 'thockdown:reader-font'
 const EDITOR_FONT_KEY = 'thockdown:editor-font'
@@ -758,13 +759,17 @@ async function changing(what: string, change: () => Promise<unknown>): Promise<v
 }
 
 export const setNoteTrashed = (id: string, trashed: boolean): Promise<void> =>
-  changing(trashed ? 'Not moved to the Trash' : 'Not restored', () => notesDatabase.setTrashed(id, trashed))
+  changing(trashed ? 'Not moved to the Trash' : 'Not restored', async () => {
+    await notesDatabase.setTrashed(id, trashed)
+    if (trashed && id === lastNote) setLastNote(null)
+  })
 
 /** Deletes a note for good, with its undo steps. */
 export const deleteNote = (id: string): Promise<void> => changing('Not deleted', async () => {
   await notesDatabase.remove(id)
   unsaved.delete(id)
   forgetPlaces([id])
+  if (id === lastNote) setLastNote(null)
 })
 
 // ---- The open note ----
@@ -874,6 +879,7 @@ async function loadOpenNote(reopened: boolean): Promise<void> {
       if (ticket !== loads) return
       if (!note) {
         forgetPlaces([id])
+        if (id === lastNote) setLastNote(null)
         closeNote()
         return
       }
@@ -882,6 +888,7 @@ async function loadOpenNote(reopened: boolean): Promise<void> {
       read = newer === undefined ? { id, ...note } : { id, text: newer, steps: EMPTY_UNDO_STEPS }
       text = read.text
       title = listTitleOf(text)
+      setLastNote(id)
       if (newer !== undefined) save(id, newer, null)
     } else {
       const note = openEntry(id)
@@ -964,6 +971,23 @@ function leaveText(): void {
 export function openNote(id: string): void {
   trail = []
   show(id, null)
+}
+
+/** The note last open in Notes, across launches, until it is moved to the Trash. */
+let lastNote: string | null = null
+{
+  const stored = load(LAST_NOTE_KEY)
+  if (typeof stored === 'string') lastNote = stored
+}
+function setLastNote(id: string | null): void {
+  if (id === lastNote) return
+  lastNote = id
+  store(LAST_NOTE_KEY, id)
+}
+
+/** From a list of Notes, back to the note last open. */
+export function openLastNote(): void {
+  if (state.open === null && lastNote !== null) openNote(lastNote)
 }
 
 function show(id: string, place: string | null): void {

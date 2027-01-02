@@ -33,8 +33,7 @@ import { addNoteFiles, addNoteFolder, changePace, closeNote, copyable, copyOpenT
 /** Where the list was scrolled to when a text was opened from it, for the way back. */
 let leftAt = 0
 
-/** `onOpen`: a text was opened from it. */
-export function LibraryList({ scrollerRef, onOpen }: { scrollerRef: RefObject<HTMLElement | null>; onOpen: () => void }) {
+export function LibraryList({ scrollerRef }: { scrollerRef: RefObject<HTMLElement | null> }) {
   const groups = useLibraryGroups()
   if (groups.length === 0) {
     return (
@@ -43,11 +42,11 @@ export function LibraryList({ scrollerRef, onOpen }: { scrollerRef: RefObject<HT
       </p>
     )
   }
-  return <NoteGroups groups={groups} scrollerRef={scrollerRef} onOpen={onOpen} />
+  return <NoteGroups groups={groups} scrollerRef={scrollerRef} />
 }
 
 /** The groups, mounted with the first: the row window measures a list that is there (rowWindow.ts). */
-function NoteGroups({ groups, scrollerRef, onOpen }: { groups: readonly NoteGroup[]; scrollerRef: RefObject<HTMLElement | null>; onOpen: () => void }) {
+function NoteGroups({ groups, scrollerRef }: { groups: readonly NoteGroup[]; scrollerRef: RefObject<HTMLElement | null> }) {
   const { openGroup, reading, sentNotes } = useNotes()
   const listRef = useRef<HTMLDivElement | null>(null)
   const probeRef = useRef<HTMLDivElement | null>(null)
@@ -57,8 +56,7 @@ function NoteGroups({ groups, scrollerRef, onOpen }: { groups: readonly NoteGrou
   const open = useCallback((id: string) => {
     leftAt = scrollerRef.current?.scrollTop ?? 0
     openNote(id)
-    onOpen()
-  }, [scrollerRef, onOpen])
+  }, [scrollerRef])
   // Once the rows have their height, in the frame that first shows them.
   const measured = driver.pitch > 0
   useLayoutEffect(() => {

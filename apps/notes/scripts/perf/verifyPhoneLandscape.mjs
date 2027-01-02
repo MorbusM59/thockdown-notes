@@ -159,7 +159,7 @@ await runPhoneNotesCheck(5493, async ({ page, keyboardSwitch, check, settle, sho
   await shot('4-reader')
   check('the Reader has the same place between the docks', (await topText()).text === readBefore.text, both(readBefore, await topText()))
   check('with nothing over it or off the screen', (await misplaced()).length === 0 && (await overlapping()).length === 0, [...await misplaced(), ...await overlapping()].join())
-  await page.locator('.mobile-soundscape-shell > .sidebar-section-row [aria-label="Editor"]').tap()
+  await toMode('Editor')
   await settle(700)
   check('the switch in the section bar changes the mode without turning back', await isOn('Editor') && await page.locator('.is-landscape .cm-content').isVisible())
   await toMode('Reader')

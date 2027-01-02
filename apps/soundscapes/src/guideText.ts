@@ -155,8 +155,8 @@ export const GUIDE_SECTIONS: readonly GuideSection[] = [
   {
     id: 'notes', title: 'Notes', icon: 'fa-file-lines',
     entries: [
-      entry('fa-file-lines', 'Notes', 'What you write. A note is called by its first line, and saves itself. Its card shows when you last edited it, and the sentence you last wrote in it.', '***Tap:*** Opens a note in the Editor. The Editor button in the section bar switches to the Reader.'),
-      entry('fa-table-list', 'The section bar', 'Chooses the notes you see. While a note is open, a tap there closes it and shows the list.', '***The pin:*** Pinned notes. There is no way to pin a note yet.', '***The clock:*** All notes, the last edited first.', '***The tags:*** All notes by their first tag, and under it by their second. Those without a tag are under Uncategorized.', '***The trash can:*** The Trash.'),
+      entry('fa-file-lines', 'Notes', 'What you write. A note is called by its first line, and saves itself. Its card shows when you last edited it, and the sentence you last wrote in it.', '***Tap:*** Opens a note, in the Editor or the Reader, as the fifth button of the section bar shows.'),
+      entry('fa-table-list', 'The section bar', 'The button lit is what you are looking at: one of the four lists, or a note. A tap on a list closes the open note.', '***The pin:*** Pinned notes. There is no way to pin a note yet.', '***The bars:*** All notes, the last edited first.', '***The tags:*** All notes by their first tag, and under it by their second. Those without a tag are under Uncategorized.', '***The trash can:*** The Trash.', '***The fifth button:*** The note. Tap it in a list to return to the note you last had open. Hold it, in a list or in a note, to switch between the Editor (the pen) and the Reader (the tablet).'),
       entry('fa-filter', 'Filter', 'Above the list. Shows the notes with all the words you type, wherever they are in a note. Cards then show the line they were found in. "Quotes" keep words together, # looks for a tag.'),
       entry('fa-plus', 'New note', '***Tap:*** Makes an empty note and opens it in the Editor.'),
       entry('fa-trash-can', 'Trash', '***Hold it on a note, by date:*** Moves the note to the Trash.', '***In the Trash:*** A note can be restored, with all of its undo steps, or deleted for good by holding its cross.'),
@@ -166,7 +166,7 @@ export const GUIDE_SECTIONS: readonly GuideSection[] = [
   {
     id: 'editor', title: 'Editor', icon: 'fa-pen-to-square',
     entries: [
-      entry('fa-pen-to-square', 'One note, two modes', 'The Editor shows the open note as plain text in a grid of boxes, the Reader shows it as a page. The Editor button in the section bar switches the Editor on and off; without it you are in the Reader. Switching, or Escape on a keyboard, stays at the text you are at.'),
+      entry('fa-pen-to-square', 'One note, two modes', 'The Editor shows the open note as plain text in a grid of boxes, the Reader shows it as a page. Hold the fifth button of the section bar to switch; its icon is a pen in the Editor and a tablet in the Reader. Switching, or Escape on a keyboard, stays at the text you are at.'),
       entry('fa-mobile-screen', 'Landscape', 'The lying phone below the note, or above the keyboard, turns the open note on its side, with either side of the phone up. The note stands between two docks, and the keyboard has one half in each.', '***Tap again, or the back gesture:*** Turns it back. So does closing the note.'),
       entry('fa-i-cursor', 'Caret', '***Tap:*** Puts the caret on the box under your finger. The arrow keys of a connected keyboard move it.'),
       entry('fa-keyboard', 'Typing', '***Tap the keyboard, below the note:*** Puts a keyboard for two thumbs in place of the buttons. The same button above the keys brings them back, and so does the back gesture. A connected keyboard types at the caret at any time, and the one on the screen stays away while it is there.'),

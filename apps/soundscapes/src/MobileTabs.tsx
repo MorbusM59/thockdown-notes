@@ -12,6 +12,7 @@ import { ABOUT_LINKS, APP_VERSION, CREDITS, openAboutLink } from './about'
 import { Fragment, type ReactNode } from 'react'
 import { ButtonGroup } from '@thockdown/interaction/ButtonGroup'
 import { FontControls, type FontControlsProps } from '@thockdown/interaction/FontControls'
+import { TapHoldButton } from '@thockdown/interaction/TapHoldButton'
 import { SectionRow, SectionSelector } from '@thockdown/interaction/SectionSelector'
 import type { UiFontKey } from '@thockdown/look/uiTypography'
 import { ChoiceChip, type DockChoice } from '@thockdown/visualizer/soundkeeper/dockPieces'
@@ -68,25 +69,29 @@ export function MobileSectionRow({ tab, onChange, trailing, children }: { tab: M
 }
 
 interface NoteSectionsProps {
-  section: NoteSection
+  /** What is shown, the one button lit: a list, the open note, or neither while the guide is. */
+  shown: NoteSection | 'note' | null
   onSection: (section: NoteSection) => void
+  /** To the open note, or else the one last open. */
+  onNote: () => void
+  /** Whether notes are shown in the Editor or the Reader, which its icon says, a note being open or not. */
   editing: boolean
-  onEditing: () => void
+  onModeSwitch: () => void
   trailing: ReactNode
 }
 
-/** Notes' section bar: its lists, then what switches the Editor on, the Reader being what shows without it. */
-export function NoteSections({ section, onSection, editing, onEditing, trailing }: NoteSectionsProps) {
+/** Notes' section bar: its lists, then the note: a tap goes to it, a hold switches between the Editor and the Reader. */
+export function NoteSections({ shown, onSection, onNote, editing, onModeSwitch, trailing }: NoteSectionsProps) {
   return (
     <SectionSelector
       sections={NOTE_SECTIONS}
-      selected={section}
+      selected={shown === 'note' ? null : shown}
       onSelect={onSection}
       ariaLabel="Notes"
       trailing={[
-        <button key="editor" type="button" className={`btn-icon options-chip options-loadout-btn${editing ? ' is-active' : ''}`} aria-label="Editor" aria-pressed={editing} onClick={onEditing}>
-          <span className="fa-solid fa-pen-to-square" aria-hidden="true" />
-        </button>,
+        <TapHoldButton key="note" hold="confirm" className="mobile-note-mode" label={editing ? 'Open note, in the Editor. Hold for the Reader' : 'Open note, in the Reader. Hold for the Editor'} active={shown === 'note'} onTap={onNote} onHold={onModeSwitch}>
+          <span className={`fa-solid ${editing ? 'fa-pen-to-square' : 'fa-tablet-screen-button'}`} aria-hidden="true" />
+        </TapHoldButton>,
         <Fragment key="trailing">{trailing}</Fragment>,
       ]}
     />

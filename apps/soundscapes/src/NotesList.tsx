@@ -22,8 +22,7 @@ let left: { section: NoteSection; top: number } | null = null
 
 type Open = (id: string) => void
 
-/** `onOpen`: a note was opened from it. */
-export function NotesList({ scrollerRef, onOpen }: { scrollerRef: RefObject<HTMLElement | null>; onOpen: () => void }) {
+export function NotesList({ scrollerRef }: { scrollerRef: RefObject<HTMLElement | null> }) {
   const { list, section, filter } = useNotes()
   // Nothing said while it is read: it is there in a moment.
   if (list === null) return null
@@ -32,7 +31,7 @@ export function NotesList({ scrollerRef, onOpen }: { scrollerRef: RefObject<HTML
   return (
     <div className="options-content sidebar-options-content" aria-label={nameOfSection(list.section)}>
       {list.section !== 'pinned' && (list.notes.length > 0 || filtered) ? <NotesFilter filter={filter} /> : null}
-      {list.notes.length > 0 ? <NoteCards key={list.section} list={list} scrollerRef={scrollerRef} onOpen={onOpen} /> : (
+      {list.notes.length > 0 ? <NoteCards key={list.section} list={list} scrollerRef={scrollerRef} /> : (
         <p className="mobile-notes-empty">{filtered ? 'No note has all of these words.' : EMPTY[list.section]}</p>
       )}
     </div>
@@ -82,15 +81,14 @@ function NotesFilter({ filter }: { filter: string }) {
 const GRID_COLUMNS = 3
 
 /** The notes of a list, those near the screen alone: in every section one row is as high as any other (windowedRows.tsx). */
-function NoteCards({ list: { section, notes }, scrollerRef, onOpen }: { list: NoteList; scrollerRef: RefObject<HTMLElement | null>; onOpen: () => void }) {
+function NoteCards({ list: { section, notes }, scrollerRef }: { list: NoteList; scrollerRef: RefObject<HTMLElement | null> }) {
   const listRef = useRef<HTMLDivElement | null>(null)
   const probeRef = useRef<HTMLDivElement | null>(null)
   const driver = useRowWindowDriver(scrollerRef, listRef, probeRef)
   const open = useCallback<Open>((id) => {
     left = { section, top: scrollerRef.current?.scrollTop ?? 0 }
     openNote(id)
-    onOpen()
-  }, [section, scrollerRef, onOpen])
+  }, [section, scrollerRef])
   // Once the rows have their height, in the frame that first shows them.
   const measured = driver.pitch > 0
   useLayoutEffect(() => {

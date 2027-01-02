@@ -559,7 +559,7 @@ const HIDDEN_SECTION_ROW = Array.from({ length: 6 }, () => SECTION_SELECTOR_GAP)
 const LIST_SECTION_ENTRIES: Record<SidebarListView, ReadonlyArray<SectionSelectorEntry<SidebarListSection> | typeof SECTION_SELECTOR_GAP>> = {
   // The fourth cell is left empty, so External and Trash sit at the row's end.
   notes: [
-    { id: 'date', label: 'By date', icon: 'fa-solid fa-clock' },
+    { id: 'date', label: 'By date', icon: 'fa-solid fa-bars' },
     { id: 'category', label: 'By category', icon: 'fa-solid fa-tags' },
     { id: 'external', label: 'External Files', icon: 'fa-solid fa-file-import' },
     SECTION_SELECTOR_GAP,

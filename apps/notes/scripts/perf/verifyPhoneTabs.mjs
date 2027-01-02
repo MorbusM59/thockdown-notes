@@ -76,7 +76,7 @@ await runPhoneNotesCheck(5399, async ({ page, keyboardSwitch, check, settle, sho
   await shot('tab-notes')
   await toMode('Reader')
   await settle(700)
-  check('with the Reader one tap away', await isOn('Reader') && await readerUp())
+  check('with the Reader one hold away', await isOn('Reader') && await readerUp())
   await toMode('Editor')
   await settle(700)
   await to('Keyboard')

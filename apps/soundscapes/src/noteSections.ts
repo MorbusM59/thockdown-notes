@@ -12,7 +12,7 @@ export type NoteSection = 'pinned' | 'date' | 'category' | 'trash'
 
 export const NOTE_SECTIONS: readonly SectionSelectorEntry<NoteSection>[] = [
   { id: 'pinned', label: 'Pinned notes', icon: 'fa-solid fa-thumbtack' },
-  { id: 'date', label: 'By date', icon: 'fa-solid fa-clock' },
+  { id: 'date', label: 'By date', icon: 'fa-solid fa-bars' },
   { id: 'category', label: 'By category', icon: 'fa-solid fa-tags' },
   { id: 'trash', label: 'Trash', icon: 'fa-solid fa-trash-can' },
 ]
