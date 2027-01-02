@@ -1256,7 +1256,7 @@ export interface NotePage {
   goToPlace: () => void
   /** Makes exactly what is on screen the note's place, moved there by the reader or not: for a look elsewhere that comes back to it. The Editor's alone. */
   keepView?: () => void
-  /** Turns to the next page or the one before, page by page. The Reader's alone. */
+  /** Turns to the next page or the one before, or scrolls by a screen where the text is scrolled. The Reader's alone. */
   turn?: (direction: 1 | -1) => void
   /** Speed reading goes one step slower (-1) or faster (1), and on until `null`. */
   changePace?: (direction: 1 | -1 | null) => void

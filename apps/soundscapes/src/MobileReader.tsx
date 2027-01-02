@@ -15,7 +15,8 @@
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { SidebarFrame } from '@thockdown/interaction/SidebarFrame'
-import { cancelSmoothScroll, isSmoothScrollActive } from '@thockdown/interaction/smoothScrollRegistry'
+import { scrollToNonQuantizedSmooth } from '@thockdown/interaction/NonQuantizedSmoothScroll'
+import { activeSmoothScroll, cancelSmoothScroll, isSmoothScrollActive } from '@thockdown/interaction/smoothScrollRegistry'
 import { followScroll } from '@thockdown/interaction/scrollWrites'
 import { syncTextureToScroll } from '@thockdown/interaction/scrollTexture'
 import { installTouchScroll } from '@thockdown/interaction/touchScroll'
@@ -47,6 +48,12 @@ const PLACE_REST_MS = 250
 
 // Notes are not searched on the phone yet: nothing is marked.
 const NO_HIGHLIGHTS = createPreviewSearchHighlightRehypePlugin('', { caseSensitive: false, wholeWord: false })
+
+/** Scrolls on by exactly what the screen shows; while that is still on its way, by one more from where it will end. */
+function scrollOneScreen(scroller: HTMLElement, direction: 1 | -1): void {
+  const under = activeSmoothScroll(scroller)?.targetScrollTopPx ?? Number.NaN
+  scrollToNonQuantizedSmooth(scroller, (Number.isNaN(under) ? scroller.scrollTop : under) + direction * scroller.clientHeight)
+}
 
 /** `onTapMiddle` answers a tap in the middle of the text, or anywhere on it while speed reading; full screen, it shows and hides the dock. */
 export default function MobileReader({ note, isShown, dock, onTapMiddle }: { note: OpenNote; isShown: boolean; dock: ReactNode; onTapMiddle?: () => void }) {
@@ -113,6 +120,15 @@ export default function MobileReader({ note, isShown, dock, onTapMiddle }: { not
   const sessionRef = useRef<SpeedReadingSession | null>(null)
   const landingRef = useRef<AbortController | null>(null)
 
+  /** While the text is scrolled, whether there is more of it above and below, for the dock's buttons; its pages say so themselves (`onPage`). */
+  const readEdges = useCallback(() => {
+    const scroller = scrollerRef.current
+    if (!scroller || pagesRef.current || readNotes().open?.id !== note.id) return
+    const isAtEdge = (direction: -1 | 1) => positionRef.current?.isAtDocumentEdge?.(direction) ?? true
+    const below = scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop
+    setPageEdges({ hasPrevious: scroller.scrollTop >= 1 || !isAtEdge(-1), hasNext: below >= 1 || !isAtEdge(1), from: null, to: null })
+  }, [note.id])
+
   /** Puts the page at the note's place, or at another `place`, which is not remembered before the page rests there. Page by page, a page starts there, or `ends` there (`ReaderPages.settle`). */
   const land = useCallback((onLanded: () => void, { place = notePlace(note.id), ends = false }: PagePlace = {}) => {
     const scroller = scrollerRef.current
@@ -129,6 +145,7 @@ export default function MobileReader({ note, isShown, dock, onTapMiddle }: { not
       landedRef.current = true
       pagesRef.current?.settle({ place, ends })
       startSpeedReadingRef.current?.()
+      readEdges()
       onLanded()
     }
     const accepted = readNoteText().trim() !== '' && scrollToLineRef.current?.(place.line, {
@@ -137,7 +154,7 @@ export default function MobileReader({ note, isShown, dock, onTapMiddle }: { not
       signal: landing.signal,
     })
     if (!accepted) finish()
-  }, [note.id])
+  }, [note.id, readEdges])
   useEffect(() => () => landingRef.current?.abort(), [])
 
   const rememberPlace = useCallback((scroller: HTMLElement) => {
@@ -158,7 +175,10 @@ export default function MobileReader({ note, isShown, dock, onTapMiddle }: { not
       return !!scroller && !!start && start.getBoundingClientRect().top >= scroller.getBoundingClientRect().top - 1
     },
     goToPlace: () => land(() => {}),
-    turn: (direction) => pagesRef.current?.turn(direction),
+    turn: (direction) => {
+      if (pagesRef.current) pagesRef.current.turn(direction)
+      else if (scrollerRef.current && landedRef.current) scrollOneScreen(scrollerRef.current, direction)
+    },
     changePace: (direction) => {
       if (direction === null) sessionRef.current?.endPaceChange()
       else sessionRef.current?.startPaceChange(direction)
@@ -193,13 +213,17 @@ export default function MobileReader({ note, isShown, dock, onTapMiddle }: { not
     let rest = 0
     const onScroll = () => {
       window.clearTimeout(rest)
-      rest = window.setTimeout(() => rememberPlace(scroller), PLACE_REST_MS)
+      rest = window.setTimeout(() => {
+        rememberPlace(scroller)
+        readEdges()
+      }, PLACE_REST_MS)
     }
     const onHidden = () => { if (document.visibilityState === 'hidden') rememberPlace(scroller) }
     let width = scroller.clientWidth
     const observer = new ResizeObserver(() => {
       if (scroller.clientWidth === width) {
         if (landedRef.current) pagesRef.current?.refresh()
+        readEdges()
         return
       }
       width = scroller.clientWidth
@@ -216,7 +240,7 @@ export default function MobileReader({ note, isShown, dock, onTapMiddle }: { not
       // Closing the note: the page still stands where it was read.
       rememberPlace(scroller)
     }
-  }, [rememberPlace, landAgain])
+  }, [rememberPlace, landAgain, readEdges])
 
   // ---- Scrolling ----
 
@@ -307,11 +331,12 @@ export default function MobileReader({ note, isShown, dock, onTapMiddle }: { not
     const scroller = scrollerRef.current
     if (!scroller || paged || !isShown) return undefined
     const stopTouch = installTouchScroll(scroller, { isAtDocumentEdge })
+    readEdges()
     return () => {
       stopTouch()
       cancelSmoothScroll(scroller)
     }
-  }, [paged, isShown, isAtDocumentEdge])
+  }, [paged, isShown, isAtDocumentEdge, readEdges])
 
   // Or turns its pages.
   const chapterLinesRef = useRef<ReadonlySet<number>>(new Set())

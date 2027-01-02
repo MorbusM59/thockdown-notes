@@ -361,7 +361,7 @@ function FullScreenButton({ fullScreen, onFullScreenToggle, onLandscape }: { ful
   )
 }
 
-/** To the note beside the open one, or a page on while there are pages to turn; held, a chapter on. */
+/** A page or a screen on in the Reader (`pages`), in the Editor to the note beside the open one (`to`); held, a chapter on. */
 function StepButton({ direction, to, pages }: { direction: 1 | -1; to: Pick<NoteEntry, 'id' | 'title'> | null; pages: { more: boolean } | null }) {
   const label = direction === 1 ? 'Next' : 'Previous'
   return (
@@ -382,7 +382,6 @@ function StepButton({ direction, to, pages }: { direction: 1 | -1; to: Pick<Note
 /** The Reader's dock, and while a note is speed read the Editor's too: `mode` is the one it is under. */
 export function ReaderDock({ mode, onSpeedReading, fullScreen, onFullScreenToggle, contentsOpen, onContentsToggle, fontOpen, onFontToggle, onLandscape }: NoteDockProps & { mode: NoteTab; fullScreen: boolean; onFullScreenToggle: () => void }) {
   const { font, paged, pageEdges, speedReading } = useNotes()
-  const { previous, next } = useBesideOpen()
   return (
     <div className="mobile-reader-dock">
       <NotesNotice />
@@ -391,9 +390,9 @@ export function ReaderDock({ mode, onSpeedReading, fullScreen, onFullScreenToggl
       {speedReading && mode === 'editor' ? <RowWidthSlider /> : null}
       <div className="mobile-reader-dock-row is-reader">
         <SpeedReadingButtons mode={speedReading ? mode : null} onSpeedReading={onSpeedReading} />
-        {speedReading ? <PressButton className="mobile-reader-previous" label="Slower" icon="fa-minus" start={slower} end={keepPace} /> : <StepButton direction={-1} to={previous} pages={paged ? { more: pageEdges?.hasPrevious ?? false } : null} />}
+        {speedReading ? <PressButton className="mobile-reader-previous" label="Slower" icon="fa-minus" start={slower} end={keepPace} /> : <StepButton direction={-1} to={null} pages={{ more: pageEdges?.hasPrevious ?? false }} />}
         <DockButton className="mobile-reader-font-button" label={mode === 'editor' ? 'Editor font' : 'Reader font'} icon="fa-font" active={fontOpen} onTap={onFontToggle} />
-        {speedReading ? <PressButton className="mobile-reader-next" label="Faster" icon="fa-plus" start={faster} end={keepPace} /> : <StepButton direction={1} to={next} pages={paged ? { more: pageEdges?.hasNext ?? false } : null} />}
+        {speedReading ? <PressButton className="mobile-reader-next" label="Faster" icon="fa-plus" start={faster} end={keepPace} /> : <StepButton direction={1} to={null} pages={{ more: pageEdges?.hasNext ?? false }} />}
         <FullScreenButton fullScreen={fullScreen} onFullScreenToggle={onFullScreenToggle} onLandscape={onLandscape} />
         {/* Speed reading has no pages. */}
         <DockButton className="mobile-reader-paged" label="Page by page" icon="fa-book-open" active={paged} dimmed={speedReading} onTap={() => { if (!speedReading) setPaged(!paged) }} />
