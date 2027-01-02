@@ -1,0 +1,37 @@
+/* THE PAGED READER'S BARS (ReaderProgressBar.tsx), above and below the page:
+   a slider's rail and handle (interaction.css), the handle being the fill. */
+.reader-progress {
+  position:     relative;
+  flex:         0 0 auto;
+  height:       var(--canonical-scroll-thickness);
+  touch-action: none;
+  user-select:  none;
+}
+
+.reader-progress.is-book    { margin-bottom: var(--spacing-regular); }
+.reader-progress.is-chapter { margin-top:    var(--spacing-regular); }
+
+/* A finger has the gap and the page's empty edge as well. */
+.reader-progress::before {
+  content:  '';
+  position: absolute;
+  z-index:  4;
+  inset:    0;
+}
+.reader-progress.is-book::before    { bottom: calc(-3 * var(--spacing-regular)); }
+.reader-progress.is-chapter::before { top:    calc(-3 * var(--spacing-regular)); }
+
+/* `--to` is the middle of the fill's round end. Both ends of the rail keep room
+   for half of one. All edges are whole pixels. */
+.reader-progress-rail {
+  --fill:           calc(var(--canonical-scroll-thickness) - 6px);
+  --progress-inset: calc(var(--canonical-scroll-thickness) / 2 - 1px);
+}
+
+.reader-progress-fill {
+  top:    2px;
+  left:   2px;
+  right:  round(calc(var(--progress-inset) + (1 - var(--to)) * (100% - 2 * var(--progress-inset)) - var(--fill) / 2), 1px);
+  width:  auto;
+  height: var(--fill);
+}

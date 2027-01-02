@@ -98,6 +98,23 @@
   min-width: 0;
 }
 
+/* On the phone the song's position stands between previous and next, as one
+   piece: nothing is rounded where they meet, the position not at all. */
+.soundkeeper-dashboard-dock:not([data-desktop]) > .soundkeeper-dock-position,
+.soundkeeper-dashboard-dock:not([data-desktop]) > .soundkeeper-dock-position .utility-setting-scrollbar-shell * {
+  border-radius: 0;
+}
+
+.sidebar-plain-dock .soundkeeper-dashboard-dock:not([data-desktop]) > :has(+ .soundkeeper-dock-position) {
+  border-start-end-radius: 0;
+  border-end-end-radius:   0;
+}
+
+.sidebar-plain-dock .soundkeeper-dashboard-dock:not([data-desktop]) > .soundkeeper-dock-position + * {
+  border-start-start-radius: 0;
+  border-end-start-radius:   0;
+}
+
 /* The song: one line of title and one of "artist (album)", neither
    wrapped, each cut with an ellipsis. Every line's box is 1.2em tall, so
    descenders sit inside it and are never cut by the clip. The font is the
@@ -168,7 +185,39 @@
   min-width: 0;
 }
 
-/* The three play orders share the position's row equally. */
+/* The fields narrowing the pool, in the line's place: two of one size. */
+.soundkeeper-pool-fields {
+  flex:                  1 1 auto;
+  min-width:             0;
+  height:                var(--section-row-height);
+  display:               grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap:                   var(--toolbar-options-gap);
+}
+
+.soundkeeper-pool-field-text {
+  min-width:     0;
+  max-width:     100%;
+  padding:       0 var(--spacing-large);
+  box-sizing:    border-box;
+  font-size:     min(calc(15px * var(--ui-font-scale)), calc((var(--section-row-height) - 2px) / 1.2));
+  line-height:   1.2;
+  white-space:   nowrap;
+  overflow:      hidden;
+  text-overflow: ellipsis;
+}
+
+.sidebar-plain-dock .soundkeeper-bar-field > .options-curve-input,
+.sidebar-plain-dock .soundkeeper-dock-bar .soundkeeper-dock-field {
+  --dock-chip:   var(--section-row-height);
+  flex:          1 1 auto;
+  width:         auto;
+  min-width:     0;
+  height:        var(--section-row-height);
+  box-sizing:    border-box;
+}
+
+/* Choices in a part of a row share it equally (dockPieces.tsx's DockChoiceRow). */
 .soundkeeper-dock-sort {
   display: flex;
   gap:     var(--toolbar-options-gap);
@@ -182,9 +231,10 @@
   font-size:    inherit;
 }
 
-/* The pool filter's field, in that row while the filter is on. One row
+/* A field in the phone's bar: a name, or the pool's filter. One row
    tall: the font is capped so its 1.2em line box fits the chip. */
-.sidebar-plain-dock .soundkeeper-dashboard-dock > .soundkeeper-dock-field {
+.sidebar-plain-dock .soundkeeper-bar-field > .options-curve-input,
+.sidebar-plain-dock .soundkeeper-dock-bar .soundkeeper-dock-field {
   font-size:   min(calc(15px * var(--ui-font-scale)), calc((var(--dock-chip) - 2px) / 1.2));
   line-height: 1.2;
   padding:    0 var(--spacing-large);
@@ -276,6 +326,20 @@
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
   overflow:           hidden;
+}
+
+/* A name of the dock below being typed, in the text's place and as tall. */
+.soundkeeper-bar-field {
+  display:     flex;
+  flex:        1 1 auto;
+  align-items: center;
+  min-width:   0;
+  height:      var(--dock-bar-height);
+}
+
+.soundkeeper-bar-field:empty,
+.soundkeeper-bar-field:not(:empty) + .soundkeeper-info-text {
+  display: none;
 }
 
 /* The audio outputs (OutputPicker.tsx), the dashboard's page: six columns

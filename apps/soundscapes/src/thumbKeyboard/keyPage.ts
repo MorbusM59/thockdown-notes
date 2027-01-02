@@ -1,7 +1,7 @@
 /**
  * WHICH PAGE THE THUMB KEYBOARD'S LETTER KEYS ARE AT: the letters, or the
  * numbers and symbols. Apart from the keyboard, since what turns it is the
- * "123" of the bar above the keys (KeyPageButton.tsx), or a section of the key
+ * "123" of the bar above the keys (KeyboardDock.tsx), or a section of the key
  * bar given to it. Each keyboard that comes up begins at the letters.
  */
 import { useSyncExternalStore } from 'react'

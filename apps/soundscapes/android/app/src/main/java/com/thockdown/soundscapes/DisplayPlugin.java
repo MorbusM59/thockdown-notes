@@ -40,6 +40,13 @@ public class DisplayPlugin extends Plugin {
         call.resolve();
     }
 
+    /** The radius of the screen's own corners (MainActivity.screenCornerPx). */
+    @PluginMethod
+    public void screenCorner(PluginCall call) {
+        MainActivity activity = (MainActivity) getActivity();
+        activity.runOnUiThread(() -> call.resolve(new JSObject().put("radius", activity.screenCornerPx())));
+    }
+
     /** What a change of mode did: the x n mode now, the WebView's new width in pixels, -1 when nothing changed, and the height of the navigation bar, hidden or not. */
     private static JSObject applied(MainActivity activity, int width) {
         JSObject result = new JSObject();

@@ -25,6 +25,8 @@ type CompactScrollbarSliderProps = {
   max: number
   step: number
   trackLabel: string
+  /** `trackLabel` is a value rather than a name (the song's time), and is drawn where values are. */
+  labelsValue?: boolean
   /**
    * What the tooltip calls the value, when that is not what the rail calls
    * the control.
@@ -84,6 +86,11 @@ type CompactScrollbarSliderProps = {
    * last `onCommit` of a drag always comes before its end.
    */
   onDraggingChange?: (dragging: boolean) => void
+  /**
+   * What a finger's tap does in place of a step: -1 on the left half, 1 on the
+   * right. Every tap does, the one that makes the slider active as well.
+   */
+  onTapHalf?: (side: -1 | 1) => void
 }
 
 export function CompactScrollbarSlider({
@@ -93,6 +100,7 @@ export function CompactScrollbarSlider({
   max,
   step,
   trackLabel,
+  labelsValue = false,
   tooltipLabel,
   description,
   ariaLabel,
@@ -101,6 +109,7 @@ export function CompactScrollbarSlider({
   disabled = false,
   readOnly = false,
   onDraggingChange,
+  onTapHalf,
   formatValue,
   secondaryPress = 'reset',
   dimmed = false,
@@ -314,6 +323,9 @@ export function CompactScrollbarSlider({
 
   const side = sideOfDefault(value, defaultValue === undefined ? undefined : snapValue(defaultValue), step)
 
+  // A value stands in the half of the track the thumb is not in.
+  const valueClass = `utility-setting-scrollbar-track-label is-value ${ratio > 0.5 ? 'is-in-left-half' : 'is-in-right-half'}`
+
   return (
     <div
       id={id}
@@ -418,10 +430,12 @@ export function CompactScrollbarSlider({
         const touch = touchRef.current
         touchRef.current = null
         if (touch && !touch.held) {
-          if (isActive) {
+          const rect = event.currentTarget.getBoundingClientRect()
+          const onRight = event.clientX >= rect.left + rect.width / 2
+          if (onTapHalf) onTapHalf(onRight ? 1 : -1)
+          else if (isActive) {
             // The half tapped is the side the thumb steps to.
-            const rect = event.currentTarget.getBoundingClientRect()
-            const towardsMax = (event.clientX >= rect.left + rect.width / 2) !== reverseScale
+            const towardsMax = onRight !== reverseScale
             onCommit(steppedByTap(value, towardsMax ? 1 : -1, { step, snap: snapValue, read: readValue }))
           }
           setIsActive(true)
@@ -478,15 +492,17 @@ export function CompactScrollbarSlider({
       ) : null}
       <div className="utility-setting-scrollbar-rail" ref={railRef} aria-hidden="true">
         {isActive && !inert ? (
-          <span className="utility-setting-scrollbar-track-label is-value">
-            {/* The mark hangs outside the value, so the value stays in the middle as it comes and goes. */}
+          <span className={valueClass}>
+            {/* The mark hangs outside the value, so the value stays where it is as it comes and goes. */}
             <span className="utility-setting-scrollbar-value">
               {side < 0 ? <span className="fa-solid fa-caret-left" /> : null}
               {readValue(value)}
               {side > 0 ? <span className="fa-solid fa-caret-right" /> : null}
             </span>
           </span>
-        ) : <span className="utility-setting-scrollbar-track-label">{trackLabel}</span>}
+        ) : labelsValue
+          ? <span className={valueClass}><span className="utility-setting-scrollbar-value">{trackLabel}</span></span>
+          : <span className="utility-setting-scrollbar-track-label">{trackLabel}</span>}
         <div
           className="utility-setting-scrollbar-thumb"
           style={{

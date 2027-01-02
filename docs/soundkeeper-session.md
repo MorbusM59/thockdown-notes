@@ -37,7 +37,15 @@ section says so.
   playback: a pick is navigation like next and previous. From silence it starts the mix as play does
   (P1), the soundscape with it; while anything is heard only the song changes.
 - **N2** SONGS previews the tapped library file independently of the pool, channel switches
-  and transport. Another tap replaces the preview. Leaving Songs restores regular playback.
+  and transport. Another tap replaces the preview. Leaving Songs, or the previewed song's end,
+  returns regular playback as it was before the tap, as leaving the editor does (N3): the same song
+  at the same place, playing or paused (Joe, 2027-01-01). Regular playback is held still meanwhile
+  and keeps its state: the timer counts on, and its end during a preview leaves it paused (T3).
+  - An output that disconnects or loses its focus during a preview halts as at any other time, and
+    the return does not lift it: play does.
+  - A song tapped while the output is halted is heard; the return halts regular playback again.
+  - A control outside the app (lock screen, headphones, car, widget) ends the preview and then acts
+    on regular playback, which is what it shows.
 - **N3** SOUNDSCAPES previews the soundscape being edited. Edits are saved. Leaving the editor
   returns to the original playback selection and play state.
 - **N4** A soundscape picked from Android Auto's list switches the soundscape channel in and plays
@@ -56,8 +64,11 @@ section says so.
   or the listener's music playing.
 - **T2** It counts the whole duration from a start, a change of soundscape, or a resume. Pause ends
   the countdown (no remaining time is kept).
-- **T3** At the end it fades out over the timer's fade and regular mode becomes STOPPED, handing
-  back to the schedule. The music ends with it, over the same fade. The fade is timed by when it is
+- **T3** The timer's end is the same event as the listener's pause (P2): it fades out over the
+  timer's fade, then the soundscape and the music are PAUSED, and the next play carries on with the
+  same song at the same place (Joe, 2027-01-01). With a scheduled run in force regular mode becomes
+  STOPPED instead and the run is heard; unlike a pause, the timer's end never switches the schedule
+  off. The fade is timed by when it is
   HEARD: it reaches silence as heard at the timer's end (on the phone it is made in the mix one
   output lead early, because the end drops the device buffer).
 - **T4** If a scheduled run is in force at the timer's end, the timer's fade is at least the long

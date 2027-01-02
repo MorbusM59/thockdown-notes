@@ -133,10 +133,10 @@ describe('the thumb keyboard', () => {
 
   it('splits in two halves, in the corners of a wider board, each key still hit as it is drawn', () => {
     const scale = 0.45
-    const whole = layOut(DEFAULT, runsOf(DEFAULT_KEY_BAR, true), true)
+    const whole = layOut(DEFAULT, runsOf(DEFAULT_KEY_BAR, true), 1)
     const split = inCorners(whole, scale)
     expect(split.keys.filter(({ slot }) => slot.kind === 'bar').map(({ slot }) => slot.kind === 'bar' && [slot.tap, slot.first, slot.count]))
-      .toEqual([['Backspace', 0, 2], ['#', 2, 1], [' ', 3, 1], [' ', 4, 1], ['-', 5, 1], ['Enter', 6, 2]])
+      .toEqual([['-', 0, 1], ['#', 1, 1], [' ', 2, 2], [' ', 4, 1], ['Backspace', 5, 2], ['Enter', 7, 1]])
     for (const { x, y, touch, stretch } of split.keys) {
       const half = Math.max(touch, stretch)
       expect(x + half <= 50 * scale + 1e-6 || x - half >= 100 - 50 * scale - 1e-6).toBe(true)
@@ -192,11 +192,11 @@ describe('the thumb keyboard', () => {
     }
   })
 
-  it('shows letters as their capitals, and a second character beside any other', () => {
-    expect(faceOf({ tap: 'a', up: 'A' })).toEqual({ main: 'A', second: null })
-    expect(faceOf({ tap: 'ß', up: 'ẞ' })).toEqual({ main: 'ß', second: null })
-    expect(faceOf({ tap: '1', up: '+' })).toEqual({ main: '1', second: '+' })
-    expect(faceOf({ tap: ',', up: ';' })).toEqual({ main: ',', second: ';' })
+  it('shows letters as their capitals, and what slides type beside any other', () => {
+    expect(faceOf({ tap: 'a', up: 'A' })).toEqual({ main: 'A', up: null, down: null })
+    expect(faceOf({ tap: 'ß', up: 'ẞ' })).toEqual({ main: 'ß', up: null, down: null })
+    expect(faceOf({ tap: '1', up: '+' })).toEqual({ main: '1', up: '+', down: null })
+    expect(faceOf({ tap: ',', up: ';' })).toEqual({ main: ',', up: ';', down: ':' })
   })
 
   it('makes of a letter what the slide on its key means', () => {
@@ -215,6 +215,14 @@ describe('the thumb keyboard', () => {
     expect(amendmentFor({ tap: '1', up: '+' }, slide('up'), {})).toEqual({ kind: 'become', text: '+' })
   })
 
+  it('types ? and ! by slides on the period, ; and : on the comma', () => {
+    const period = charactersAt('letters', { kind: 'letter', side: 'right', line: 1, place: 0 })
+    const comma = charactersAt('letters', { kind: 'letter', side: 'right', line: 2, place: 0 })
+    const typed = [period, comma].map((key) => key && [key.tap, ...(['up', 'down'] as const).map((direction) => amendmentFor(key, { direction, step: 0 }, {}))])
+    const become = (text: string) => ({ kind: 'become', text })
+    expect(typed).toEqual([['.', become('?'), become('!')], [',', become(';'), become(':')]])
+  })
+
   it('offers only letters a note can hold, and keeps only picks that are on offer', () => {
     expect(isCanonicalInternalText(Object.values(ACCENTS).join(''))).toBe(true)
     expect(sanitizePickedAccents({ a: 'à', o: 'x', constructor: 'a', e: 1, u: '' })).toEqual({ a: 'à' })
@@ -230,19 +238,19 @@ describe('the thumb keyboard', () => {
 
 describe('the key bar', () => {
   it('makes neighbors with the same key one, and no others', () => {
-    expect(runsOf(DEFAULT_KEY_BAR).map(({ tap, first, count }) => [tap, first, count])).toEqual([['Backspace', 0, 2], ['#', 2, 1], [' ', 3, 2], ['-', 5, 1], ['Enter', 6, 2]])
+    expect(runsOf(DEFAULT_KEY_BAR).map(({ tap, first, count }) => [tap, first, count])).toEqual([['-', 0, 1], ['#', 1, 1], [' ', 2, 3], ['Backspace', 5, 2], ['Enter', 7, 1]])
     expect(runsOf(barOf('Space # Space Space Space Backspace Enter Space')).map(({ count }) => count)).toEqual([1, 1, 3, 1, 1, 1])
   })
 
   it('keeps a place for the keys there is no typing without', () => {
-    expect(assignSections(DEFAULT_KEY_BAR, { from: 6, to: 6 }, 'bold')).toEqual({ bar: barOf('Backspace Backspace # Space Space - bold Enter') })
-    expect(assignSections(DEFAULT_KEY_BAR, { from: 5, to: 7 }, 'bold')).toEqual({ gone: 'Enter' })
-    expect(assignSections(DEFAULT_KEY_BAR, { from: 6, to: 7 }, 'Enter')).toEqual({ bar: DEFAULT_KEY_BAR })
+    expect(assignSections(DEFAULT_KEY_BAR, { from: 6, to: 6 }, 'bold')).toEqual({ bar: barOf('- # Space Space Space Backspace bold Enter') })
+    expect(assignSections(DEFAULT_KEY_BAR, { from: 7, to: 7 }, 'bold')).toEqual({ gone: 'Enter' })
+    expect(assignSections(DEFAULT_KEY_BAR, { from: 7, to: 7 }, 'Enter')).toEqual({ bar: DEFAULT_KEY_BAR })
   })
 
   it('reads any stored bar as one to type on', () => {
     for (const stored of [undefined, 'x', [], barOf('# # # # # # # #')]) expect(sanitizeKeyBar(stored)).toEqual(DEFAULT_KEY_BAR)
-    const own = barOf('undo Backspace heading2 Space Space page ArrowLeft Enter')
+    const own = barOf('undo bold heading2 Space Backspace page ArrowLeft Enter')
     expect(sanitizeKeyBar(JSON.parse(JSON.stringify(own)))).toEqual(own)
     expect(sanitizeKeyBar([null, { tap: 'gone' }, ...own.slice(2)])).toEqual([DEFAULT_KEY_BAR[0], DEFAULT_KEY_BAR[1], ...own.slice(2)])
   })

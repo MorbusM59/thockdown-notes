@@ -2,6 +2,9 @@
 [CmdletBinding()]
 param(
     [string]$Serial,
+    # A branch on origin to build: this checkout is brought to its tip first.
+    # The web build then leaves out the type check, which whoever pushed the branch runs.
+    [string]$From,
     [string]$Prepare,
     [switch]$Web,
     [switch]$BuildOnly,
@@ -42,10 +45,70 @@ function Build-KeySounds([string]$Sdk) {
     }
 }
 
+# Brings this checkout to the tip of a branch on origin.
+function Update-Checkout([string]$Branch) {
+    # Line endings alone make a file "modified" without a difference in content, so the content decides.
+    if (& git -c core.safecrlf=false diff HEAD --numstat) { throw 'This checkout has changes of its own. Nothing was built.' }
+    & git fetch --quiet origin $Branch
+    if ($LASTEXITCODE) { throw "Could not fetch $Branch." }
+    & git checkout --quiet --force --detach FETCH_HEAD
+    if ($LASTEXITCODE) { throw "Could not check out $Branch." }
+    Write-Host ('Building {0}' -f (& git log -1 '--format=%h %s'))
+}
+
+# What adb has in one state, as it names them, but for emulators.
+function Get-Connections([string]$Adb, [string]$State) {
+    & $Adb devices | ForEach-Object { if ($_ -match "^(\S+)\s+$State\b" -and $Matches[1] -notlike 'emulator-*') { $Matches[1] } }
+}
+
+# The phone to install on, by the cable or by Wi-Fi: as adb names the connection, the cable where there are both.
+# A phone paired with this PC is found by the name it announces, since its port changes with every start of
+# wireless debugging.
+function Find-Phone([string]$Adb) {
+    $wireless = '_adb-tls-connect._tcp'
+    $isWireless = { $_ -like "*$wireless*" -or $_ -match ':\d+$' }
+    for ($try = 1; $try -le 5; $try++) {
+        $ready = @(Get-Connections $Adb 'device')
+        if ($ready.Count) { break }
+        if ($try -eq 1) { Write-Host 'No phone is connected. Looking for a paired one on the Wi-Fi.' }
+        # One that has gone stays in the list and keeps its name from being connected again.
+        Get-Connections $Adb 'offline' | Where-Object $isWireless | ForEach-Object { & $Adb disconnect $_ | Out-Null }
+        & $Adb mdns services | ForEach-Object {
+            if ($_ -match "^(\S+)\s+$wireless") { & $Adb connect "$($Matches[1]).$wireless" | Out-Null }
+        }
+        Start-Sleep -Seconds 2
+    }
+    if (!$ready.Count) {
+        if (@(Get-Connections $Adb 'unauthorized').Count) { throw 'The phone has not allowed this PC yet. Confirm the question on its screen.' }
+        throw 'No phone found, neither by cable nor on the Wi-Fi. Is wireless debugging on, and is the phone on the same Wi-Fi as this PC?'
+    }
+    $phones = @($ready | ForEach-Object { & $Adb -s $_ shell getprop ro.serialno } | Sort-Object -Unique)
+    if ($phones.Count -gt 1) { throw 'More than one phone is connected. Say which with -Serial.' }
+    $cable = @($ready | Where-Object { !(& $isWireless) })
+    if ($cable.Count) {
+        Write-Host 'Installing by cable.'
+        return $cable[0]
+    }
+    Write-Host 'Installing by Wi-Fi.'
+    return $ready[0]
+}
+
 if ($Prepare) { $Prepare = (Resolve-Path -LiteralPath $Prepare).Path }
 Push-Location $PSScriptRoot
 try {
     $clock = [Diagnostics.Stopwatch]::StartNew()
+    $webScript = 'build'
+    # The packages the last whole build here had, so that one cut short does not count.
+    $packagesMark = '.dev/packages'
+    if ($From) {
+        Update-Checkout $From
+        $packages = & git rev-parse 'HEAD:package-lock.json'
+        if (!(Test-Path $packagesMark) -or (Get-Content $packagesMark) -ne $packages) {
+            # New packages can be native plugins too, so this build is the whole one.
+            & npm.cmd install --no-audit --no-fund --prefix ../../..
+            if ($LASTEXITCODE) { throw 'npm install failed.' }
+        } else { $webScript = 'bundle:phone' }
+    }
     $sdk = $env:ANDROID_HOME
     if (Test-Path local.properties) {
         $line = Get-Content local.properties | Where-Object { $_ -match '^sdk\.dir=' } | Select-Object -First 1
@@ -53,19 +116,26 @@ try {
     }
     if (!$sdk) { throw 'Set ANDROID_HOME or sdk.dir in android/local.properties.' }
     $adb = Join-Path $sdk 'platform-tools/adb.exe'
+    # Before anything is built, which would be for nothing without one.
+    if (!$Serial -and !$BuildOnly) { $Serial = Find-Phone $adb }
     $jdk = Get-ChildItem "$env:USERPROFILE\.jdks" -Directory -ErrorAction SilentlyContinue |
         Where-Object { $_.Name -match '21\.' -and (Test-Path "$($_.FullName)\bin\javac.exe") } |
         Select-Object -First 1
     if ($jdk) { $env:JAVA_HOME = $jdk.FullName }
     if ($Prepare) { Import-SoundkeeperDecoder $Prepare }
     Build-KeySounds $sdk
-    if ($Web -or $Prepare -or !(Test-Path app/src/main/assets/public/index.html)) {
+    if ($Web -or $From -or $Prepare -or !(Test-Path app/src/main/assets/public/index.html)) {
         Push-Location ..
         try {
-            & npm.cmd run build
+            & npm.cmd run --silent $webScript
             if ($LASTEXITCODE) { throw 'Web build or Capacitor sync failed.' }
         } finally { Pop-Location }
+        if ($From -and $webScript -eq 'build') {
+            New-Item -ItemType Directory -Force -Path (Split-Path $packagesMark) | Out-Null
+            Set-Content $packagesMark $packages
+        }
     }
+    Write-Host ('Web assets ready in {0:N1}s' -f $clock.Elapsed.TotalSeconds)
     & .\gradlew.bat '-PsoundkeeperDev=true' ':app:assembleDev' --console=plain --quiet
     if ($LASTEXITCODE) { throw 'Dev build failed.' }
     $apk = 'app/build/outputs/apk/dev/app-dev.apk'
@@ -77,16 +147,11 @@ try {
     }
     Write-Host ('Dev APK verified in {0:N1}s' -f $clock.Elapsed.TotalSeconds)
     if ($BuildOnly) { return }
-    if (!$Serial) {
-        $devices = @(& $adb devices | ForEach-Object { if ($_ -match '^(\S+)\s+device$') { $Matches[1] } })
-        if ($devices.Count -ne 1) { throw 'Connect and authorize one device or specify -Serial.' }
-        $Serial = $devices[0]
-    }
     & $adb -s $Serial install -r $apk
     if ($LASTEXITCODE) { throw 'Installation failed. No app was uninstalled.' }
     & $adb -s $Serial shell am start -n "$id/com.thockdown.soundscapes.MainActivity"
     if ($LASTEXITCODE) { throw 'Could not open Soundkeeper Dev.' }
-    if (!$NoHeadUnit) {
+    if (!$NoHeadUnit -and !$From) {
         if (!((& $adb forward --list) -contains "$Serial tcp:5277 tcp:5277")) {
             & $adb -s $Serial forward --no-rebind tcp:5277 tcp:5277
             if ($LASTEXITCODE) { throw 'Could not forward the head unit connection.' }

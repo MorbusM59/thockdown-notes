@@ -23,17 +23,15 @@ import { orderedSoundscapePresets, type SoundscapePreferences, type SoundscapePr
 import { applyPoolFilterOn, clearPoolFilter, endPoolFilterEdit, readShownPoolFilter, resetPool, setPoolFilterQuery, subscribePoolFilterDraft, togglePoolFilter } from '@thockdown/visualizer/visualizer/poolFilterDraft'
 import { useLeaveFieldOnPressOutside } from '@thockdown/visualizer/visualizer/useLeaveFieldOnPressOutside'
 import { songAlbumText, songArtistText, songTitleText, type MusicSongEntry } from '@thockdown/visualizer/shared/audioPlayer'
-import { poolIsNarrowed } from '@thockdown/visualizer/shared/poolSources'
 import { PLAY_MODE_CHOICES, playModeOf, type PlayMode, type PlayOrder } from '@thockdown/visualizer/shared/musicPool'
 import { musicListening, subscribeMusicDuration } from '@thockdown/visualizer/sound/musicListening'
 import { mixHeard, switchMusicChannel, switchSoundscapeChannel, toggleMix } from '@thockdown/visualizer/sound/mixTransport'
 import type { RegularMode } from '@thockdown/visualizer/sound/mixTransport'
 import { readAudioConnection, subscribeAudioConnection } from '@thockdown/visualizer/sound/audioConnection'
-import { readDockFolds, setDockFolds, subscribeDashboardPage, toggleDashboardPage, toggleDockStages, type DashboardPage } from './dashboardPage'
+import { closeDockFolds, readDockFolds, setDockFolds, showDashboardPage, subscribeDashboardPage, toggleDashboardPage, type DashboardPage } from './dashboardPage'
 import { PLAY_PRESET_SLOTS, type PlayPreset, type PlayPresetList, type PlayPresetsPort } from './playPresets'
-import { BlankButton } from '@thockdown/interaction/BlankButton'
-import { at, DESKTOP_DOCK, DOCK, foldChoice, holdChoice, stepsAndPlay } from './dockGrid'
-import { CHIP, ChoiceChip, DockBar, type DockChoice, DockHoldRow, DockTitle } from './dockPieces'
+import { at, DESKTOP_DOCK, DOCK, holdChoice, widePlay } from './dockGrid'
+import { CHIP, ChoiceChip, DockBar, type DockChoice, DockChoiceRow, DockTitle } from './dockPieces'
 import { jumpPlayGroup } from '@thockdown/visualizer/shared/poolQueue'
 import { AudioOutputIcon } from './OutputPicker'
 import { encodeTooltip } from '@thockdown/interaction/tooltipContent'
@@ -147,6 +145,23 @@ function DesktopPlayOrder({ playMode, playOrder, setPlayMode }: { playMode: Play
   )
 }
 
+/** One of the phone's three play orders, the one in force pressed. */
+function PlayModeButton({ mode, active, full = false, style }: { mode: PlayMode; active: boolean; full?: boolean; style: CSSProperties }) {
+  const { label, icon } = PLAY_MODES.find((entry) => entry.mode === mode)!
+  return (
+    <button
+      type="button"
+      className={`${CHIP}${full ? ' soundkeeper-dock-full' : ''}${active ? ' is-active' : ''}`}
+      style={style}
+      aria-label={label}
+      aria-pressed={active}
+      onClick={() => readNowPlaying().setPlayMode(mode)}
+    >
+      <span className={`fa-solid ${icon}`} aria-hidden="true" />
+    </button>
+  )
+}
+
 /**
  * The song that plays, in the title field: its title on one line and "artist
  * (album)" on the next, neither wrapped, each ending in an ellipsis when it
@@ -187,23 +202,24 @@ function MusicVolumeSlider() {
  * pool is named where the reader looks for what plays. One line, ending in an
  * ellipsis when it runs out of room.
  *
- * A TAP opens the pool's Thockdown Tags as the dashboard's page
- * (SongTagsPage.tsx's PoolTagPicker), a tap on one narrowing the pool to the
- * songs carrying it; a tap on the line again closes them, and it (on
- * the phone the bar it stands in) shows pressed while they are open. A HOLD resets the pool to its sets (Joe,
+ * On the phone a TAP puts the two fields narrowing the pool in its place
+ * (PoolFields). On the desktop it opens the pool's Thockdown Tags as the
+ * dashboard's page (SongTagsPage.tsx's PoolTagPicker), a tap on one narrowing
+ * the pool to the songs carrying it; a tap on the line again closes them, and
+ * it shows pressed while they are open. A HOLD resets the pool to its sets (Joe,
  * 2026-12-31): the filter, the artist, album or folder picked and every tag go;
  * neither starts or changes what plays (poolFilterDraft.ts's `resetPool`).
  */
-function PoolSources({ sources, open, style }: { sources: string; open: boolean; style?: CSSProperties }) {
+function PoolSources({ sources, open, style, onTap }: { sources: string; open: boolean; style?: CSSProperties; onTap: () => void }) {
   return (
     <div
       role="button"
       style={style}
       className={`options-curve-cell options-curve-display soundkeeper-dock-line ui-btn${open ? ' is-active' : ''}`}
       aria-pressed={open}
-      aria-label={`Playing ${sources}: tap to ${open ? 'close the tags' : 'narrow it by tag'}, hold to play the whole sets`}
+      aria-label={`Playing ${sources}: tap to ${open ? 'close the tags' : 'narrow it'}, hold to play the whole sets`}
       data-secondary-press="action"
-      onClick={() => toggleDashboardPage('tags')}
+      onClick={onTap}
       onPointerDown={(event) => armPressHold(event.nativeEvent, resetPool)}
       onContextMenu={(event) => holdOnSecondaryPress(event, resetPool)}
     >
@@ -213,12 +229,60 @@ function PoolSources({ sources, open, style }: { sources: string; open: boolean;
 }
 
 /**
+ * The phone's two FIELDS narrowing the pool, in the place of the line naming it
+ * once that is tapped: the FILTER, its text while there is one (dimmed while it
+ * is off, which a hold switches), and the TAGS
+ * picked, by name, each its icon while there is none. The back gesture brings
+ * the line back, and the song list with it. A tap on the filter turns
+ * the whole row into its input, which returns here when it is left; a tap on
+ * the tags opens them as the dashboard's page, and closes it again.
+ */
+function PoolFields({ writing, tagsOpen }: { writing: boolean; tagsOpen: boolean }) {
+  const filter = useNowPlaying((now) => now.pool?.filter)
+  const tags = useNowPlaying((now) => now.pool?.tags) ?? []
+  if (writing) return <DashboardFilter onClose={() => setDockFolds({ pool: 'fields' })} />
+  const query = filter?.query.trim() ?? ''
+  const filterOn = filter?.enabled ?? false
+  const names = tags.map((tag) => tag.name).join(', ')
+  const face = (text: string, icon: string) => (text ? <span className="soundkeeper-pool-field-text">{text}</span> : <span className={`fa-solid ${icon}`} aria-hidden="true" />)
+  return (
+    <div className="soundkeeper-pool-fields" role="group" aria-label="Narrow the songs that play">
+      <TapHoldButton
+        hold="confirm"
+        active={false}
+        dimmed={query !== '' && !filterOn}
+        label={`Filter: ${query ? `${query}, ${filterOn ? 'on' : 'off'}` : 'none'}. Tap to write it${query ? `, hold to switch it ${filterOn ? 'off' : 'on'}` : ''}`}
+        onTap={() => {
+          // The song list follows the filter as it is written.
+          if (tagsOpen) showDashboardPage('songs')
+          setDockFolds({ pool: 'filter' })
+        }}
+        onHold={() => { if (query) togglePoolFilter() }}
+      >
+        {face(query, 'fa-filter')}
+      </TapHoldButton>
+      <button type="button" className={`${CHIP}${tagsOpen ? ' is-active' : ''}`} aria-pressed={tagsOpen} aria-label={`Tags: ${names || 'none'}. Tap to ${tagsOpen ? 'close' : 'choose'} them`} onClick={() => toggleDashboardPage('tags')}>
+        {face(names, 'fa-tag')}
+      </button>
+    </div>
+  )
+}
+
+const TAP_BACK_SEC = 5
+const TAP_AHEAD_SEC = 30
+const TAP_SETTLE_MS = 300
+
+/**
  * The song's position. It ticks as often as moves the thumb about a pixel
  * (the song's length over the track's width, between 50 ms and a second), so
  * it glides rather than jumping once a second. A drag shows where the finger
  * is and seeks once, on release; until the music reports a time near the
  * seek, the thumb stays where it was let go rather than snapping back. Keyed
  * by the song, so a new song starts with nothing held.
+ *
+ * A TAP on the left half goes back a little, to hear something again; one on
+ * the right goes ahead further, to find something. Taps add up, the thumb
+ * showing where to, and the song jumps once they have stopped.
  */
 function SongProgress({ style, ticking }: { style: CSSProperties; ticking: boolean }) {
   const listening = musicListening()
@@ -230,6 +294,13 @@ function SongProgress({ style, ticking }: { style: CSSProperties; ticking: boole
   const [held, setHeld] = useState<number | null>(null)
   const heldRef = useRef<number | null>(null)
   const draggingRef = useRef(false)
+  /** The jump the taps so far add up to, until it is made; 0 without one. */
+  const jumpTimerRef = useRef(0)
+  const dropJump = () => {
+    window.clearTimeout(jumpTimerRef.current)
+    jumpTimerRef.current = 0
+  }
+  useEffect(() => dropJump, [])
   const hold = (seconds: number | null) => {
     heldRef.current = seconds
     setHeld(seconds)
@@ -241,7 +312,7 @@ function SongProgress({ style, ticking }: { style: CSSProperties; ticking: boole
     const timer = window.setInterval(() => {
       // A seek has landed once the music reports a time within a second of it.
       const target = heldRef.current
-      if (target !== null && !draggingRef.current && Math.abs(musicListening().currentTime - target) < 1) hold(null)
+      if (target !== null && !draggingRef.current && !jumpTimerRef.current && Math.abs(musicListening().currentTime - target) < 1) hold(null)
       setTick((tick) => tick + 1)
     }, intervalMs)
     return () => window.clearInterval(timer)
@@ -251,9 +322,19 @@ function SongProgress({ style, ticking }: { style: CSSProperties; ticking: boole
     hold(seconds)
     if (duration > 0) listening.setCurrentTimeFraction(seconds / duration)
   }
+  const tapHalf = (side: -1 | 1) => {
+    const from = heldRef.current ?? Math.min(musicListening().currentTime, duration)
+    const to = Math.min(duration, Math.max(0, from + (side < 0 ? -TAP_BACK_SEC : TAP_AHEAD_SEC)))
+    hold(to)
+    dropJump()
+    jumpTimerRef.current = window.setTimeout(() => {
+      jumpTimerRef.current = 0
+      seek(to)
+    }, TAP_SETTLE_MS)
+  }
   const position = held ?? heard
   return (
-    <div ref={trackRef} className="soundkeeper-dock-slider" style={style} role="group" aria-label="Song position">
+    <div ref={trackRef} className="soundkeeper-dock-slider soundkeeper-dock-position" style={style} role="group" aria-label="Song position">
       <CompactScrollbarSlider
         id="mobile-dashboard-song-position"
         value={position}
@@ -261,10 +342,13 @@ function SongProgress({ style, ticking }: { style: CSSProperties; ticking: boole
         max={Math.max(1, duration)}
         step={1}
         trackLabel={duration > 0 ? `${clockText(position)} / ${clockText(duration)}` : ''}
+        labelsValue
         ariaLabel="Song position"
         formatValue={clockText}
         disabled={duration <= 0}
+        onTapHalf={tapHalf}
         onDraggingChange={(dragging) => {
+          if (dragging) dropJump()
           draggingRef.current = dragging
           if (!dragging && heldRef.current !== null) seek(heldRef.current)
         }}
@@ -278,7 +362,7 @@ function SongProgress({ style, ticking }: { style: CSSProperties; ticking: boole
 }
 
 /**
- * Previous or next, beside the play button: a tap steps one song (back
+ * Previous or next, beside the song's position on the phone and the play button on the desktop: a tap steps one song (back
  * through what played, or on to the queue's next); a HOLD steps one folder or
  * artist in folder or artist order (poolQueue.ts's `jumpPlayGroup`), and one
  * song in the mix, which has no groups.
@@ -301,13 +385,12 @@ function SongStepButton({ direction, playMode, style }: { direction: -1 | 1; pla
 }
 
 /**
- * The phone's filter field, in the position's row open only while the filter is being written (a
- * tap on the filter button): Enter applies it switched on and closes the
- * field, Escape clears it and closes it, and leaving it any other way drops
- * the edit and closes it. The filter stays active with the field closed; the
- * button's icon, dimmed while no filter is applied, says so.
+ * The phone's filter field, in the bar (PoolFields), open only while the
+ * filter is being written: Enter applies it switched on and closes the field,
+ * Escape clears it and closes it, and leaving it any other way drops the edit
+ * and closes it. The filter stays active with the field closed.
  */
-function DashboardFilter({ style, onClose }: { style: CSSProperties; onClose: () => void }) {
+function DashboardFilter({ onClose }: { onClose: () => void }) {
   const filter = useSyncExternalStore(subscribePoolFilterDraft, readShownPoolFilter)
   const input = useRef<HTMLInputElement | null>(null)
   useLeaveFieldOnPressOutside(input)
@@ -315,7 +398,6 @@ function DashboardFilter({ style, onClose }: { style: CSSProperties; onClose: ()
   return (
     <input
       ref={input}
-      style={style}
       className="options-curve-cell options-curve-field soundkeeper-dock-field"
       type="text"
       value={filter.query}
@@ -374,29 +456,28 @@ function PlayPresetFace({ preset, row }: { preset: PlayPreset; row: PlayPresetRo
  * The dashboard's dock, on one grid of twelve chip columns, each piece at its
  * place in dockGrid.ts's `DOCK`, rows top to bottom:
  *
- *   bar    phone: how the pool was built (PoolSources: a tap opens the tags
- *          to narrow it by, a hold drops them)
- *   1      phone: music volume (5 chips), the AUDIO OUTPUT (2), soundscape
- *          volume (5). Desktop omits this row.
+ *   bar    phone: how the pool was built (PoolSources: a tap opens the fields
+ *          to narrow it by, a hold drops what narrows it)
+ *   1      phone: music volume (5 chips), the SOUNDSTAGE (2), soundscape
+ *          volume (5), or the soundstages to pick from. Desktop omits this row.
  *   2-3    SONG SETS (2 x 2), the title field (8 x 2: title, then
  *          "artist (album)", one line each), SOUNDSCAPES (2 x 2)
- *   4      FILTER and SORT under them (desktop: Mix and the order); between
- *          them the song's position, or the filter's field while the filter
- *          is being written, or the three play orders while Sort is open
+ *   4      PREVIOUS (2), the song's position (8), NEXT (2), as one piece:
+ *          no rounded corners where they meet. Desktop: Mix, position, order
  *   5      desktop: how the pool was built
- *   last two   phone: a blank (2 x 2), schedule over a blank, PREVIOUS
- *          (1 x 2), the PLAY button (2 x 2), NEXT (1 x 2), timer over
- *          soundstages, a blank (2 x 2); the blanks are places kept free.
+ *   last two   phone: the play order, MIX (2 x 2) or by artist over by folder
+ *          (2), the PLAY button (4 x 2), timer over schedule (2), the PLAY
+ *          PRESETS (2 x 2).
  *          Desktop (no `phone`): eight columns: output beside timer over schedule (2), previous,
  *          play (2), next, and six soundstages in a 3 x 2 grid (2)
  *
  * PREVIOUS and NEXT step one song on a tap, and on a hold one folder or one
  * artist in folder or artist order (SongStepButton).
  *
- * The phone's soundstage button is a toggle that gives the last row to the
- * six factory soundstages, before it and over the blank's place: previous,
- * play and next shrink to the row above (dashboardPage.ts's `bottom`).
- * A hold on the soundstage button opens all of them to edit, as a page.
+ * The phone's SOUNDSTAGE button shows the active one. A tap gives row 1 to the
+ * soundstages, the active one pressed: a tap on one makes it active and returns
+ * the row, as a press anywhere else and the back gesture do without a change.
+ * A hold opens all of them to edit, as a page.
  *
  * SONG SETS and SOUNDSCAPES each open their choices as the dashboard's page
  * on a tap (pressed while it is open) and, on a hold, switch their channel
@@ -414,9 +495,9 @@ function PlayPresetFace({ preset, row }: { preset: PlayPreset; row: PlayPresetRo
  * whatever plays, and the button shows a broken link; a tap resumes on the
  * output available, and changes nothing else.
  *
- * A HOLD of play (or a right press) replaces the last two rows with the PLAY
- * PRESETS (playPresets.ts; on the phone the ones the car saves and recalls),
- * six full buttons, one per numbered slot: a tap on a preset selects it
+ * The PLAY PRESETS (playPresets.ts; on the phone the ones the car saves and
+ * recalls) replace the last two rows on a tap of the phone's button for them,
+ * and on the desktop on a HOLD of play (or a right press): six full buttons, one per numbered slot: a tap on a preset selects it
  * (what plays changes, nothing starts) and returns the rows, a hold writes
  * the current settings to it, at the longer hold, since what the slot held
  * is gone; an empty slot is a "+", which a tap or a hold writes. A preset
@@ -426,16 +507,19 @@ function PlayPresetFace({ preset, row }: { preset: PlayPreset; row: PlayPresetRo
  * outside the row returns the rows, as does the dock going away (another
  * tab, another sidebar view) and, on the phone, the back gesture.
  *
- * The AUDIO OUTPUT button (both apps; the desktop's is
- * desktopAudioConnection.ts) shows the output media plays through
- * (its icon dimmed while disconnected), and a tap opens the outputs, named,
- * as the dashboard's page (OutputPicker.tsx): the one output picker.
+ * The AUDIO OUTPUTS, named, are the dashboard's page (OutputPicker.tsx), the
+ * one output picker. On the phone a HOLD of play opens and closes it. The
+ * desktop has a button for it, which shows the output media plays through
+ * (desktopAudioConnection.ts), its icon dimmed while disconnected.
  */
+const closeStages = () => setDockFolds({ stages: false })
+const closePresets = () => setDockFolds({ presets: false })
+
 /** What only the phone's dock has below the play button (DashboardDock's `phone`). */
 export interface PhoneDockRow {
   /** Hidden behind the visualizer, whose own bar shows the song's position: this one stops ticking. */
   covered: boolean
-  /** The soundstage toggle's face and name. */
+  /** The soundstage button's face and name. */
   stageFace: ReactNode
   stageLabel: string
   /** A hold on the soundstage button: the soundstages, to edit. */
@@ -462,14 +546,14 @@ export function DashboardDock({ page, onOpenPool, timeLeftMs, timer, onTimerTogg
   /** The timer: a tap on its button opens the picker, a hold switches it on or off (dimmed while off). */
   timer: TimerSettings
   onTimerToggle: () => void
-  /** The six factory soundstages: the last row's choices on the phone, the soundstage grid on the desktop. */
+  /** The soundstages to pick from: in row 1 on the phone, at most DOCK_TOP_ROW_SLOTS; the soundstage grid on the desktop. */
   stageChoices: readonly DockChoice[]
   /**
    * What only the phone's dock has: its bar, the volumes and the soundstage
-   * toggle. Absent on the desktop.
+   * and play preset buttons. Absent on the desktop.
    */
   phone?: PhoneDockRow
-  /** The play presets a hold of play shows (both apps). */
+  /** The play presets (both apps). */
   playPresets: PlayPresetRow
   /** The schedule is on; it plays now (it is what is heard). */
   schedule: boolean
@@ -493,26 +577,9 @@ export function DashboardDock({ page, onOpenPool, timeLeftMs, timer, onTimerTogg
   const song = useNowPlaying((now) => now.song)
   const songUnopened = useNowPlaying((now) => now.songUnopened ?? false)
   const pool = useNowPlaying((now) => now.pool)
-  const filter = useSyncExternalStore(subscribePoolFilterDraft, readShownPoolFilter)
   const connection = useSyncExternalStore(subscribeAudioConnection, readAudioConnection)
   const folds = useSyncExternalStore(subscribeDashboardPage, readDockFolds)
   const [presetList, setPresetList] = useState<PlayPresetList | null>(null)
-  const [sorting, setSorting] = useState(false)
-  // The phone's filter field is open while the filter is being written, not while it is on.
-  const [filtering, setFiltering] = useState(false)
-  // Whether the field was open when the current press began: a press on the
-  // filter button first blurs the field (useLeaveFieldOnPressOutside), which
-  // closes it, and the tap that follows must not open it again. Registered at
-  // the dock's mount, before any field's own listener, so it runs first.
-  const filteringRef = useRef(filtering)
-  filteringRef.current = filtering
-  const fieldOpenAtPressRef = useRef(false)
-  useEffect(() => {
-    const onPress = () => { fieldOpenAtPressRef.current = filteringRef.current }
-    window.addEventListener('pointerdown', onPress, true)
-    return () => window.removeEventListener('pointerdown', onPress, true)
-  }, [])
-  const filterOn = pool?.filter.enabled ?? false
   const presetsOpen = folds.presets
   const app = phone ? 'phone' : 'desktop'
   const presetPort = playPresets.port
@@ -529,32 +596,22 @@ export function DashboardDock({ page, onOpenPool, timeLeftMs, timer, onTimerTogg
   const writePreset = (index: number) => {
     void presetPort.write(index).then(setPresetList, () => {})
   }
-  // The dock going away closes the row too (a press outside it does, DockHoldRow):
-  // it is a fold of this dock, never a state to come back to.
-  useEffect(() => () => { if (readDockFolds().presets) setDockFolds({ presets: false }) }, [])
+  // The dock going away closes its rows of choices too (a press outside them does,
+  // DockChoiceRow): folds of this dock, never a state to come back to.
+  useEffect(() => closeDockFolds, [])
   const heard = mixHeard(musicPlaying, soundscapeHeard)
   const disconnected = !connection.connected
   // The output the dock's output button shows: the one media plays through (dimmed while disconnected).
   const activeOutput = connection.outputs.find((output) => output.active)
   const playMode = pool?.playMode ?? 'mix'
-  const currentPlayMode = PLAY_MODES.find((entry) => entry.mode === playMode) ?? PLAY_MODES[0]!
-  // Whether an artist, album, folder or tags narrow the pool beyond its sets
-  // (shared/poolSources.ts): the play order button's icon is full (dimmed otherwise), says
-  // how the pool was built, and a hold on it plays the whole pool again.
-  const narrowing = pool?.narrowing
-  const narrowed = narrowing ? poolIsNarrowed(narrowing) : false
-  // Row 4 between its two chips. On the phone: the open sort choices, else the
-  // filter's field while it is being written, else the song's position. The
-  // desktop filters from its search bar, so there row 4 is always the
-  // position: its chips are Mix and the order (DesktopPlayOrder).
-  const row4 = !phone ? 'position' : sorting ? 'sort' : filtering ? 'filter' : 'position'
-  const steps = phone ? stepsAndPlay(folds.bottom !== 'playback') : { previous: at(1, 3), play: at(1, 4, 2), next: at(1, 6) }
-  const stagesOpen = folds.bottom === 'soundstages'
+  const sources = pool?.narrowing?.sources ?? ''
+  const places = phone ? { previous: DOCK.leadChip, play: widePlay(false), next: DOCK.trailChip } : { previous: at(1, 3), play: at(1, 4, 2), next: at(1, 6) }
+  const playHold = phone ? 'the audio outputs' : 'the play presets'
   const toggleMusicChannel = () => switchMusicChannel(!musicChannel, heard)
   const scheduleButton = (
     <TapHoldButton
       hold="confirm"
-      style={phone ? DOCK.leadUpper : at(2, 2)}
+      style={phone ? DOCK.trailLower : at(2, 2)}
       active={false}
       dimmed={!schedule}
       label={`Schedule ${scheduleHeard ? 'playing' : schedule ? 'on' : 'off'}: tap to open it, hold to switch it ${schedule ? 'off' : 'on'}`}
@@ -568,7 +625,7 @@ export function DashboardDock({ page, onOpenPool, timeLeftMs, timer, onTimerTogg
     <button
       type="button"
       className={`${CHIP}${page === 'outputs' ? ' is-active' : ''}${disconnected ? ' is-dimmed' : ''}`}
-      style={phone ? DOCK.top : at(1, 1, 1, 2)}
+      style={at(1, 1, 1, 2)}
       aria-pressed={page === 'outputs'}
       aria-label={page === 'outputs'
         ? 'Close the audio outputs'
@@ -578,6 +635,7 @@ export function DashboardDock({ page, onOpenPool, timeLeftMs, timer, onTimerTogg
       {activeOutput ? <AudioOutputIcon kind={activeOutput.kind} /> : <span className="fa-solid fa-volume-high" aria-hidden="true" />}
     </button>
   )
+  const step = (direction: -1 | 1) => <SongStepButton direction={direction} playMode={playMode} style={direction < 0 ? places.previous : places.next} />
   const timerButton = (style: CSSProperties) => (
     <TapHoldButton
       hold="confirm"
@@ -591,15 +649,31 @@ export function DashboardDock({ page, onOpenPool, timeLeftMs, timer, onTimerTogg
       <span className="fa-solid fa-stopwatch" aria-hidden="true" />
     </TapHoldButton>
   )
-  const sourcesOf = (style?: CSSProperties) => <PoolSources sources={narrowing?.sources ?? ''} open={page === 'tags'} style={style} />
   return (<>
-    {phone ? <DockBar>{sourcesOf()}</DockBar> : null}
+    {phone ? (
+      <DockBar>
+        {folds.pool === 'line'
+          ? <PoolSources sources={sources} open={false} onTap={() => setDockFolds({ pool: 'fields' })} />
+          : <PoolFields writing={folds.pool === 'filter'} tagsOpen={page === 'tags'} />}
+      </DockBar>
+    ) : null}
     <div className="soundkeeper-dashboard-dock" data-desktop={!phone || undefined} role="group" aria-label="Dashboard">
-      {phone && <>
+      {phone && folds.stages ? (
+        <DockChoiceRow label="Soundstages" style={DOCK.topRow} onClose={closeStages}>
+          {stageChoices.map((choice) => (
+            <ChoiceChip key={choice.id} choice={{ ...choice, onPick: () => {
+              if (!choice.active) choice.onPick()
+              closeStages()
+            } }} />
+          ))}
+        </DockChoiceRow>
+      ) : phone ? <>
         <div className="soundkeeper-dock-slider" style={DOCK.leadSlider}>
           <MusicVolumeSlider />
         </div>
-        {outputButton}
+        <TapHoldButton hold="confirm" style={DOCK.top} active={false} label={phone.stageLabel} onTap={() => setDockFolds({ stages: true })} onHold={phone.onStagesEdit}>
+          {phone.stageFace}
+        </TapHoldButton>
         <div className="soundkeeper-dock-slider" style={DOCK.trailSlider}>
           <CompactScrollbarSlider
             id="mobile-dashboard-soundscape-volume"
@@ -613,7 +687,7 @@ export function DashboardDock({ page, onOpenPool, timeLeftMs, timer, onTimerTogg
             onCommit={(value) => onSoundscapeVolume(value / 100)}
           />
         </div>
-      </>}
+      </> : null}
 
       <TapHoldButton
         hold="confirm"
@@ -640,69 +714,13 @@ export function DashboardDock({ page, onOpenPool, timeLeftMs, timer, onTimerTogg
       >
         <span className="fa-solid fa-podcast" aria-hidden="true" />
       </TapHoldButton>
-      {!phone ? <DesktopPlayOrder playMode={playMode} playOrder={pool?.playOrder ?? 'folder'} setPlayMode={(mode, order) => readNowPlaying().setPlayMode(mode, order)} /> : (
-        <>
-          <TapHoldButton
-            hold="confirm"
-            style={DOCK.leadChip}
-            active={filtering}
-            dimmed={!filterOn}
-            label={`Filter${filterOn ? ' on' : filter.query.trim() ? ' off' : ''}: tap to write it, hold to switch it ${filterOn ? 'off' : 'on'}`}
-            onTap={() => {
-              setSorting(false)
-              setFiltering(!fieldOpenAtPressRef.current)
-            }}
-            onHold={() => {
-              setFiltering(false)
-              togglePoolFilter()
-            }}
-          >
-            <span className="fa-solid fa-filter" aria-hidden="true" />
-          </TapHoldButton>
-          {row4 === 'filter' ? <DashboardFilter style={DOCK.middle} onClose={() => setFiltering(false)} /> : null}
-          {row4 === 'sort' ? (
-            <div className="soundkeeper-dock-sort" style={DOCK.middle} role="group" aria-label="Play order">
-              {PLAY_MODES.map(({ mode, label, icon }) => (
-                <button
-                  key={mode}
-                  type="button"
-                  className={`${CHIP}${playMode === mode ? ' is-active' : ''}`}
-                  aria-label={label}
-                  aria-pressed={playMode === mode}
-                  onClick={() => {
-                    readNowPlaying().setPlayMode(mode)
-                    setSorting(false)
-                  }}
-                >
-                  <span className={`fa-solid ${icon}`} aria-hidden="true" />
-                </button>
-              ))}
-            </div>
-          ) : null}
-          <TapHoldButton
-            hold="confirm"
-            style={DOCK.trailChip}
-            active={sorting}
-            dimmed={!narrowed}
-            label={(sorting ? 'Close play order choices' : `Choose play order: ${currentPlayMode.label}`) + (narrowed ? `. Playing ${narrowing!.sources}: hold to play the whole pool` : '')}
-            onTap={() => {
-              setFiltering(false)
-              setSorting((open) => !open)
-            }}
-            onHold={() => {
-              if (narrowed) readNowPlaying().clearPoolNarrowing()
-            }}
-          >
-            <span className={`fa-solid ${currentPlayMode.icon}`} aria-hidden="true" />
-          </TapHoldButton>
-        </>
-      )}
-
-      {row4 === 'position' ? <SongProgress key={song?.id ?? 'none'} style={DOCK.middle} ticking={musicPlaying && !phone?.covered} /> : null}
-      {phone ? null : sourcesOf(DESKTOP_DOCK.line)}
+      {phone ? step(-1) : <DesktopPlayOrder playMode={playMode} playOrder={pool?.playOrder ?? 'folder'} setPlayMode={(mode, order) => readNowPlaying().setPlayMode(mode, order)} />}
+      <SongProgress key={song?.id ?? 'none'} style={DOCK.middle} ticking={musicPlaying && !phone?.covered} />
+      {phone ? step(1) : null}
+      {phone ? null : <PoolSources sources={sources} open={page === 'tags'} style={DESKTOP_DOCK.line} onTap={() => toggleDashboardPage('tags')} />}
 
       {presetsOpen ? (
-        <DockHoldRow label="Play presets" onClose={() => setDockFolds({ presets: false })}>
+        <DockChoiceRow label="Play presets" byHold={!phone} onClose={closePresets}>
           {Array.from({ length: PLAY_PRESET_SLOTS }, (_, index) => {
             // Before the first read has answered, a slot is an inert chip in
             // its cell, so the row's geometry never waits on the read.
@@ -736,7 +754,7 @@ export function DashboardDock({ page, onOpenPool, timeLeftMs, timer, onTimerTogg
                 label={`Preset ${index + 1}: tap to select it, hold to save the current settings to it`}
                 onTap={() => {
                   presetPort.recall(preset.id)
-                  setDockFolds({ presets: false })
+                  closePresets()
                 }}
                 onHold={() => writePreset(index)}
               >
@@ -744,12 +762,13 @@ export function DashboardDock({ page, onOpenPool, timeLeftMs, timer, onTimerTogg
               </TapHoldButton>
             )
           })}
-        </DockHoldRow>
+        </DockChoiceRow>
       ) : (
         <PlaybackRow desktop={!phone}>
           {phone ? <>
-            <BlankButton style={DOCK.leadCorner} />
-            {scheduleButton}
+            <PlayModeButton mode="mix" active={playMode === 'mix'} full style={DOCK.leadCorner} />
+            <PlayModeButton mode="artist" active={playMode === 'artist'} style={DOCK.leadUpper} />
+            <PlayModeButton mode="folder" active={playMode === 'folder'} style={DOCK.leadLower} />
           </> : (
             <div className="soundkeeper-dock-tools" style={at(1, 1, 2)}>
               {outputButton}
@@ -757,17 +776,17 @@ export function DashboardDock({ page, onOpenPool, timeLeftMs, timer, onTimerTogg
               {scheduleButton}
             </div>
           )}
-          <SongStepButton direction={-1} playMode={playMode} style={steps.previous} />
+          {phone ? null : step(-1)}
           <TapHoldButton
             hold="confirm"
             className="soundkeeper-dock-transport"
-            style={steps.play}
+            style={places.play}
             active={heard && !disconnected}
             label={disconnected
-              ? 'Disconnected: tap to resume on the output available, hold for the play presets'
-              : `${heard ? `Pause${timeLeftMs !== null ? `, ${remainingText(timeLeftMs)} left` : ''}` : 'Play'}: hold for the play presets`}
+              ? `Disconnected: tap to resume on the output available, hold for ${playHold}`
+              : `${heard ? `Pause${timeLeftMs !== null ? `, ${remainingText(timeLeftMs)} left` : ''}` : 'Play'}: hold for ${playHold}`}
             onTap={() => { toggleMix(heard, onSoundscapeTransport, onPause) }}
-            onHold={() => setDockFolds({ presets: true })}
+            onHold={() => { if (phone) toggleDashboardPage('outputs'); else setDockFolds({ presets: true }) }}
           >
             {disconnected
               ? <span className="fa-solid fa-link-slash" aria-hidden="true" />
@@ -775,23 +794,13 @@ export function DashboardDock({ page, onOpenPool, timeLeftMs, timer, onTimerTogg
                 ? <CountdownFace ms={timeLeftMs} />
                 : <span className={`fa-solid ${heard ? 'fa-pause' : 'fa-play'}`} aria-hidden="true" />}
           </TapHoldButton>
-          <SongStepButton direction={1} playMode={playMode} style={steps.next} />
+          {phone ? null : step(1)}
           {phone ? <>
             {timerButton(DOCK.trailUpper)}
-            {stagesOpen
-              ? stageChoices.map((choice, index) => <ChoiceChip key={choice.id} choice={choice} style={foldChoice('trailLower', index)} />)
-              : <BlankButton style={DOCK.leadLower} />}
-            <TapHoldButton
-              hold="confirm"
-              style={DOCK.trailLower}
-              active={stagesOpen}
-              label={phone.stageLabel}
-              onTap={toggleDockStages}
-              onHold={phone.onStagesEdit}
-            >
-              {phone.stageFace}
-            </TapHoldButton>
-            <BlankButton style={DOCK.trailCorner} />
+            {scheduleButton}
+            <button type="button" className={`${CHIP} soundkeeper-dock-full`} style={DOCK.trailCorner} aria-label="Play presets" onClick={() => setDockFolds({ presets: true })}>
+              <span className="fa-solid fa-star" aria-hidden="true" />
+            </button>
           </> : (
             <div className="soundkeeper-dock-stages" style={at(1, 7, 2)} role="group" aria-label="Soundstage">
               {stageChoices.map((choice) => <ChoiceChip key={choice.id} choice={choice} />)}

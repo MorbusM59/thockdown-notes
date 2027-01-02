@@ -72,6 +72,8 @@ export interface NativeAudition {
   musicVolume: number
   stage: string
   deviceVolume: number
+  /** A song of the library previewed by itself at `musicVolume` (SongPreview.java), over an entry that plays nothing; `take` tells one tap from the next. */
+  song?: { id: number; take: number }
 }
 
 export interface NativeSoundscapePlugin {
@@ -117,6 +119,8 @@ export interface NativeSoundscapePlugin {
   addListener(event: 'sessionChanged', listener: (state: SessionState) => void): Promise<PluginListenerHandle>
   /** The timer's countdown started or ended, for any reason (the page's own changes included). */
   addListener(event: 'countdown', listener: (data: { endsAtMs: number }) => void): Promise<PluginListenerHandle>
+  /** The song previewed as `take` ended by itself (its song is over, or a control outside the app took over): what was heard before it is back already. */
+  addListener(event: 'previewOver', listener: (data: { take: number }) => void): Promise<PluginListenerHandle>
   addListener(event: 'back', listener: () => void): Promise<PluginListenerHandle>
   /** What soundscapeRenderer.ts computed (its soundscapeVisualsTake, as JSON), the soundscape output's playhead as it was sent, its sample rate, and when that playhead is heard (nativeClock.ts). */
   addListener(event: 'visuals', listener: (data: { visuals: string; playhead: number; sampleRate: number; heardNanos: number; sentNanos: number }) => void): Promise<PluginListenerHandle>

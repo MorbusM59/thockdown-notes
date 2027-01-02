@@ -3,7 +3,7 @@
  * then what the active one holds: its shape, the keys of its key
  * bar, what its keys sound like (the
  * desktop's Keystroke Sounds, from packages/keystrokes) and what they feel
- * like. The keyboard stays below, with a strip to type in (TypingStrip.tsx),
+ * like. Screen Corners is the phone's and no preset's (screenCorners.ts). The keyboard stays below, with a strip to type in (TypingStrip.tsx),
  * to try each change on; the bars are KeyboardPresetBars.tsx's.
  */
 import { useEffect, useSyncExternalStore } from 'react'
@@ -19,6 +19,7 @@ import type { KeystrokeSoundSettings } from '@thockdown/keystrokes/keystrokeSoun
 import { DEFAULT_HAPTICS, HAPTIC_FEELS, hapticTap, type HapticFeel, type HapticSettings } from '../haptics'
 import { editKeyboard, setBarEdit, setKeyboards, setKeyTouchShown, useKeyboard, useNotes } from '../noteStore'
 import { KeyBarOptions } from './KeyBarOptions'
+import { ScreenCornerOptions } from './ScreenCornerOptions'
 import { OwnKeyboards } from './KeyboardPresetBars'
 import { KEYBOARD_KIND } from './keyboardPresets'
 import { KEYBOARD_MEASURES, type KeyboardShape } from './keyboardShape'
@@ -152,6 +153,7 @@ export function KeyboardSettings({ layoutRadiusPx }: { layoutRadiusPx: number })
         <AccordionGroup>
           <AccordionSection ariaLabel="Shape" heading="Shape" iconClass="fa-keyboard" defaultOpen><ShapeSliders layoutRadiusPx={layoutRadiusPx} /></AccordionSection>
           <AccordionSection ariaLabel="Key Bar" heading="Key Bar" iconClass="fa-table-columns" onOpenChange={endBarEdit}><KeyBarOptions /></AccordionSection>
+          <AccordionSection ariaLabel="Screen Corners" heading="Screen Corners" iconClass="fa-mobile-screen"><ScreenCornerOptions /></AccordionSection>
           <AccordionSection ariaLabel="Channels" heading="Channels" iconClass="fa-layer-group"><KeystrokeChannelOptions settings={sound} onChange={(channels) => edit({ channels })} /></AccordionSection>
           <AccordionSection ariaLabel="Mix" heading="Mix" iconClass="fa-sliders"><KeystrokeMixOptions settings={sound} onChange={edit} /></AccordionSection>
           <AccordionSection ariaLabel="Haptic Feedback" heading="Haptic Feedback" iconClass="fa-hand-pointer"><HapticOptions /></AccordionSection>

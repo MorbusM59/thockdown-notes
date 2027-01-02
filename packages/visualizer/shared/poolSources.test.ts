@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { libraryChoiceText, poolIsNarrowed, poolSourcesText, sameLibraryChoice, type PoolSourceFacts } from './poolSources'
+import { libraryChoiceText, poolSourcesText, sameLibraryChoice, type PoolSourceFacts } from './poolSources'
 import cases from './poolSourcesCases.json'
 
 const sets = [{ slot: 11, name: 'Set A' }, { slot: 12, name: 'Set B' }]
@@ -26,12 +26,10 @@ describe('library choices', () => {
     expect(libraryChoiceText(['artist', 'A'])).toBe('A')
     expect(libraryChoiceText(['folder', 'Music/House/Deep'])).toBe('/Deep')
   })
-  it('compares by value and counts tags as narrowing', () => {
+  it('compares by value', () => {
     expect(sameLibraryChoice(['artist', 'A', 'x'], ['artist', 'A', 'x'])).toBe(true)
     expect(sameLibraryChoice(['artist', 'A'], ['artist', 'A', 'x'])).toBe(false)
     expect(sameLibraryChoice(null, undefined)).toBe(true)
-    expect(poolIsNarrowed({ choice: null, tags: [] })).toBe(false)
-    expect(poolIsNarrowed({ choice: null, tags: ['DnB'] })).toBe(true)
   })
 })
 

@@ -5,7 +5,9 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc -p . && vite build && vite build --config vite.renderer.config.ts && vite build --config vite.music-renderer.config.ts && vite-node scripts/writeFactoryLibrary.ts && vite-node scripts/writeWidgetTheme.ts && cap sync android"
+    "build": "tsc -p . && npm run bundle && cap sync android",
+    "bundle": "node scripts/bundle.mjs",
+    "bundle:phone": "npm run bundle && cap copy android"
   },
   "dependencies": {
     "@capacitor/core": "^8.5.2",

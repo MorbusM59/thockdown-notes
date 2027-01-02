@@ -11,12 +11,15 @@ await runPhoneNotesCheck(5431, async ({ page, check, settle, shot, tab, start, d
   const read = (slider) => slider.evaluate((element) => {
     const label = element.querySelector('.utility-setting-scrollbar-track-label')
     const mark = label.querySelector('.fa-solid')
+    const value = label.querySelector('.utility-setting-scrollbar-value')?.getBoundingClientRect()
+    const rail = element.querySelector('.utility-setting-scrollbar-rail').getBoundingClientRect()
     return {
       now: Number(element.getAttribute('aria-valuenow')),
       text: label.textContent,
       active: label.classList.contains('is-value'),
       mark: mark ? (mark.classList.contains('fa-caret-right') ? 'right' : 'left') : null,
-      cut: label.scrollWidth > label.clientWidth,
+      // A value too long for its half may reach past the middle, but not off the rail.
+      cut: value ? value.left < rail.left - 0.5 || value.right > rail.right + 0.5 : label.scrollWidth > label.clientWidth,
     }
   })
   /** A place on the slider, `share` of its width from the left. */

@@ -163,10 +163,6 @@
 .pool-list-list {
   position:    relative;
   flex-shrink: 0;
-  /* The hidden measuring probes (.pool-list-probes) are taller than a short
-     list; clipped, they cannot overflow into the page, whose overflow-x:
-     hidden turns any overflow into a second scrollbar. */
-  overflow:    clip;
 }
 
 .pool-list-slot {
@@ -179,7 +175,7 @@
 }
 
 .pool-list-entry.is-after-group {
-  margin-top: var(--toolbar-options-gap);
+  margin-top: var(--pool-slice-gap, var(--toolbar-options-gap));
 }
 
 /* A slice of the frame: the sides always, the top border and corners only on
@@ -192,6 +188,10 @@
   position:   relative;
   isolation:  isolate;  /* the shadow layer's z-index stays inside the slice */
   box-shadow: none;
+  /* Its kind's height in whole screen pixels, so that the cuts show no line
+     (PoolSongList.tsx's wholePixels); the probes have none. */
+  box-sizing: border-box;
+  min-height: var(--pool-slice-height, 0);
   clip-path:  inset(0 -24px);
 }
 
@@ -245,12 +245,14 @@
   text-overflow: ellipsis;
 }
 
-/* Every kind of slice, laid out but never seen, measured for its height. */
+/* Every kind of slice, laid out but never seen, measured for its height. They
+   are taller than a short list, so they are clipped to it: overflowing, they
+   would give the page a second scrollbar. They are clipped rather than the
+   list, whose containers' shadows reach past it. */
 .pool-list-probes {
   position:       absolute;
-  top:            0;
-  left:           0;
-  right:          0;
+  inset:          0;
+  overflow:       clip;
   visibility:     hidden;
   pointer-events: none;
 }

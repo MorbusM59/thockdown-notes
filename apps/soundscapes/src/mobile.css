@@ -137,10 +137,6 @@ body {
   grid-auto-rows:        var(--section-row-height);
 }
 
-/* With the keyboard's "123" before it, in the same eight cells as the other bars over the keys. */
-.mobile-app-shell .sidebar-section-row .preset-dock-row:has(> .mobile-key-page) { grid-template-columns: repeat(8, minmax(0, 1fr)); }
-.mobile-app-shell .sidebar-section-row .preset-dock-row:has(> .mobile-key-page) > .options-dock-entry-name { grid-column: span 4; }
-
 .mobile-app-shell .sidebar-section-row .preset-dock-row > * {
   aspect-ratio: auto;
 }
@@ -598,6 +594,7 @@ html[data-beat-pane] .visualizer-page > .editor-beat-pane.has-grid {
 .is-reader-full > .mobile-tab-selector,
 .is-reader-full > .sidebar-section-row,
 .is-reader-full .sidebar-scrollbar-slot,
+.is-reader-full .reader-progress,
 .is-reader-full:not(.is-dock-shown) .sidebar-plain-dock {
   display: none;
 }
@@ -632,6 +629,12 @@ html[data-beat-pane] .visualizer-page > .editor-beat-pane.has-grid {
   --bar-height: calc(var(--section-row-height) + 2 * var(--row-inset));
   --view-cell:  calc((var(--upright) - 6 * var(--spacing-regular) - var(--spacing-small)) / 6);
   --section-row-height: round(down, calc((var(--view-cell) - var(--spacing-small)) / 2), 1px);
+  /* What stands in a corner of the screen is rounded about the same point as the screen, and so is a button in a bar there. */
+  --corner:     max(var(--border-radius-regular), calc(var(--screen-corner) - var(--spacing-regular)));
+  --bar-corner: max(var(--border-radius-small), calc(var(--screen-corner) - var(--spacing-regular)));
+  --row-corner: max(var(--border-radius-regular), calc(var(--bar-corner) - var(--row-inset)));
+  /* A bar is often lower than that: its corner then takes this much of its height and goes on along it, and the corner above or below it has the rest. */
+  --corner-share: 80%;
   position: relative;
   padding:  0;
   margin:   0;
@@ -675,6 +678,64 @@ html[data-beat-pane] .visualizer-page > .editor-beat-pane.has-grid {
 .is-landscape .sidebar-section-row::after  { right: -1px; }
 .is-landscape .sidebar-section-row         { isolation: isolate; }
 
+/* The topmost row stands in the screen's upper corners: the section bar, or the text formats in its place. */
+.is-landscape > .sidebar-section-row::before,
+.is-landscape .sidebar-section-row:has(> .has-rows)::before {
+  border-top-left-radius: var(--bar-corner) min(var(--bar-corner), var(--corner-share));
+  border-bottom-left-radius: var(--border-radius-small) min(var(--border-radius-small), calc(100% - min(var(--bar-corner), var(--corner-share))));
+}
+.is-landscape > .sidebar-section-row > .options-loadout-grid > :nth-child(1),
+.is-landscape .sidebar-section-row > .has-rows > :nth-child(1) {
+  border-top-left-radius: var(--row-corner) min(var(--row-corner), var(--corner-share));
+  border-bottom-left-radius: var(--border-radius-regular) min(var(--border-radius-regular), calc(100% - min(var(--row-corner), var(--corner-share))));
+}
+.is-landscape > .sidebar-section-row::after,
+.is-landscape .sidebar-section-row:has(> .has-rows)::after {
+  border-top-right-radius: var(--bar-corner) min(var(--bar-corner), var(--corner-share));
+  border-bottom-right-radius: var(--border-radius-small) min(var(--border-radius-small), calc(100% - min(var(--bar-corner), var(--corner-share))));
+}
+.is-landscape > .sidebar-section-row > .options-loadout-grid > :nth-child(6),
+.is-landscape .sidebar-section-row > .has-rows > :nth-child(8) {
+  border-top-right-radius: var(--row-corner) min(var(--row-corner), var(--corner-share));
+  border-bottom-right-radius: var(--border-radius-regular) min(var(--border-radius-regular), calc(100% - min(var(--row-corner), var(--corner-share))));
+}
+
+/* The open note's dock stands in the lower ones, and so does the key bar. */
+.is-landscape :is(.mobile-reader-dock-row > .mobile-reader-back, .mobile-guide-dock-row > :first-child) {
+  border-bottom-left-radius: var(--corner) min(var(--corner), var(--corner-share));
+  border-top-left-radius: var(--border-radius-regular) min(var(--border-radius-regular), calc(100% - min(var(--corner), var(--corner-share))));
+}
+.is-landscape :is(.mobile-reader-dock-row:not(.is-editor) > .mobile-dock-spare, .mobile-reader-dock-row > .mobile-editor-spare, .mobile-guide-dock-row > :last-child) {
+  border-bottom-right-radius: var(--corner) min(var(--corner), var(--corner-share));
+  border-top-right-radius: var(--border-radius-regular) min(var(--border-radius-regular), calc(100% - min(var(--corner), var(--corner-share))));
+}
+.is-landscape .thumb-key-bar.is-first {
+  border-bottom-left-radius: var(--bar-corner) min(var(--bar-corner), var(--corner-share));
+  border-top-left-radius: var(--border-radius-small) min(var(--border-radius-small), calc(100% - min(var(--bar-corner), var(--corner-share))));
+}
+.is-landscape .thumb-key.is-first {
+  border-bottom-left-radius: var(--row-corner) min(var(--row-corner), var(--corner-share));
+  border-top-left-radius: var(--border-radius-regular) min(var(--border-radius-regular), calc(100% - min(var(--row-corner), var(--corner-share))));
+}
+.is-landscape .thumb-key-bar.is-last {
+  border-bottom-right-radius: var(--bar-corner) min(var(--bar-corner), var(--corner-share));
+  border-top-right-radius: var(--border-radius-small) min(var(--border-radius-small), calc(100% - min(var(--bar-corner), var(--corner-share))));
+}
+.is-landscape .thumb-key.is-last {
+  border-bottom-right-radius: var(--row-corner) min(var(--row-corner), var(--corner-share));
+  border-top-right-radius: var(--border-radius-regular) min(var(--border-radius-regular), calc(100% - min(var(--row-corner), var(--corner-share))));
+}
+
+/* Where those corners will be, while the setting is held (ScreenCornerOptions.tsx). */
+.mobile-screen-corners {
+  position:       fixed;
+  inset:          var(--spacing-regular);
+  z-index:        1000;
+  border:         2px solid var(--color-accent, currentColor);
+  border-radius:  max(0px, calc(var(--screen-corner) - var(--spacing-regular)));
+  pointer-events: none;
+}
+
 /* Half of its cells on each side: the first of the second half goes past the middle, and the others follow. */
 .notes-sidebar.is-landscape .sidebar-section-row > .options-loadout-grid {
   --side-cells: 3;
@@ -695,9 +756,11 @@ html[data-beat-pane] .visualizer-page > .editor-beat-pane.has-grid {
 }
 
 .is-landscape .sidebar-content {
-  border-left:   var(--backdrop-surface-border);
-  border-radius: var(--border-radius-regular);
+  border-left: var(--backdrop-surface-border);
 }
+
+/* The panel's ground and shadow, whose left side meets the screen's edge upright. */
+.is-landscape :is(.sidebar-content, .sidebar-wrapper) { border-radius: var(--border-radius-regular); }
 
 .is-landscape .sidebar-plain-dock {
   position:       absolute;
@@ -728,7 +791,10 @@ html[data-beat-pane] .visualizer-page > .editor-beat-pane.has-grid {
 }
 
 .is-landscape .mobile-keyboard-dock > .thumb-keyboard {
-  height: calc(100vh - 2 * var(--bar-height) - 2.5 * var(--spacing-regular));
+  box-sizing:     border-box;
+  height:         calc(100vh - 2 * var(--bar-height) - 2.5 * var(--spacing-regular));
+  /* The key bar ends where the note does, and is as far from the screen's sides (ThumbKeyboard.tsx's `useRoom`). */
+  padding-bottom: var(--spacing-regular);
 }
 
 .is-landscape .mobile-keyboard-dock > .sidebar-section-row { margin-bottom: 0; }
@@ -795,6 +861,26 @@ html[data-beat-pane] .visualizer-page > .editor-beat-pane.has-grid {
 
 /* The phone as it stands after a tap. */
 .mobile-landscape-glyph { transform: rotate(-90deg); }
+
+/* The paged reader's bars (readerProgress.css): on a screen held upright, where
+   the page meets the screen's left edge, in line with the rows above and below. */
+.mobile-soundscape-shell:not(.is-landscape) .reader-progress { margin-left: var(--spacing-regular); }
+
+/* No scrollbar stands beside that page, so it meets the screen's right edge as
+   it does the left one: on through the shell's padding, without a side. */
+.mobile-soundscape-shell:not(.is-landscape) .sidebar-content-column:has(> .reader-progress) > .sidebar-wrapper {
+  width:         auto;
+  margin-right:  calc(-1 * var(--spacing-regular));
+  border-radius: 0;
+}
+
+.mobile-soundscape-shell:not(.is-landscape) .sidebar-content-column:has(> .reader-progress) .sidebar-content,
+.mobile-soundscape-shell:not(.is-landscape) .sidebar-content-column:has(> .reader-progress) > .sidebar-wrapper::after {
+  border-right:  none;
+  border-radius: 0;
+}
+
+.mobile-soundscape-shell.is-reader-full:not(.is-landscape) .sidebar-content-column:has(> .reader-progress) > .sidebar-wrapper { margin-right: 0; }
 
 /* Room below a last page shorter than the screen (readerPages.ts). */
 .mobile-reader.is-paged .markdown-preview::after {

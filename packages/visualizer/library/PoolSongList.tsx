@@ -34,7 +34,7 @@
  * (@thockdown/interaction/scrollWrites.ts), so no journey, however fast, and
  * no cut shows a row that is not mounted yet.
  */
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type RefObject } from 'react'
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type RefObject } from 'react'
 import { readNowPlaying, subscribeNowPlaying } from '@thockdown/visualizer/sound/nowPlaying'
 import { playFromPoolList, poolFromPlaying, readPoolQueue, subscribePoolQueue } from '@thockdown/visualizer/shared/poolQueue'
 import { songListTitleText, type ListedSong } from '@thockdown/visualizer/shared/audioPlayer'
@@ -151,6 +151,17 @@ function slotCount(heights: ArrayLike<number>, viewportPx: number): number {
   let shortest = Infinity
   for (let kind = 0; kind < heights.length; kind += 1) if (heights[kind] > 0) shortest = Math.min(shortest, heights[kind])
   return Number.isFinite(shortest) && viewportPx > 0 ? Math.ceil(viewportPx / shortest) + (2 * OVERSCAN) + 2 : 0
+}
+
+/**
+ * A measured length, up to the next whole screen pixel: slices of fractional
+ * height meet between two pixels, where neighbours overlap by one or leave a
+ * line across the container. On a whole-number pixel ratio a whole CSS pixel,
+ * which is a whole one on the screen too.
+ */
+function wholePixels(length: number): number {
+  const ratio = Number.isInteger(window.devicePixelRatio) ? 1 : window.devicePixelRatio
+  return Math.ceil((length * ratio) - 0.01) / ratio
 }
 
 /** Unmeasured: no slice has a height yet, so nothing is placed. */
@@ -358,8 +369,8 @@ export function PoolSongList({ covered = false, scrollerRef, focusRequest, onFoc
   // Each kind's height off its hidden probe, and the gap between containers
   // off the probe that carries it, re-read when the probes change size (the
   // font scale, the window's width). Measured before paint, so the first frame
-  // is already laid out. Fractional heights, so the sums land where the
-  // layout puts the slices.
+  // is already laid out. In whole screen pixels (wholePixels), which each slice
+  // is then given as its height.
   const hasProbes = songs.length > 0
   useLayoutEffect(() => {
     const probes = probesRef.current
@@ -370,8 +381,8 @@ export function PoolSongList({ covered = false, scrollerRef, focusRequest, onFoc
       for (const probe of probes.children) {
         const element = probe as HTMLElement
         const kind = Number(element.dataset.poolKind)
-        heights[kind] = element.getBoundingClientRect().height
-        if (element.classList.contains('is-after-group')) gap = parseFloat(getComputedStyle(element).marginTop) || 0
+        heights[kind] = wholePixels(element.getBoundingClientRect().height)
+        if (element.classList.contains('is-after-group')) gap = wholePixels(parseFloat(getComputedStyle(element).marginTop) || 0)
       }
       setMeasured((current) => current.gap === gap && current.heights.every((height, kind) => height === heights[kind]) ? current : { heights, gap })
     }
@@ -398,7 +409,7 @@ export function PoolSongList({ covered = false, scrollerRef, focusRequest, onFoc
       // slice entering takes the leaving slice's element (poolListSlotWindow)
       // and only its text and its top change. Placed absolutely, so moving
       // the window lays out the slices that changed and nothing else.
-      <div key={slot} className="pool-list-slot" style={{ top: offsets[index] }}>
+      <div key={slot} className="pool-list-slot" style={{ top: offsets[index], '--pool-slice-height': `${measured.heights[kind]}px`, '--pool-slice-gap': `${measured.gap}px` } as CSSProperties}>
         <PoolSlice
           song={song}
           playing={song.id === playingId}

@@ -42,14 +42,16 @@ import org.json.JSONObject;
  *   show what a press will do, and a stop would be a pause that looks the
  *   same;
  * - STOPPED is reached by closing the app (the notification's dismissal
- *   too), the timer's end, or a pause left for PAUSE_STOP_MS, which ends
+ *   too), the timer's end when a scheduled run takes over there, or a
+ *   pause left for PAUSE_STOP_MS, which ends
  *   the silent session rather than keep a notification up for it;
  * - while regular mode PLAYS, the schedule is suspended; a run that BEGINS
  *   while it is paused takes over (applyScheduleEvents), and so does a run
  *   under way when the schedule is switched on;
  * - THE TIMER (timer.ts): with a duration set, regular mode plays that long
  *   from when a soundscape was started, switched to or resumed, a pause
- *   ending the countdown, and then STOPS, handing back to the schedule. It is silent
+ *   ending the countdown, and then is PAUSED, as by the listener's own
+ *   pause, or hands over to the scheduled run in force. It is silent
  *   at its end, having faded out over the fade it was handed -- or, when a
  *   scheduled run will be playing then, crossfaded into it over that fade,
  *   so the run is at full strength exactly at the timer's end.
@@ -684,7 +686,8 @@ final class SoundscapeSession {
         auditionVolume = volume;
         cancelPendingEnd();
         if (entry == null) {
-            if (output != null && !output.isPaused()) output.setFade(0f, Fades.INSTANT_SEC);
+            // Held still rather than played on unheard (MusicSession's `held`).
+            if (output != null) output.pause();
         } else if (output == null) {
             open(entry);
             output.fadeFrom(0f, 1f, Fades.SHORT_SEC);
@@ -717,8 +720,7 @@ final class SoundscapeSession {
         if (regular == Regular.PLAYING && own != null) {
             change(own.configuration, Fades.INSTANT_SEC, Fades.SHORT_SEC, false);
         } else if (regular == Regular.PLAYING) {
-            output.setFade(1f, Fades.SHORT_SEC);
-            output.setVolume(outputVolume(), VOLUME_TIME_CONSTANT_SEC);
+            output.enter(outputVolume(), Fades.SHORT_SEC, null);
         } else if (!output.isPaused()) {
             output.setFade(0f, Fades.INSTANT_SEC);
             main.postDelayed(() -> {
@@ -879,16 +881,17 @@ final class SoundscapeSession {
     }
 
     /**
-     * The timer ran out: regular mode stops. If a scheduled run was due it
-     * has already been crossfaded in and carries on; otherwise the output
-     * is silent by now and the session ends, or a run that began since
-     * fades in from silence.
+     * The timer ran out. With no scheduled run in force this is the same
+     * event as the listener's pause: the output, silent by now, is paused,
+     * and play carries on from there. A run in force takes over instead and
+     * regular mode stops: the run has already been crossfaded in and carries
+     * on, or, begun since the fade, rises from silence.
      */
     private void timerExpired() {
         if (!manualPlaying()) return;
         main.post(() -> MusicSession.get(context).timerExpired());
         if (regular != Regular.PLAYING) {
-            // Music alone: it stops (above), and the countdown with it.
+            // Music alone: it pauses (above), and the countdown with it.
             timerLeftMs = -1;
             musicPlaying = false;
             reportCountdown();
@@ -912,9 +915,17 @@ final class SoundscapeSession {
             report();
             return;
         }
+        // Its fade-out is complete, not one to be undone when the countdown ends.
+        timerFading = false;
+        SoundscapeSchedule schedule = SoundscapeSchedule.load(context);
+        if (output != null && !schedule.runInForce()) {
+            pause();
+            report();
+            return;
+        }
         if (output != null) output.pause();
         setRegular(Regular.STOPPED);
-        SoundscapeSchedule.Event current = SoundscapeSchedule.load(context).current();
+        SoundscapeSchedule.Event current = schedule.current();
         double fade = current != null ? current.fadeSec : Fades.INSTANT_SEC;
         settle(fade, 0);
         report();

@@ -1,4 +1,6 @@
 import { type ReactNode, useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
+import { useBarFieldPlace } from './barField'
 import { armHold, HOLD_CONFIRM_MS, onPressLeave } from './holdTiming'
 
 /**
@@ -7,7 +9,8 @@ import { armHold, HOLD_CONFIRM_MS, onPressLeave } from './holdTiming'
  * click opens the icon picker for the entry (and closes it again), a held
  * click gives the entry back its default mark. Its name is renamed by a
  * right-click, or by a finger held still on it (a finger has no right
- * button; the phone app has only fingers). What follows is the host's own cells (`children`), and the
+ * button; the phone app has only fingers), in its place or in the bar above
+ * the dock (barField.ts). What follows is the host's own cells (`children`), and the
  * row's columns are the host's too (`className`); `leading` cells go before
  * the mark.
  */
@@ -169,15 +172,18 @@ function EntryName({ name, nameSuffix, takenNames, onRename, detail }: { name: s
   }
   useEffect(() => cancelTouchHold, [])
   const startEditing = () => setEditing(true)
+  const place = useBarFieldPlace()
 
-  if (editing) return <NameField name={name} takenNames={takenNames} onRename={onRename} onDone={() => setEditing(false)} />
+  const field = editing ? <NameField name={name} takenNames={takenNames} onRename={onRename} onDone={() => setEditing(false)} /> : null
+  if (field && !place) return field
 
-  return (
+  return (<>
+    {field && place ? createPortal(field, place) : null}
     <button
       type="button"
       className={`options-curve-cell options-curve-display options-dock-entry-name${detail ? ' has-detail' : ''}${nameSuffix ? ' has-suffix' : ''}`}
       data-tooltip="Rename"
-      aria-label={`${nameSuffix ? `${name} ${nameSuffix}` : name}; right-click to rename`}
+      aria-label={`${nameSuffix ? `${name} ${nameSuffix}` : name}; ${place ? 'tap' : 'right-click'} to rename`}
       data-secondary-press="action"
       onPointerDown={(event) => {
         event.stopPropagation()
@@ -190,6 +196,8 @@ function EntryName({ name, nameSuffix, takenNames, onRename, detail }: { name: s
       }}
       onPointerUp={cancelTouchHold}
       onPointerCancel={cancelTouchHold}
+      // With a bar to type it in a tap is enough; the mouse's left click says nothing on the desktop.
+      onClick={place ? startEditing : undefined}
       onContextMenu={(event) => {
         event.preventDefault()
         event.stopPropagation()
@@ -209,5 +217,5 @@ function EntryName({ name, nameSuffix, takenNames, onRename, detail }: { name: s
         {detail ? <span className="options-dock-entry-detail">{detail}</span> : null}
       </>) : name}
     </button>
-  )
+  </>)
 }

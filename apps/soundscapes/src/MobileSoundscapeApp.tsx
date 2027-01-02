@@ -15,12 +15,14 @@
 import { logPlayback } from './playbackLog'
 import { resumeDebugLogs } from './debugLogs'
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react'
+import { readScreenCorner } from './display'
 import { useDisplayMode, useWideScreen } from './useDisplayMode'
 import { readNowPlaying } from '@thockdown/visualizer/sound/nowPlaying'
 import { useNowPlaying } from '@thockdown/visualizer/sound/useNowPlaying'
 import { useOutputDevice } from '@thockdown/visualizer/sound/outputDevice'
 import { useSoundscapeEditor } from '@thockdown/soundscape/soundscapePreview'
 import { useSongPreview } from '@thockdown/visualizer/library/useSongPreview'
+import { useNativeSongPreview } from './nativeSongPreview'
 import { songUrl } from './nativeMusicListening'
 import { soundscapeConfiguration, soundscapeEngine } from '@thockdown/soundscape/SoundscapeEngine'
 import { volumeGain } from '@thockdown/audio/volumeLaw'
@@ -97,11 +99,12 @@ import { FactoryKeyboards } from './thumbKeyboard/KeyboardPresetBars'
 import { KeyboardSettings } from './thumbKeyboard/KeyboardSettings'
 import { NotesList, NotesListDock } from './NotesList'
 import { DocumentVersions, EditorDock, LibraryDock, LibraryList, NoteContents, ReaderDock, type NoteDockProps } from './NotesTab'
-import { hasChapters, keepNoteView, leaveNote, refreshNotes, reloadOpenNote, saveUnsaved, setKeyboardShown, setSpeedReading, showShelf, useNotes } from './noteStore'
+import { hasChapters, keepNoteView, leaveNote, refreshNotes, reloadOpenNote, saveUnsaved, setKeyboardShown, setSpeedReading, showShelf, setReportedCorner, useNotes } from './noteStore'
+import { DOCK_TOP_ROW_SLOTS } from '@thockdown/visualizer/soundkeeper/dockGrid'
 import { DashboardDock, type PlayPresetRow, DashboardSets, DashboardSoundscapes, CountdownDock } from '@thockdown/visualizer/soundkeeper/Dashboard'
 import type { DockChoice } from '@thockdown/visualizer/soundkeeper/dockPieces'
 import { PresetDock, PresetGrid, PresetIconPicker } from '@thockdown/interaction/PresetListControls'
-import { FACTORY_SOUNDSTAGE_IDS, isFactorySoundstageId, NEUTRAL_SOUNDSTAGE, SOUNDSTAGE_KIND, withActiveSoundstage } from '@thockdown/visualizer/shared/soundstages'
+import { FACTORY_SOUNDSTAGE_IDS, NEUTRAL_SOUNDSTAGE, SOUNDSTAGE_KIND, withActiveSoundstage } from '@thockdown/visualizer/shared/soundstages'
 import { SoundscapeControls } from '@thockdown/soundscape/SoundscapeOptions'
 import { SoundscapeDock } from '@thockdown/soundscape/SoundscapeDock'
 import { IconPickerGrid } from '@thockdown/interaction/iconPicker/IconPicker'
@@ -279,10 +282,9 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
   // A song's Thockdown Tags (songTagsEdit.ts: a hold on its card), in place of the
   // dashboard's page or the Songs tab's list, where the cards are.
   const songTagsId = useSyncExternalStore(subscribeSongTagsEdit, readSongTagsEdit)
-  // The play presets a hold of play puts in place of the dock's bottom rows (Dashboard.tsx).
-  const dockPresetsOpen = useSyncExternalStore(subscribeDashboardPage, () => readDockFolds().presets)
-  // The soundstages a toggle gave the dock's bottom row, which the back gesture returns.
-  const dockBottomOpen = useSyncExternalStore(subscribeDashboardPage, () => readDockFolds().bottom !== 'playback')
+  // A row of choices in the dashboard's dock (Dashboard.tsx), which the back gesture closes.
+  const dockRowOpen = useSyncExternalStore(subscribeDashboardPage, () => readDockFolds().stages || readDockFolds().presets)
+  const poolFieldsOpen = useSyncExternalStore(subscribeDashboardPage, () => readDockFolds().pool !== 'line')
   const [poolSongFocusRequest, setPoolSongFocusRequest] = useState<{ sequence: number; songId: number | null } | null>(null)
   const poolSongFocusSequence = useRef(0)
   const openPoolAtSong = useCallback((songId: number | null) => {
@@ -307,7 +309,7 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
   // and a file open from it, are read again whenever it comes to be seen:
   // nothing watches the files meanwhile. The Library only reads: the Editor's frame is
   // there for speed reading's row of boxes alone.
-  const { open: openedNote, speedReading, keyboardShown } = useNotes()
+  const { open: openedNote, speedReading, keyboardShown, screenCorner, initialCorner } = useNotes()
   const inLibrary = tab === 'library'
   const [boxesInLibrary, setBoxesInLibrary] = useState(false)
   if (boxesInLibrary && !(inLibrary && speedReading)) setBoxesInLibrary(false)
@@ -564,9 +566,10 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
     : shownNote ? leaveNote
     : scheduleShown && editingEntryId !== null ? () => setEditingEntryId(null)
     : tab === 'keyboard' && settingsFromNote ? () => selectTab('editor')
-    : dockPresetsOpen && tab === 'dashboard' ? () => setDockFolds({ presets: false })
-    : dockBottomOpen && tab === 'dashboard' ? () => setDockFolds({ bottom: 'playback' })
+    : dockRowOpen && tab === 'dashboard' ? () => setDockFolds({ stages: false, presets: false })
+    : poolFieldsOpen && dashboardPage === 'tags' && tab === 'dashboard' ? () => { showDashboardPage('songs'); setDockFolds({ pool: 'line' }) }
     : dashboardPage !== 'songs' && tab === 'dashboard' ? () => showDashboardPage('songs')
+    : poolFieldsOpen && tab === 'dashboard' ? () => setDockFolds({ pool: 'line' })
     : tab !== 'dashboard' ? () => selectTab('dashboard')
     : null
   const backStepRef = useRef(backStep)
@@ -630,7 +633,14 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
   // A deleted song set leaves the schedule rows that held it without one,
   // once the library has been read (before, no set is known yet).
   const musicSets = useNowPlaying((now) => now.musicSets)
-  const { previewSong, previewing } = useSongPreview(tab === 'songs' && !questOpen && !visualizerOpen, songUrl, () => readNowPlaying().levels?.volume ?? 1)
+  const songsShown = tab === 'songs' && !questOpen && !visualizerOpen
+  const previewVolume = () => readNowPlaying().levels?.volume ?? 1
+  // On the phone the song is part of the audition below; the page plays it only where the page plays everything (no native session).
+  const pagePlays = nativeSoundscape === null || native === false
+  const nativePreview = useNativeSongPreview(nativeSoundscape, songsShown, previewVolume)
+  const pagePreview = useSongPreview(songsShown && pagePlays, songUrl, previewVolume)
+  const previewSong = pagePlays ? pagePreview.previewSong : nativePreview.previewSong
+  const previewedSong = nativePreview.song
   useEffect(() => {
     if (!libraryLoaded) return
     const known = new Set(musicSets.map((set) => set.slot))
@@ -697,15 +707,16 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
     : null
   const auditionPreset = auditioned?.presetId == null ? null : presets.find((preset) => preset.id === auditioned.presetId) ?? null
   // The native audition holds the regular session without switching either channel.
-  // For a song the page plays the selected library file, so both native lanes are quiet.
-  const auditionKey = useMemo(() => (previewing || editingSoundscapes ? JSON.stringify({
+  // A song previewed is heard plain, as the file is, by itself.
+  const auditionKey = useMemo(() => (previewedSong !== null || editingSoundscapes ? JSON.stringify({
     entryId: tab,
     soundscape: editingSoundscapes ? sessionEntries([{ ...activeSoundscape(editorSoundscape), settings: editorSoundscape.settings }])[0] : null,
     soundscapeVolume: sessionVolume,
     setId: null,
-    musicVolume: 0,
-    stage: JSON.stringify(musicStageOf(activeStage)),
+    musicVolume: previewedSong?.gain ?? 0,
+    stage: JSON.stringify(musicStageOf(previewedSong !== null ? NEUTRAL_SOUNDSTAGE : activeStage)),
     deviceVolume: -1,
+    ...(previewedSong === null ? {} : { song: { id: previewedSong.id, take: previewedSong.take } }),
   }) : auditioned === null ? null : JSON.stringify({
     entryId: auditioned.id,
     soundscape: auditionPreset === null ? null : sessionEntries([auditionPreset])[0],
@@ -714,7 +725,7 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
     musicVolume: volumeGain(auditioned.mix.music),
     stage: scheduleStages[auditioned.stageId] ?? JSON.stringify(musicStageOf(NEUTRAL_SOUNDSTAGE)),
     deviceVolume: auditioned.mix.device ?? -1,
-  })), [previewing, editingSoundscapes, tab, editorSoundscape, sessionVolume, activeStage, auditioned, auditionPreset, scheduleStages])
+  })), [previewedSong, editingSoundscapes, tab, editorSoundscape, sessionVolume, activeStage, auditioned, auditionPreset, scheduleStages])
   const auditioning = auditionKey === null ? null : tab
   useEffect(() => {
     if (!native || auditionKey === null) return
@@ -751,6 +762,9 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
     installScrollTrackTokens(factor)
     saveUiFontScale(uiFontScale)
   }, [uiFontScale])
+  // For the bars that stand in the screen's corners (mobile.css).
+  useLayoutEffect(() => document.documentElement.style.setProperty('--screen-corner', `${screenCorner ?? initialCorner}px`), [screenCorner, initialCorner])
+  useEffect(() => { void readScreenCorner().then(setReportedCorner) }, [])
   useEffect(() => saveTimer(timer), [timer])
   const timerSeconds = activeTimerSeconds(timer)
   useEffect(() => {
@@ -953,7 +967,7 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
 
   // The Layouts tab's row (MobileTabs.tsx's FactoryLayouts): the five looks of
   // the mode in force and the light/dark switch; and the dock's soundstage row
-  // (Dashboard.tsx): the six factory ones.
+  // (Dashboard.tsx): the first ones in their order, the active one always among them.
   const stagePresets = presetsOf(SOUNDSTAGE_KIND, soundstages)
   const activeStagePreset = activeSoundstage(soundstages)
   const stageFace = <PresetMark preset={activeStagePreset} />
@@ -974,8 +988,9 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
   }))
   // The dock's play preset row (Dashboard.tsx): the car's presets, and what their faces name.
   const playPresetRow: PlayPresetRow = { port: phonePlayPresets, stages: stagePresets, soundscapes: presets }
+  const activeStageIndex = stagePresets.findIndex(({ id }) => id === soundstages.activeId)
   const stageChoices: DockChoice[] = stagePresets
-    .filter((stage) => isFactorySoundstageId(stage.id))
+    .filter((_, index) => index < DOCK_TOP_ROW_SLOTS - (activeStageIndex < DOCK_TOP_ROW_SLOTS ? 0 : 1) || index === activeStageIndex)
     .map((stage) => ({
       id: stage.id,
       label: stage.name,

@@ -13,6 +13,13 @@ Desktop Head Unit. Select the teal icon. If the launcher was already open
 on first install, close the head unit and run the script again.
 
 - Use `-Web` after web, Capacitor or generated asset changes.
+- Use `-From claude/soundkeeper-dev` to put the newest commit of a branch on
+  the phone: it brings the checkout to that commit, builds the web assets
+  without the type check (whoever pushed runs it), installs and opens Dev,
+  without the head unit. It stops if the checkout has changes of its own.
+- The phone is found by cable or, with wireless debugging on and the phone
+  paired once (`adb pair`), on the same Wi-Fi; the cable goes first. A paired
+  phone that is not connected is looked for by its name.
 - Use `-BuildOnly` without a phone, `-Serial ID` with multiple devices,
   or `-NoHeadUnit` to skip projection.
 - Run `.\gradlew.bat :app:testDevUnitTest` for the native tests.

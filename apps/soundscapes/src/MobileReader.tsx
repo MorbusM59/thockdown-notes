@@ -1,7 +1,9 @@
 /**
  * THE READER ON THE PHONE: the open note, drawn by the pane the desktop's
  * render view uses (packages/notes/reader/useReaderPane.tsx), in the frame
- * every tab is drawn in, with the page's scrollbar and a finger's scrolling.
+ * every tab is drawn in, with the page's scrollbar and a finger's scrolling,
+ * or, page by page, between two bars that show where the page is
+ * (packages/notes/reader/ReaderProgressBar.tsx).
  *
  * One mounted Reader shows one note; the app gives it the note's id as its
  * key. It opens where the reader last was in the note (readerPlace.ts) and
@@ -23,8 +25,10 @@ import { createPreviewMarkdownComponents, createPreviewSearchHighlightRehypePlug
 import { readPreviewLineHeightPx } from '@thockdown/notes/reader/previewBlockGeometry'
 import { createPreviewSettleGate } from '@thockdown/notes/reader/previewSettleGate'
 import { readerFontStyle } from '@thockdown/notes/reader/readerFont'
-import { createReaderPages, type ReaderPages } from '@thockdown/notes/reader/readerPages'
-import { captureReaderPlace, distanceToReaderPlace, RESTORE_OFFSET_LINES } from '@thockdown/notes/reader/readerPlace'
+import { outlineOf, type OutlineSpan } from '@thockdown/notes/reader/readerOutline'
+import { createReaderPages, createShownPage, type PagePlace, type ReaderPages } from '@thockdown/notes/reader/readerPages'
+import { ReaderProgressBar } from '@thockdown/notes/reader/ReaderProgressBar'
+import { captureReaderPlace, distanceToReaderPlace, RESTORE_OFFSET_LINES, START_OF_NOTE } from '@thockdown/notes/reader/readerPlace'
 import { readReaderBridgeStyle, prewarmScrollBridge, registerScrollBridge, type ScrollBridgeSurface } from '@thockdown/notes/reader/scrollBridge'
 import { useReaderPane, type PreviewScrollToSourceLineFn, type ReaderPane } from '@thockdown/notes/reader/useReaderPane'
 import { installSpeedReadingKeys } from '@thockdown/notes/speedReading/speedReadingKeys'
@@ -32,6 +36,7 @@ import { startSpeedReadingSession, type SpeedReadingSession } from '@thockdown/n
 import { resolveAnchorSourceLine } from '@thockdown/notes/text/anchorLines'
 import '@thockdown/notes/reader/reader.css'
 import '@thockdown/notes/reader/readerFonts.css'
+import '@thockdown/notes/reader/readerProgress.css'
 import { installFingerHold, installPageSwipe, installTextTaps } from './pageTouch'
 import { PageScrollbar } from './PageScrollbar'
 import { followNoteLink, installNotePage, notePictures, notePlace, readNoteText, setNotePlace, setPageEdges, stepChapter, turnPage, useNotes, type OpenNote } from './noteStore'
@@ -65,7 +70,8 @@ export default function MobileReader({ note, dock, onTapMiddle }: { note: OpenNo
 
   const goTo = (anchorId: string | null) => {
     const line = anchorId === null ? null : resolveAnchorSourceLine(readNoteText(), anchorId)
-    if (anchorId !== null && line !== null) paneRef.current?.scrollToAnchor(anchorId, line, false, false)
+    // Pages do not scroll: there the link's place is simply shown.
+    if (anchorId !== null && line !== null) paneRef.current?.scrollToAnchor(anchorId, line, false, pagesRef.current !== null)
   }
   // A link to a place in this note goes there. One to another note or chapter names the desktop's own ids, which a file has none of.
   const [components] = useState(() => createPreviewMarkdownComponents(({ noteIdRaw, chapterIdRaw, anchorId }: ParsedInternalPreviewLink) => {
@@ -78,6 +84,7 @@ export default function MobileReader({ note, dock, onTapMiddle }: { note: OpenNo
   }))
 
   const pagesRef = useRef<ReaderPages | null>(null)
+  const [shownPage] = useState(createShownPage)
   const [notifyCommit] = useState(() => () => {
     gate.notifyCommit()
     if (landedRef.current) pagesRef.current?.refresh()
@@ -106,7 +113,8 @@ export default function MobileReader({ note, dock, onTapMiddle }: { note: OpenNo
   const sessionRef = useRef<SpeedReadingSession | null>(null)
   const landingRef = useRef<AbortController | null>(null)
 
-  const land = useCallback((onLanded: () => void) => {
+  /** Puts the page at the note's place, or at another `place`, which is not remembered before the page rests there. Page by page, a page starts there, or `ends` there (`ReaderPages.settle`). */
+  const land = useCallback((onLanded: () => void, { place = notePlace(note.id), ends = false }: PagePlace = {}) => {
     const scroller = scrollerRef.current
     if (!scroller) return
     landingRef.current?.abort()
@@ -114,13 +122,12 @@ export default function MobileReader({ note, dock, onTapMiddle }: { note: OpenNo
     landingRef.current = landing
     landedRef.current = false
     cancelSmoothScroll(scroller)
-    const place = notePlace(note.id)
     const finish = () => {
       // The landing is on the line's block; the place may be some way into it.
       const distance = distanceToReaderPlace(scroller, place)
       if (distance !== null && Math.abs(distance) >= 1) scroller.scrollTop += distance
       landedRef.current = true
-      pagesRef.current?.settle()
+      pagesRef.current?.settle({ place, ends })
       startSpeedReadingRef.current?.()
       onLanded()
     }
@@ -135,9 +142,11 @@ export default function MobileReader({ note, dock, onTapMiddle }: { note: OpenNo
 
   const rememberPlace = useCallback((scroller: HTMLElement) => {
     if (!landedRef.current) return
-    const place = captureReaderPlace(scroller)
+    // A page is found again by where it starts.
+    const page = shownPage.read()
+    const place = page ? page.from ?? START_OF_NOTE : captureReaderPlace(scroller)
     if (place) setNotePlace(note.id, place)
-  }, [note.id])
+  }, [note.id, shownPage])
 
   // What the dock's chapter steps ask of the page.
   useEffect(() => installNotePage({
@@ -159,8 +168,10 @@ export default function MobileReader({ note, dock, onTapMiddle }: { note: OpenNo
   useLayoutEffect(() => {
     if (status !== 'ready') return
     const generation = gate.beginSettle()
+    // A page cut from the text before this one says nothing about it.
+    shownPage.show(null)
     land(() => gate.markRestoreApplied(generation))
-  }, [gate, land, status, textKey])
+  }, [gate, land, status, textKey, shownPage])
 
   // The same text laid out anew (its font, the page's width, a face that has
   // only now arrived) keeps the reader at their place, unless they are moving.
@@ -265,8 +276,31 @@ export default function MobileReader({ note, dock, onTapMiddle }: { note: OpenNo
     release: () => sessionRef.current?.release(),
   }) : undefined), [speedReading])
 
-  // A finger scrolls the text, or turns its pages.
+  // Page by page: the page shown, and its bars.
   const { chapters } = note
+  // The outline is of the text `textKey` names, its chapters with it.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const outline = useMemo(() => (paged ? outlineOf(readNoteText(), chapters) : null), [paged, textKey, chapters])
+  const outlineRef = useRef(outline)
+  outlineRef.current = outline
+  /** Shows the page that holds `at`: the one on screen, the one beside it, or else one that ends there. */
+  const showSpot = useCallback((at: number) => {
+    const text = outlineRef.current
+    const readPage = () => { const page = shownPage.read(); return page && text && text.spanOf(page.from, page.to) }
+    const holds = (page: OutlineSpan | null) => page !== null && at >= page.from && at < page.to
+    const shown = readPage()
+    if (!text || !shown) return
+    // While another spot is still on its way, this one takes its place.
+    if (landedRef.current) {
+      if (holds(shown)) return
+      const beside = at >= shown.to ? 1 : -1
+      const away = beside === 1 ? at - shown.to : shown.from - at
+      if (away < shown.to - shown.from && pagesRef.current?.turn(beside) && holds(readPage())) return
+    }
+    land(() => {}, { place: text.placeOf(at), ends: true })
+  }, [land, shownPage])
+
+  // A finger scrolls the text, or turns its pages.
   const chapterLinesRef = useRef<ReadonlySet<number>>(new Set())
   chapterLinesRef.current = useMemo(() => new Set(chapters.map(({ line }) => line)), [chapters])
   useLayoutEffect(() => {
@@ -280,7 +314,10 @@ export default function MobileReader({ note, dock, onTapMiddle }: { note: OpenNo
       isAtDocumentEdge,
       chapterLines: () => chapterLinesRef.current,
       readOffset: () => positionRef.current?.readContinuousScrollOffsetPx?.() ?? scroller.scrollTop,
-      onPage: setPageEdges,
+      onPage: (edges) => {
+        setPageEdges(edges)
+        shownPage.show(edges)
+      },
     })
     pagesRef.current = pages
     if (landedRef.current) pages.settle()
@@ -294,8 +331,9 @@ export default function MobileReader({ note, dock, onTapMiddle }: { note: OpenNo
       pages.stop()
       pagesRef.current = null
       setPageEdges(null)
+      shownPage.show(null)
     }
-  }, [paged])
+  }, [paged, shownPage])
   useEffect(() => (
     frameRef.current ? installTextTaps(frameRef.current, { ...(paged ? { tapSide: turnPage, holdSide: stepChapter } : speedReading ? { tapSide: onTapMiddle } : null), tapMiddle: onTapMiddle }) : undefined
   ), [paged, speedReading, onTapMiddle])
@@ -319,7 +357,13 @@ export default function MobileReader({ note, dock, onTapMiddle }: { note: OpenNo
 
   const scrolledDocument = useMemo(() => ({ positionRef, layoutKey: `${textKey}|${layoutKey}` }), [textKey, layoutKey])
   return (
-    <SidebarFrame panelMode={false} dock={dock} scrollbar={<PageScrollbar scrollerRef={scrollerRef} document={scrolledDocument} />}>
+    <SidebarFrame
+      panelMode={false}
+      dock={dock}
+      scrollbar={outline ? null : <PageScrollbar scrollerRef={scrollerRef} document={scrolledDocument} />}
+      head={outline && <ReaderProgressBar part="book" outline={outline} shown={shownPage} onSpot={showSpot} />}
+      foot={outline && <ReaderProgressBar part="chapter" outline={outline} shown={shownPage} onSpot={showSpot} />}
+    >
       <div className={`mobile-reader${paged ? ' is-paged' : ''}`}>
         <div ref={frameRef} className="render-container">
           <div ref={textureRef} className="markdown-preview-texture" />

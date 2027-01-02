@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// The phone app's own keyboard for every text field: it comes up below the
-// dock with the field in sight, types, slides and leaves as in the Editor, a
+// The phone app's own keyboard for every text field: it comes up in the dock's
+// place below the field, which stays in sight, types, slides and leaves as in the Editor, a
 // press outside still lands on what it was aimed at, and a connected keyboard
 // takes it away and gives it back in the middle of a name.
 //
@@ -29,7 +29,7 @@ await runPhoneNotesCheck(5431, async ({ page, check, settle, shot, tab, start, a
     await settle(300)
   }
   /** Up, whole, and the field above it and not covered. */
-  const isUp = async (label) => {
+  const isUp = async (label, hasPageKey = true) => {
     await settle(200)
     const seen = await page.evaluate(() => {
       const input = document.activeElement
@@ -42,10 +42,11 @@ await runPhoneNotesCheck(5431, async ({ page, check, settle, shot, tab, start, a
     })
     check(`${label}: the keyboard is up, the field in sight above it`, seen.keys === 1 && seen.mode === 'none' && seen.hit === true && seen.field?.[1] <= seen.board?.[0] && seen.lowest < seen.screen, JSON.stringify(seen))
     await shot(`field-${label.replaceAll(' ', '-')}`)
-    const turnPage = async () => { await page.locator('[aria-label="Numbers and symbols"]:visible').tap(); await settle(60); return page.evaluate(() => document.activeElement instanceof HTMLInputElement) }
-    const stays = await turnPage()
+    if (!hasPageKey) return
+    const turnPage = async (to) => { await key(to); await settle(60); return page.evaluate(() => document.activeElement instanceof HTMLInputElement) }
+    const stays = await turnPage('Numbers and symbols')
     const numbers = await board.locator('[aria-label="1"]').count()
-    check(`${label}: its bar leads to the numbers and back, the field kept`, stays && numbers === 1 && await turnPage() && await board.locator('[aria-label="a"]').count() === 1, `${stays} ${numbers}`)
+    check(`${label}: its key bar leads to the numbers and back, the field kept`, stays && numbers === 1 && await turnPage('Letters') && await board.locator('[aria-label="a"]').count() === 1, `${stays} ${numbers}`)
   }
   const isGone = async (label) => { await settle(250); check(`${label}: the keyboard is gone`, await board.count() === 0) }
 
@@ -86,13 +87,18 @@ await runPhoneNotesCheck(5431, async ({ page, check, settle, shot, tab, start, a
   await isGone('Enter')
   check('Enter keeps the filter', await page.locator('[aria-label="Filter notes"]').inputValue() === 'book')
 
-  // ---- A press outside ends on what it was aimed at, though the page gives the keyboard's room back ----
+  // ---- A press outside ends on what it was aimed at ----
   await page.locator('[aria-label="Filter notes"]').tap()
   await isUp('again')
-  await page.locator('.mobile-notes-dock [aria-label="Trash"]').tap()
-  await isGone('a press on the dock')
-  check('and the button it was on has acted', await page.locator('.mobile-notes-dock .options-dock-entry-title').textContent() === 'Trash')
-  await page.locator('.mobile-notes-dock [aria-label="Trash"]').tap()
+  await tab('Library').tap()
+  await isGone('a press on the tab bar')
+  check('and the button it was on has acted', await page.locator('[aria-label="Filter notes"]:visible').count() === 0)
+  await tab('Notes').tap()
+  await settle(300)
+  check('the dock the keys stood in is whole again', await page.locator('.mobile-notes-dock [aria-label="Trash"]').evaluate((button) => {
+    const { left, top, width, height } = button.getBoundingClientRect()
+    return button.contains(document.elementFromPoint(left + width / 2, top + height / 2))
+  }))
 
   // ---- Any field, here a new one at the foot of a page that fills it ----
   await page.evaluate(() => {
@@ -110,10 +116,14 @@ await runPhoneNotesCheck(5431, async ({ page, check, settle, shot, tab, start, a
   await page.evaluate(() => document.querySelector('#new-field').parentElement.remove())
   await isGone('a field taken off the page')
 
-  // ---- The song filter, in the dock ----
+  // ---- The song filter, in the dock's context bar ----
+  const songFilter = async () => {
+    if (await page.locator('.soundkeeper-pool-fields').count() === 0) await page.locator('.soundkeeper-dock-bar .soundkeeper-dock-line').tap()
+    await page.locator('.soundkeeper-pool-fields [aria-label^="Filter"]').tap()
+  }
   await tab('Soundkeeper').tap()
   await settle(400)
-  await page.locator('.soundkeeper-dashboard-dock [aria-label*="ilter"]').first().tap()
+  await songFilter()
   await isUp('song filter')
   await type('abc')
   check('song filter types', await field.inputValue() === 'abc')
@@ -125,7 +135,7 @@ await runPhoneNotesCheck(5431, async ({ page, check, settle, shot, tab, start, a
     await tab(section).tap()
     await settle(400)
     const name = page.locator('.sidebar-plain-dock button.options-dock-entry-name').first()
-    await hold(name)
+    await name.tap()
     await isUp(`name in ${section}`)
     await type('x')
     check(`${section}: typed over the name`, await field.inputValue() === 'x', await field.inputValue())
@@ -144,7 +154,7 @@ await runPhoneNotesCheck(5431, async ({ page, check, settle, shot, tab, start, a
   // ---- A name already taken: kept open once, given up by the second step back ----
   const stageName = page.locator('.sidebar-plain-dock button.options-dock-entry-name').first()
   const back = () => page.evaluate(async () => (await import('/src/typedField.ts')).leaveTypedField())
-  await hold(stageName)
+  await stageName.tap()
   await type('muted')
   await back()
   await isUp('name already taken')
@@ -168,7 +178,7 @@ await runPhoneNotesCheck(5431, async ({ page, check, settle, shot, tab, start, a
   await page.setViewportSize({ width: 360, height: 640 })
   await tab('Dashboard').tap()
   await settle(400)
-  await page.locator('.soundkeeper-dashboard-dock [aria-label*="ilter"]').first().tap()
+  await songFilter()
   await isUp('small phone')
   await key('Enter')
   await page.setViewportSize({ width: 360, height: 740 })
@@ -178,7 +188,8 @@ await runPhoneNotesCheck(5431, async ({ page, check, settle, shot, tab, start, a
   await settle(700)
   const preset = page.locator('.mobile-keyboard-dock button.options-dock-entry-name')
   await hold(preset)
-  await isUp('keyboard preset')
+  // The reader's own key bar, which as it ships has no key to the numbers.
+  await isUp('keyboard preset', false)
   await type('mine')
   check('the preset\'s name', await field.inputValue() === 'mine', await field.inputValue())
   await key('Enter')
@@ -233,11 +244,9 @@ await runPhoneNotesCheck(5431, async ({ page, check, settle, shot, tab, start, a
       const keys = document.querySelector('.is-over-visualizer .thumb-keyboard-board')?.getBoundingClientRect()
       const input = document.activeElement.getBoundingClientRect()
       const hit = document.elementFromPoint(input.left + input.width / 2, input.top + input.height / 2)
-      const bar = document.querySelector('.is-over-visualizer .sidebar-section-row').getBoundingClientRect()
-      return { bar: Math.round(Math.min(bar.width, bar.height)), turned: document.querySelector('.app-saturate-wrapper').className, on: hit === document.activeElement, keys: keys && [keys.left, keys.top, keys.right, keys.bottom].map(Math.round), screen: [innerWidth, innerHeight] }
+      return { turned: document.querySelector('.app-saturate-wrapper').className, on: hit === document.activeElement, keys: keys && [keys.left, keys.top, keys.right, keys.bottom].map(Math.round), screen: [innerWidth, innerHeight] }
     })
     check(`visualizer at ${turn}: the field is in sight, the keys on screen`, seen.on && seen.keys && seen.keys[0] >= -1 && seen.keys[1] >= -1 && seen.keys[2] <= seen.screen[0] + 1 && seen.keys[3] <= seen.screen[1] + 1, JSON.stringify(seen))
-    check(`visualizer at ${turn}: the bar is one low row`, seen.bar < 60, String(seen.bar))
     if (!seen.keys) continue
     await type('pl')
     check(`visualizer at ${turn}: types`, await filter.inputValue() === 'pl', await filter.inputValue())

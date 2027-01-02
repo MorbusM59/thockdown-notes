@@ -3,7 +3,7 @@ import { connectToOutput, holdOutputAlone, outputContext } from '@thockdown/soun
 import { volumeGain } from '@thockdown/audio/volumeLaw'
 import type { ListedSong } from '../shared/audioPlayer'
 
-/** One local library file, with no queue, auto-advance or saved playback state. `volume` is asked when a preview starts, so a volume step changes nothing here. */
+/** One library file played by the page (the phone app plays its own natively, nativeSongPreview.ts), with no queue, auto-advance or saved playback state. `volume` is asked when a preview starts, so a volume step changes nothing here. */
 export function useSongPreview(open: boolean, url: (path: string) => string, volume: () => number) {
   const current = useRef<(() => void) | null>(null)
   const [active, setActive] = useState(false)

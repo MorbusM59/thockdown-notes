@@ -264,22 +264,42 @@ describe('the dashboard dock as drawn', () => {
     const stages = dock.locator('button[aria-label^="Soundstage"]')
     await stages.click()
     await expectSound(page, 'phone soundstage row open')
-    await stages.click()
+    await dock.locator('button[aria-label="Wide"]').click()
+    await dock.locator('button[aria-label^="Soundstage Wide"]').waitFor()
 
-    // A hold of play opens the presets in place of the bottom rows.
-    const play = dock.locator('button[aria-label*="play presets"]')
+    // The line naming the pool gives its place to the filter and the tags.
+    await page.locator('.soundkeeper-dock-bar .soundkeeper-dock-line').click()
+    await expectSound(page, 'phone pool fields')
+    const filterField = page.locator('.soundkeeper-pool-fields button[aria-label^="Filter"]')
+    await filterField.click()
+    const input = page.locator('.soundkeeper-dock-bar input')
+    await input.fill('a filter far too long for the field it is shown in')
+    await expectSound(page, 'phone pool filter being written')
+    await input.press('Enter')
+    await filterField.waitFor()
+
+    await dock.locator('button[aria-label="Play presets"]').click()
+    await page.locator('.soundkeeper-dock-presets').waitFor()
+    await expectSound(page, 'phone play presets')
+    await page.mouse.click(5, 5)
+    await dock.locator('button[aria-label="Play presets"]').waitFor()
+
+    // A hold of play opens the audio outputs in the song list's place.
+    const play = dock.locator('button[aria-label*="audio outputs"]')
     const target = await play.boundingBox()
     if (!target) throw new Error('no play button')
     await page.mouse.move(target.x + target.width / 2, target.y + target.height / 2)
     await page.mouse.down()
-    await page.locator('.soundkeeper-dock-presets').waitFor()
+    // Empty in a browser, which has none to name.
+    await page.locator('.soundkeeper-outputs').waitFor({ state: 'attached' })
     await page.mouse.up()
-    await expectSound(page, 'phone play presets')
-    await page.mouse.click(5, 5)
+    await expectSound(page, 'phone audio outputs')
+    await play.click({ button: 'right' })
+    await page.locator('.soundkeeper-outputs').waitFor({ state: 'detached' })
     await checkSongPreviews(page, true)
   }, 120_000)
 
-  it('phone: the guide opens on tap, ThockQuest takes the dashboard on hold, and its dock is the dashboard\'s but for play, in every state', async () => {
+  it('phone: the guide opens on tap, ThockQuest takes the dashboard on hold, and its dock is the dashboard\'s', async () => {
     const page = await open(await serve('soundscapes', 'development'), { width: 360, height: 740 }, true)
     await page.locator('button[aria-label="User guide"]').tap()
     await page.locator('button[aria-label="Close the user guide"]').tap()
@@ -299,7 +319,7 @@ describe('the dashboard dock as drawn', () => {
       await page.mouse.up()
     }
     /** The dock's states, each reached by the control that opens it and left by the one that closes it. */
-    const statesOf = async (dock: string, names: { lead: string, trail: string, lower?: string, upper: string }) => {
+    const statesOf = async (dock: string, names: { lead: string, trail: string, lower?: string, upper?: string }) => {
       const states: Record<string, string[]> = {}
       const record = async (state: string) => {
         states[state] = await geometry()
@@ -318,29 +338,21 @@ describe('the dashboard dock as drawn', () => {
         await record('last row from the left toggle')
         await toggle(names.lower)
       }
-      await toggle(names.upper)
-      await record('last row from the right toggle')
-      await toggle(names.upper)
+      if (names.upper) {
+        await toggle(names.upper)
+        await record('last row from the right toggle')
+        await toggle(names.upper)
+      }
       return states
     }
-    const dashboard = await statesOf(DOCK, { lead: 'Filter', trail: 'Choose play order', upper: 'Soundstage' })
+    const dashboard = await geometry()
 
     const enter = () => hold('button[aria-label="User guide"]', '.quest-dock')
     await enter()
     const confirm = page.getByLabel('Confirm choice')
     await confirm.tap()
     const quest = await statesOf('.quest-dock', { lead: 'Armor', trail: 'Tier', lower: 'Stats', upper: 'Auto play limit' })
-    // The one difference: ThockQuest's play fills previous's, play's and next's places.
-    for (const [state, theirs] of Object.entries(dashboard)) {
-      const own = quest[state]!
-      const steps = theirs.filter((box) => !own.includes(box)).map((box) => box.split(' ').map(Number)).sort((a, b) => a[0]! - b[0]!)
-      const play = own.filter((box) => !theirs.includes(box)).map((box) => box.split(' ').map(Number))
-      expect({ state, steps: steps.length, play: play.length }).toEqual({ state, steps: 3, play: 1 })
-      const [x, y, w, h] = play[0]!
-      const [previous, , next] = steps
-      expect([x, y, h]).toEqual([previous![0], previous![1], previous![3]])
-      expect(Math.abs(x! + w! - next![0]! - next![2]!)).toBeLessThanOrEqual(1)
-    }
+    expect(quest['at rest']).toEqual(dashboard)
 
     // Drag away from the left corner to step through the choices, back to
     // return to the first; lifting takes nothing, a tap takes the one shown.
