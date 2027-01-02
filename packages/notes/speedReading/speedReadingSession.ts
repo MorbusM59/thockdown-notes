@@ -11,7 +11,9 @@
  *   (`../text/speedReadingChunks.ts`). A press shows the next chunk at once;
  *   holding it carries on at the reader's words per minute, eased in on the
  *   same curve -- the way a held page key steps once and then travels.
- *   `back` goes back a chunk.
+ *   `back` goes back a chunk. Started to read BY ITSELF (`byItself`, the
+ *   phone's), it is eased in at once and runs on, and holding it eases it to a
+ *   stop as it does the page.
  * - **The pace** goes up and down in steps of five: a tap is one step, a hold
  *   accelerates on the same press-and-hold curve the music player's volume
  *   uses (`packages/interaction/holdToAdjust.ts`).
@@ -21,7 +23,7 @@
  * `MobileEditor.tsx`).
  *
  * One `requestAnimationFrame` loop drives everything that moves, and it runs
- * only while something does: always in the render view, and in the edit view
+ * only while something does: always where reading runs by itself, and otherwise
  * only while the session is held or the pace is changing.
  */
 import { buildHoldRampPlan, holdFullTravelSec, quantizeHoldTravel, sampleHoldTravel, type HoldRampPlan } from '@thockdown/interaction/holdToAdjust'
@@ -42,7 +44,7 @@ import {
 import { commitSpeedReadingSettings, getSpeedReadingSettings, setSpeedReadingDisplay } from './speedReadingStore'
 
 export type SpeedReadingSessionTarget =
-  | { view: 'edit'; text: string; from: number }
+  | { view: 'edit'; text: string; from: number; byItself?: boolean }
   | {
     view: 'render'
     scroller: HTMLElement
@@ -280,6 +282,7 @@ export function startSpeedReadingSession(
     const start = history.pop()
     if (start === undefined) return
     pacer.back(start)
+    timeCredit = 0
     publish()
   }
 
@@ -293,7 +296,9 @@ export function startSpeedReadingSession(
     publish()
   }
 
-  const needsFrames = () => target.view === 'render' || held || wpmHold !== null
+  /** Reading goes on unless it is held, rather than only while it is. */
+  const runsByItself = target.view === 'render' || target.byItself === true
+  const needsFrames = () => runsByItself || held || wpmHold !== null
 
   const frame = (nowMs: number) => {
     rafId = null
@@ -312,8 +317,8 @@ export function startSpeedReadingSession(
       }
     }
 
-    if (target.view === 'edit' && held) {
-      const step = stepSpeedEnvelope(curve(), envelope, 1, dtSec)
+    if (target.view === 'edit' && (runsByItself || held)) {
+      const step = stepSpeedEnvelope(curve(), envelope, runsByItself && held ? 0 : 1, dtSec)
       envelope = step.state
       timeCredit += step.fullPaceSec
       const { fixationMs } = getSpeedReadingSettings()
@@ -390,7 +395,7 @@ export function startSpeedReadingSession(
   const hold = () => {
     if (held || ended) return
     held = true
-    if (pacer) {
+    if (!runsByItself) {
       envelope = RESTING
       timeCredit = 0
       advance()
@@ -400,7 +405,7 @@ export function startSpeedReadingSession(
 
   const release = () => {
     held = false
-    timeCredit = 0
+    if (!runsByItself) timeCredit = 0
   }
 
   const startPaceChange = (direction: -1 | 1) => {

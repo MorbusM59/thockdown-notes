@@ -16,8 +16,8 @@
  * which saves it.
  *
  * SPEED READING shows the note here as on the desktop, a few words at a time in
- * one row of the boxes (packages/notes/speedReading). A cover over the text
- * takes the fingers, the text takes no edits meanwhile, and where reading
+ * one row of the boxes (packages/notes/speedReading), which run by themselves
+ * as the Reader's page does. A cover over the text takes the fingers, the text takes no edits meanwhile, and where reading
  * stops the caret stands after the last words shown.
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
@@ -209,7 +209,7 @@ export default function MobileEditor({ note, isShown, dock, caretSizeDeviationPx
       : caret && isOnScreen(paneRef.current, '.thockdown-block-caret') ? caret.start
         : adapter.readPlaceOffset() ?? 0
     readsOnRef.current = true
-    const session = startSpeedReadingSession({ view: 'edit', text, from: start }, {
+    const session = startSpeedReadingSession({ view: 'edit', text, from: start, byItself: true }, {
       onLeave: (offset) => {
         readUpToRef.current = offset
         setNoteCaret(id, caretAt(offset))
@@ -243,7 +243,7 @@ export default function MobileEditor({ note, isShown, dock, caretSizeDeviationPx
     return () => observer.disconnect()
   }, [speedReading, roomInRow, speedRowWidth])
 
-  // A finger held on the text reads on; a tap shows the next words, one on the left the words before.
+  // A finger on the text stops the words for as long as it stays; a tap on the left shows the words before.
   const coverRef = useRef<HTMLDivElement | null>(null)
   useEffect(() => {
     if (!speedReading || !coverRef.current) return undefined
@@ -281,8 +281,8 @@ export default function MobileEditor({ note, isShown, dock, caretSizeDeviationPx
   }) : undefined), [id, land, rememberPlace, isShown])
 
   return (
-    <SidebarFrame panelMode={false} dock={dock} scrollbar={<div ref={setScrollbarHost} className="mobile-editor-scrollbar" />}>
-      <div className={`mobile-reader${speedReading ? ' is-speed-reading' : ''}`}>
+    <SidebarFrame panelMode={false} dock={dock} scrollbar={speedReading ? null : <div ref={setScrollbarHost} className="mobile-editor-scrollbar" />}>
+      <div className="mobile-reader">
         <div ref={paneRef} className="edit-container">
           <div className="markdown-editor-texture" />
           {status === 'ready' ? (

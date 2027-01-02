@@ -871,21 +871,22 @@ html[data-beat-pane] .visualizer-page > .editor-beat-pane.has-grid {
    the page meets the screen's left edge, in line with the rows above and below. */
 .mobile-soundscape-shell:not(.is-landscape) .reader-progress { margin-left: var(--spacing-regular); }
 
-/* No scrollbar stands beside that page, so it meets the screen's right edge as
-   it does the left one: on through the shell's padding, without a side. */
-.mobile-soundscape-shell:not(.is-landscape) .sidebar-content-column:has(> .reader-progress) > .sidebar-wrapper {
+/* A page with no scrollbar beside it (read page by page, or speed read in the
+   Editor's boxes: SidebarFrame.tsx then has no slot for one) meets the screen's right
+   edge as it does the left one: on through the shell's padding, without a side. */
+.mobile-soundscape-shell:not(.is-landscape) .sidebar-content-column:last-child > .sidebar-wrapper {
   width:         auto;
   margin-right:  calc(-1 * var(--spacing-regular));
   border-radius: 0;
 }
 
-.mobile-soundscape-shell:not(.is-landscape) .sidebar-content-column:has(> .reader-progress) .sidebar-content,
-.mobile-soundscape-shell:not(.is-landscape) .sidebar-content-column:has(> .reader-progress) > .sidebar-wrapper::after {
+.mobile-soundscape-shell:not(.is-landscape) .sidebar-content-column:last-child .sidebar-content,
+.mobile-soundscape-shell:not(.is-landscape) .sidebar-content-column:last-child > .sidebar-wrapper::after {
   border-right:  none;
   border-radius: 0;
 }
 
-.mobile-soundscape-shell.is-reader-full:not(.is-landscape) .sidebar-content-column:has(> .reader-progress) > .sidebar-wrapper { margin-right: 0; }
+.mobile-soundscape-shell.is-reader-full:not(.is-landscape) .sidebar-content-column:last-child > .sidebar-wrapper { margin-right: 0; }
 
 /* Room below a last page shorter than the screen (readerPages.ts). */
 .mobile-reader.is-paged .markdown-preview::after {
@@ -894,17 +895,12 @@ html[data-beat-pane] .visualizer-page > .editor-beat-pane.has-grid {
   height:  var(--reader-page-tail, 0);
 }
 
-/* Speed reading in the Editor's boxes: the fingers are the words', and there is
-   nothing to scroll. */
+/* Speed reading in the Editor's boxes: the fingers are the words'. */
 .mobile-speed-reading-cover {
   position:     absolute;
   inset:        0;
   z-index:      20;
   touch-action: none;
-}
-
-.sidebar-frame-stack:has(.mobile-reader.is-speed-reading) .sidebar-scrollbar-slot {
-  visibility: hidden;
 }
 
 /* A table or code block wider than the page is panned sideways by the

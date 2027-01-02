@@ -652,8 +652,10 @@ music's: Android keeps at most 512 for an app, and a folder counts as one.
 - SPEED READING is the desktop's engine (`packages/notes/speedReading`): the
   page glides by itself, and a finger on the text holds it, for as long as it
   stays and through a swipe. In the Editor it is the desktop's row of
-  boxes instead, drawn by the Editor itself on its own grid: a cover over the
-  text takes the fingers (one held there reads on), the text is read-only, and
+  boxes instead, drawn by the Editor itself on its own grid. Unlike the
+  desktop's they run by themselves, as the page does (`byItself`): a cover over the
+  text takes the fingers (one held there stops them), the text is read-only, no
+  scrollbar stands beside it, and
   the row is as wide as the reader has it or the screen has room for
   (`boxesAcross`). The mode is `noteStore.ts`'s `speedReading` and belongs to
   the open note: switching the two reads on in the other one from the note's
