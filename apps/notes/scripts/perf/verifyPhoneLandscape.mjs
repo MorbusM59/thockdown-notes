@@ -66,6 +66,8 @@ await runPhoneNotesCheck(5493, async ({ page, keyboardSwitch, check, settle, sho
   const between = await pane()
   check('the note stands between two side docks, at full height', Math.abs(between.x - onSide.height / 2) < 3 && between.width > onSide.width - onSide.height - 30 && between.height > onSide.height - 15, JSON.stringify(between))
   check('the tab bar is gone, the section bar is not', !await tab('Notes').isVisible() && await turnButton.isVisible() && await page.locator('.mobile-open-title').isVisible())
+  const titleBox = await page.locator('.mobile-open-title').boundingBox()
+  check('with the title in its left half', titleBox.x + titleBox.width < between.x && titleBox.width > onSide.height / 2 - 40, JSON.stringify(titleBox))
   await showSections()
   await shot('1-sections')
   check('nothing lies over the note or off the screen', (await misplaced()).length === 0, (await misplaced()).join())

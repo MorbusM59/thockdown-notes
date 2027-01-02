@@ -861,8 +861,21 @@ html[data-beat-pane] .visualizer-page > .editor-beat-pane.has-grid {
 /* A bar that says one thing is one bar, on the left: the open text's name, and the Reader's place in it over its dock. */
 .is-landscape > .sidebar-section-row:has(> .mobile-open-title)::after,
 .is-landscape .mobile-reader-dock > .soundkeeper-dock-bar > .sidebar-section-row::after { display: none; }
-.is-landscape > .sidebar-section-row > .mobile-open-title { width: var(--side-room); pointer-events: auto; }
+.notes-sidebar.is-landscape > .sidebar-section-row > .mobile-open-title { flex: 0 0 calc(var(--side-room) - 2 * var(--toolbar-options-gap) - 2px); margin-right: auto; pointer-events: auto; }
 .is-landscape .mobile-reader-dock .mobile-reader-line { pointer-events: auto; }
+
+/* There its frame is the side's, so that is what shows the press. */
+.notes-sidebar.is-landscape .sidebar-section-row:has(> :is(.mobile-open-title, .mobile-reader-line):is(.is-active, [data-pressed])) {
+  border-color: transparent;
+  box-shadow:   none;
+  outline:      none;
+}
+
+.notes-sidebar.is-landscape .sidebar-section-row:has(> :is(.mobile-open-title, .mobile-reader-line):is(.is-active, [data-pressed]))::before {
+  border-color: var(--btn-border-active);
+  box-shadow:   var(--box-shadow-inverted-harsh-active);
+  outline:      var(--edge-outline);
+}
 
 /* The phone as it stands after a tap. */
 .mobile-landscape-glyph { transform: rotate(-90deg); }
@@ -1253,8 +1266,13 @@ html[data-beat-pane] .visualizer-page > .editor-beat-pane.has-grid {
 }
 
 /* The section bar over an open text (MobileTabs.tsx's `OpenTitle`): its title
-   straight on the bar, which is pressed as one, and after a tap the buttons. */
-.mobile-open-title {
+   straight on the bar, and after a tap the buttons. The bar is the button, as
+   the Reader's context bar is: the title fills it, takes a finger on its
+   padding and border as well, and leaves the pressed look to it. */
+.notes-sidebar > .sidebar-section-row > .mobile-open-title {
+  position:        relative;
+  flex:            1 1 auto;
+  min-width:       0;
   box-sizing:      border-box;
   display:         flex;
   align-items:     center;
@@ -1269,6 +1287,12 @@ html[data-beat-pane] .visualizer-page > .editor-beat-pane.has-grid {
   color:           var(--color-text-base);
 }
 
+.mobile-open-title::before {
+  content:  '';
+  position: absolute;
+  inset:    calc(-1 * var(--toolbar-options-gap) - 1px);
+}
+
 .mobile-open-title > span {
   min-width:     0;
   overflow:      hidden;
@@ -1280,6 +1304,7 @@ html[data-beat-pane] .visualizer-page > .editor-beat-pane.has-grid {
 .sidebar-section-row:has(> .mobile-open-title[data-pressed]) {
   border-color: var(--btn-border-active);
   box-shadow:   var(--box-shadow-inverted-harsh-active);
+  outline:      var(--edge-outline);
 }
 
 /* A book's card: its cell, and a button for each thing to do with it. */

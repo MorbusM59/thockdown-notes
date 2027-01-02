@@ -64,7 +64,10 @@ await runPhoneNotesCheck(5396, async ({ page, keyboardSwitch, noteButton, holdAt
   const title = page.locator('.mobile-open-title')
   check('over an open note the section bar says its title', await title.textContent() === 'Packing list' && await noteButton.count() === 0)
   await shot('3-title')
-  await title.tap()
+  // The bar is the button: its very corner answers.
+  const bar = await page.locator('.mobile-soundscape-shell > .sidebar-section-row').boundingBox()
+  await page.touchscreen.tap(bar.x + 2, bar.y + bar.height - 2)
+  await settle(200)
   check('a tap on it has the buttons there', await title.count() === 0 && await noteButton.isVisible() && await page.locator('.mobile-soundscape-shell > .sidebar-section-row button').count() === 6)
   await shot('3-title-sections')
   await page.touchscreen.tap(200, 400)
