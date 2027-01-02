@@ -6,7 +6,7 @@
 //   node apps/notes/scripts/perf/verifyPhoneNoteList.mjs [--shots=<directory>]
 import { runPhoneNotesCheck } from './phoneNotesHarness.mjs'
 
-await runPhoneNotesCheck(5398, async ({ page, check, settle, shot, button, tab, start, hold, holdAt, addFolder, isOn, noteTexts, mark }) => {
+await runPhoneNotesCheck(5398, async ({ page, check, settle, shot, button, tab, start, hold, holdAt, addFolder, isOn, noteTexts, mark, newNote }) => {
   const keys = page.keyboard
   const text = page.locator('.mobile-reader .editor-text')
   const filter = page.locator('input[aria-label="Filter notes"]')
@@ -18,7 +18,7 @@ await runPhoneNotesCheck(5398, async ({ page, check, settle, shot, button, tab, 
   const notice = async () => (await page.locator('.options-music-add-notice').count() ? page.locator('.options-music-add-notice').textContent() : '')
   const toList = async () => { await button('Back to').tap(); await settle(400) }
   const write = async (...lines) => {
-    await button('New note').tap()
+    await newNote()
     await text.waitFor()
     await settle(700)
     for (const [index, line] of lines.entries()) {
@@ -33,7 +33,7 @@ await runPhoneNotesCheck(5398, async ({ page, check, settle, shot, button, tab, 
   await settle(700)
   check('without notes it says how to begin', (await page.locator('.mobile-notes-empty').textContent()).includes('No notes yet'))
   await shot('1-empty')
-  await button('New note').tap()
+  await newNote()
   await text.waitFor()
   await settle(700)
   check('a new note opens in the Editor', await isOn('Editor') && noteTexts().join() === '')
@@ -41,7 +41,7 @@ await runPhoneNotesCheck(5398, async ({ page, check, settle, shot, button, tab, 
   await keys.press('Enter')
   await keys.type('Milk and bread')
   await settle(900)
-  check('typing starts without a tap, and the note is called by its first line', await page.locator('.mobile-reader-name').textContent() === 'Shopping', await page.locator('.mobile-reader-name').textContent())
+  check('typing starts without a tap, and the note is called by its first line', await page.locator(':is(.mobile-reader-name, .mobile-reader-line)').textContent() === 'Shopping', await page.locator(':is(.mobile-reader-name, .mobile-reader-line)').textContent())
   await toList()
   await write('Travel', 'To Bergen by train', 'with bread')
   await write('Ideas')
@@ -81,7 +81,6 @@ await runPhoneNotesCheck(5398, async ({ page, check, settle, shot, button, tab, 
   mark('Travel', { ageMs: ageOf(year - 1, 4) })
   mark('Ideas', { ageMs: ageOf(year - 9, 3) })
   await start()
-  await tab('Notes').tap()
   await settle(700)
   await are('notes of other years', 'Travel', 'Shopping', 'Ideas')
   await date('Mar').tap()
@@ -134,13 +133,12 @@ await runPhoneNotesCheck(5398, async ({ page, check, settle, shot, button, tab, 
   await hold('Copy the texts of My notes')
   await settle(500)
   check('a folder of the Library is copied to Notes', (await notice()).includes('4 texts are in Notes now'), await notice())
-  await page.locator('.options-music-song-title', { hasText: 'short' }).last().tap()
+  await button('Make a note of short').tap()
   await settle(900)
-  await hold('Copy to Notes')
-  check('and the open file', (await notice()).includes('short is in Notes now'), await notice())
+  check('and one file of it', (await notice()).includes('short is in Notes now'), await notice())
   await shot('5-copied')
-  await tab('Notes').tap()
-  await settle(700)
+  await toList()
+  await settle(400)
   check('as notes to write in', (await titles()).filter((title) => title === 'Short').length === 2 && noteTexts().length === 7, (await titles()).join())
 
   // An app from before the database: a draft its file never got, and a file of its own beside one that is gone.

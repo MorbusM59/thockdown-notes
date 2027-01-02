@@ -130,18 +130,25 @@ async function connect(url) {
 /** Ends the app at once, as Android does: nothing of it runs any more. */
 const kill = () => onPhone(['shell', 'am', 'force-stop', APP])
 
-const NOTES = '[role=tab][aria-label="Notes"]'
-const NEW = '.mobile-notes-new'
+/** The Notes tab, which makes a new note while it is the one shown. */
+const NEW = '[role=tab][aria-label="New note"]'
 const FIRST = '.windowed-rows .mobile-note-title'
 const TEXT = '.mobile-reader .editor-text'
 const BACK_UP = 'button[aria-label="Back up now"]'
 const textOf = (page) => page.run(`[...document.querySelectorAll('${TEXT} .cm-line')].map((line) => line.textContent).join('\\n')`)
 const press = (page, key, ctrlKey = false) => page.run(`document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: '${key}', code: 'Key${key.toUpperCase()}', ctrlKey: ${ctrlKey}, bubbles: true, cancelable: true }))`)
 
+/** A section of Notes or the Library, whose buttons stand behind an open text's title. */
+async function showSection(page, name) {
+  if (await page.run(`!!document.querySelector('.mobile-open-title')`)) await page.tap('.mobile-open-title')
+  await page.tap(`.sidebar-section-row [aria-label="${name}"]`)
+}
+
 async function toList(page) {
-  await page.tap(NOTES)
-  if (await page.run(`!!document.querySelector('.mobile-reader')`)) await page.tap('button[aria-label^="Back to"]')
+  if (!await page.run(`!!document.querySelector('${NEW}')`)) await page.tap('[role=tab][aria-label="Notes"]')
   await page.until(`document.querySelector('${NEW}')`)
+  await showSection(page, 'By date')
+  await page.until(`document.querySelector('.mobile-notes-months')`)
 }
 
 /** A new note, its text holding the keyboard. */
@@ -152,6 +159,8 @@ async function newNote(page) {
   await wait(600)
   await page.run(`document.querySelector('${TEXT}').focus()`)
   await page.until(`document.activeElement === document.querySelector('${TEXT}')`)
+  // The keyboard came out with it, in the place of the dock's buttons.
+  if (await page.run(`!!document.querySelector('.thumb-keyboard')`)) await page.tap('button:not([role=tab])[aria-label="Keyboard"]')
 }
 
 async function closeWhileTyping(rounds) {
@@ -350,14 +359,11 @@ async function closeWhileSending(page, rounds) {
 async function restore(page, title, number) {
   await page.tap('[role=tab][aria-label="Library"]')
   await wait(1500)
-  if (await page.run(`!!document.querySelector('.mobile-reader')`)) await page.tap('button[aria-label^="Back to"]')
-  const ROWS = '.windowed-rows .options-music-song-title'
-  if (!await page.run(`!!document.querySelector('${ROWS}')`)) await page.tap('.options-music-set-name')
-  const found = `[...document.querySelectorAll('${ROWS}')].find((row) => row.textContent.startsWith(${JSON.stringify(title)}))`
+  await showSection(page, 'Vault')
+  const found = `[...document.querySelectorAll('.windowed-rows .mobile-book-card')].find((card) => card.querySelector('.options-music-song-title').textContent.startsWith(${JSON.stringify(title)}))?.querySelector('.mobile-book-versions')`
   await page.until(found)
   await page.run(`(${found}).id = 'trial-document', 0`)
   await page.tap('#trial-document')
-  await page.tap('.mobile-versions-button')
   await page.tap(`button[aria-label^="Make Version ${number} the note again"]`, 1300)
   await page.until(`document.querySelector('${TEXT}')`)
   await wait(600)
@@ -388,9 +394,8 @@ async function restoreVersions(page, title) {
 
   const { count } = await listed(page)
   await page.tap('.windowed-rows button[aria-label^="Move "]', 1300)
-  await page.tap('.mobile-notes-trash')
+  await showSection(page, 'Trash')
   await page.tap('.windowed-rows button[aria-label^="Delete "]', 1300)
-  await page.tap('.mobile-notes-trash')
   const fewer = await listed(page)
   await restore(page, title, 2)
   const back = await textOf(page)
@@ -403,14 +408,11 @@ async function restoreVersions(page, title) {
 async function isLinked(page) {
   await page.tap('[role=tab][aria-label="Library"]')
   await wait(1500)
-  if (await page.run(`!!document.querySelector('.mobile-reader')`)) await page.tap('button[aria-label^="Back to"]')
+  await showSection(page, 'Vault')
   // Not the hidden row the list measures its rows by.
-  const TITLE = '.windowed-rows .options-music-song-title'
-  if (!await page.run(`!!document.querySelector('${TITLE}')`)) await page.tap('.options-music-set-name')
-  await page.tap(TITLE)
-  await page.until(`document.querySelector('.mobile-reader')`)
+  await page.until(`document.querySelector('.windowed-rows .mobile-book-write')`)
   await wait(1000)
-  return page.run(`!!document.querySelector('.mobile-open-its-note')`)
+  return page.run(`document.querySelector('.windowed-rows .mobile-book-write').getAttribute('aria-label').startsWith('Open the note of')`)
 }
 
 async function closeWhileBackingUp(page, rounds) {
@@ -440,6 +442,8 @@ async function closeWhileBackingUp(page, rounds) {
   return page
 }
 
+/** The dock's bar, which says the list and how many notes are in it. */
+const COUNT = '.mobile-notes-dock .soundkeeper-dock-line'
 /**
  * How many notes the list says it has, and the title of every one in its order.
  * Only the rows near the screen exist, on elements used in turn, so the list is
@@ -447,7 +451,7 @@ async function closeWhileBackingUp(page, rounds) {
  */
 const listed = async (page) => {
   await toList(page)
-  await page.until(`document.querySelector('.mobile-notes-dock .options-dock-entry-suffix')?.textContent.trim()`)
+  await page.until(`/\\(\\d+\\)$/.test(document.querySelector('${COUNT}')?.textContent ?? '')`)
   await wait(700)
   return page.run(`(async () => {
     const titles = []
@@ -461,7 +465,7 @@ const listed = async (page) => {
       if (!scroller || top + scroller.clientHeight >= scroller.scrollHeight) break
     }
     scroller?.scrollTo({ top: 0, behavior: 'instant' })
-    return { count: document.querySelector('.mobile-notes-dock .options-dock-entry-suffix').textContent.trim(), titles: Array.from(titles, (title) => title ?? null) }
+    return { count: document.querySelector('${COUNT}').textContent, titles: Array.from(titles, (title) => title ?? null) }
   })()`)
 }
 

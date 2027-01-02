@@ -218,15 +218,39 @@ export const installNativeNotes = () => {
     const settle = (ms = 500) => page.waitForTimeout(ms)
     const shot = async (name) => { if (shots) await page.screenshot({ path: `${shots}/${name}.png` }) }
     /** A button by the start of its name, the tabs and their sections aside. */
-    const button = (label) => page.locator(`button:not([role=tab], [role=radio], .mobile-note-mode)[aria-label^="${label}"]`).first()
+    const button = (label) => page.locator(`:is(button, [role=button]):not([role=tab], [role=radio], .mobile-note-mode)[aria-label^="${label}"]`).first()
     /** A primary tab, or a section of the one shown. */
-    const tab = (name) => page.locator(`[role=tab][aria-label="${name}"], .sidebar-section-row [role=radio][aria-label="${name}"]`)
+    const tab = (name) => page.locator(name === 'Notes' ? '[role=tab]:is([aria-label="Notes"], [aria-label="New note"])' : `[role=tab][aria-label="${name}"], .sidebar-section-row [role=radio][aria-label="${name}"]`)
     /** The section bar's button for the note: a tap goes to it, a hold switches between the Editor and the Reader. */
     const noteButton = page.locator('.mobile-note-mode')
+    /** The section bar's buttons, which stand behind an open text's title. */
+    const showSections = async () => {
+      const title = page.locator('.mobile-open-title')
+      if (await title.count() > 0) await title.tap()
+    }
+    /** From the open text to the list it is in. */
+    const backToList = async () => {
+      const chosen = await page.evaluate(async () => {
+        const { shelf, section, librarySection } = (await import('/src/noteStore.ts')).readNotes()
+        return shelf === 'library' ? { pinned: 'Pinned books', folder: 'By folder', tag: 'By tag', vault: 'Vault' }[librarySection]
+          : { pinned: 'Pinned notes', date: 'By date', category: 'By category', trash: 'Trash' }[section]
+      })
+      await showSections()
+      await tab(chosen).tap()
+      await settle()
+    }
+    /** A new note by the Notes tab's own button, whose keyboard is put away again unless it `types`. */
+    const newNote = async ({ types = false } = {}) => {
+      await page.locator('[role=tab][aria-label="New note"]').tap()
+      await page.locator('.mobile-reader .editor-text').waitFor()
+      await settle()
+      if (!types && await page.locator('.thumb-keyboard').count() > 0) await keyboardSwitch.tap()
+    }
     /** What puts the thumb keyboard in the place of the Editor's buttons, and there, what takes it away. */
     const keyboardSwitch = page.locator('button:not([role=tab])[aria-label="Keyboard"]')
     const isOn = async (name) => {
       if (name !== 'Editor' && name !== 'Reader') return await tab(name).getAttribute('aria-checked') === 'true'
+      if (await page.locator('.mobile-open-title').count() > 0) return page.locator(`.mobile-note-page:not(.is-kept) ${name === 'Editor' ? '.cm-content' : '.markdown-preview'}`).isVisible()
       return await noteButton.count() === 1 && (await noteButton.getAttribute('aria-label')).includes(`in the ${name}.`)
     }
     /** Notes, in the Editor or the Reader. */
@@ -236,7 +260,7 @@ export const installNativeNotes = () => {
     }
     const start = async () => {
       await page.goto(`http://localhost:${port}/`)
-      await page.locator('[role=tab][aria-label="Notes"]').waitFor()
+      await tab('Notes').waitFor()
     }
     const drag = async (from, to, { steps = 8, stepMs = 12, restMs = 0 } = {}) => {
       await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [from] })
@@ -268,6 +292,7 @@ export const installNativeNotes = () => {
     }
 
     const holdAt = async (locator) => {
+      if (await locator.count() === 0) await showSections()
       const box = await locator.boundingBox()
       const at = { x: box.x + box.width / 2, y: box.y + box.height / 2 }
       await drag(at, at, { steps: 1, restMs: 600 })
@@ -325,7 +350,7 @@ export const installNativeNotes = () => {
       await button('Add a folder').tap()
       await settle(800)
     }
-    await verify({ page, noteButton, holdAt, keyboardSwitch, check, settle, shot, button, tab, isOn, toMode, start, drag, hold, scroller, topText, same, both, openFromList, setSize, addFolder, addNotes, putNote, noteTexts, mark, refuseWrites, reinstall })
+    await verify({ page, showSections, backToList, newNote, noteButton, holdAt, keyboardSwitch, check, settle, shot, button, tab, isOn, toMode, start, drag, hold, scroller, topText, same, both, openFromList, setSize, addFolder, addNotes, putNote, noteTexts, mark, refuseWrites, reinstall })
   } catch (error) {
     check(`the check ran to its end: ${error.message}`, false)
   } finally {

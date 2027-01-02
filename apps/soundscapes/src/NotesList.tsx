@@ -5,7 +5,7 @@
  * artists; and the dock below them. The Library's list of files is
  * NotesTab.tsx's; what both show is noteStore.ts's.
  */
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { memo, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { TapHoldButton } from '@thockdown/interaction/TapHoldButton'
 import { armPressHold, holdOnSecondaryPress } from '@thockdown/interaction/pressHold'
 import { useLeaveFieldOnPressOutside } from '@thockdown/interaction/useLeaveFieldOnPressOutside'
@@ -16,12 +16,10 @@ import { GENERAL_SECONDARY_NAME } from '@thockdown/notes/store/tagHierarchy'
 import { RowWindowProvider, WindowedRows } from '@thockdown/visualizer/library/windowedRows'
 import { useRowWindowDriver } from '@thockdown/visualizer/library/rowWindow'
 import { DockBar } from '@thockdown/visualizer/soundkeeper/dockPieces'
+import { useListScroll } from './listScroll'
 import { DockButton, NotesListNotice } from './noteDock'
 import { categoriesOf, nameOfSection, type NoteSection } from './noteSections'
-import { clearNotesFilter, createNote, deleteNote, openNote, setNotesDates, setNotesFilter, setNoteTrashed, useNotes, type NoteList } from './noteStore'
-
-/** Where a list was scrolled to when a note was opened from it, for the way back. */
-let left: { section: NoteSection; top: number } | null = null
+import { clearNotesFilter, deleteNote, openNote, sendToLibrary, setNotesDates, setNotesFilter, setNoteTrashed, useNotes, type NoteList } from './noteStore'
 
 type Open = (id: string) => void
 
@@ -39,7 +37,7 @@ export function NotesList({ scrollerRef }: { scrollerRef: RefObject<HTMLElement 
 }
 
 const NO_NOTES = <>
-  No notes yet. Write one with <span className="fa-solid fa-plus" aria-hidden="true" /> below, or copy one from the Library. If you had notes before, choose your library folder in the Options, and they come back from its backup.
+  No notes yet. Write one with <span className="fa-solid fa-plus" aria-hidden="true" /> in the tab bar above, or copy one from the Library. If you had notes before, choose your library folder in the Options, and they come back from its backup.
 </>
 
 const EMPTY: Record<NoteSection, ReactNode> = {
@@ -57,18 +55,8 @@ function NoteCards({ list: { section, notes }, scrollerRef }: { list: NoteList; 
   const listRef = useRef<HTMLDivElement | null>(null)
   const probeRef = useRef<HTMLDivElement | null>(null)
   const driver = useRowWindowDriver(scrollerRef, listRef, probeRef)
-  const open = useCallback<Open>((id) => {
-    left = { section, top: scrollerRef.current?.scrollTop ?? 0 }
-    openNote(id)
-  }, [section, scrollerRef])
-  // Once the rows have their height, in the frame that first shows them.
-  const measured = driver.pitch > 0
-  useLayoutEffect(() => {
-    if (!measured || left === null) return
-    if (left.section === section) scrollerRef.current?.scrollTo({ top: left.top })
-    left = null
-  }, [measured, section, scrollerRef])
-  const rows = (listed: readonly ListedNote[]) => <WindowedRows count={rowCount(section, listed)} renderRow={(index) => noteRow(section, listed, index, open)} />
+  useListScroll('notes', section, driver.pitch > 0, scrollerRef)
+  const rows = (listed: readonly ListedNote[]) => <WindowedRows count={rowCount(section, listed)} renderRow={(index) => noteRow(section, listed, index, openNote)} />
   return (
     <RowWindowProvider driver={driver}>
       <div ref={listRef} className="mobile-note-list">
@@ -167,9 +155,14 @@ const NoteCard = memo(function NoteCard({ note, inTrash = false, actions = false
 
 /** A press on one of them is none on the card. */
 function NoteActions({ id, title, inTrash }: { id: string; title: string; inTrash: boolean }) {
+  const { sending } = useNotes()
   return (
     <span className="mobile-note-actions" onClick={(event) => event.stopPropagation()}>
-      {inTrash ? <DockButton className="mobile-note-restore" label={`Restore ${title}`} icon="fa-rotate-left" onTap={() => { void setNoteTrashed(id, false) }} /> : null}
+      {inTrash ? <DockButton className="mobile-note-restore" label={`Restore ${title}`} icon="fa-rotate-left" onTap={() => { void setNoteTrashed(id, false) }} /> : (
+        <TapHoldButton hold="confirm" className="mobile-note-send" label={`Send ${title} to the Library: hold`} active={sending === id} onTap={() => {}} onHold={() => { void sendToLibrary(id) }}>
+          <span className="fa-solid fa-file-export" aria-hidden="true" />
+        </TapHoldButton>
+      )}
       <TapHoldButton
         hold={inTrash ? 'commit' : 'confirm'}
         className="mobile-note-trash"
@@ -270,8 +263,7 @@ function DateButtons<Value extends FilterYear>({ values, chosen, name, label, cl
   )
 }
 
-/** `onNewNote`: one was made and is open. */
-export function NotesListDock({ onNewNote }: { onNewNote: () => void }) {
+export function NotesListDock() {
   const { dates } = useNotes()
   return (
     <div className="options-curve-rows options-dock-rows mobile-notes-dock">
@@ -280,7 +272,6 @@ export function NotesListDock({ onNewNote }: { onNewNote: () => void }) {
       <div className="options-curve-row preset-dock-row mobile-notes-dock-row">
         <DateButtons className="mobile-notes-months" values={FILTER_MONTHS} chosen={dates.months} name={String} label={(month) => MONTH_NAMES[month - 1]} onChange={(months) => setNotesDates({ months })} />
         <DateButtons className="mobile-notes-years" values={filterYears()} chosen={dates.years} name={nameOfYear} label={(year) => (year === 'older' ? 'older years' : `${year}`)} onChange={(years) => setNotesDates({ years })} />
-        <DockButton className="mobile-notes-new" label="New note" icon="fa-plus" onTap={() => { void createNote().then((made) => { if (made) onNewNote() }) }} />
       </div>
     </div>
   )

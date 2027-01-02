@@ -7,7 +7,7 @@
 //   node apps/notes/scripts/perf/measurePhoneNoteReturn.mjs
 import { runPhoneNotesCheck } from './phoneNotesHarness.mjs'
 
-await runPhoneNotesCheck(5431, async ({ page, noteButton, check, settle, button, addNotes, openFromList, toMode, tab }) => {
+await runPhoneNotesCheck(5431, async ({ page, noteButton, check, settle, button, addNotes, openFromList, toMode, tab, backToList }) => {
   await addNotes()
   // A book of two megabytes beside the short note.
   await page.evaluate(async () => {
@@ -30,7 +30,7 @@ await runPhoneNotesCheck(5431, async ({ page, noteButton, check, settle, button,
       await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 })
       const runs = []
       for (let run = 0; run < 5; run += 1) {
-        await button('Back to the list').tap()
+        await backToList()
         await settle(1500)
         await page.evaluate((selector) => {
           window.__return = new Promise((resolve) => {
@@ -64,7 +64,7 @@ await runPhoneNotesCheck(5431, async ({ page, noteButton, check, settle, button,
       console.log(`${title}, ${mode}: ${middle.ms} ms, frame ${middle.frame}  (${runs.map(({ ms }) => ms).join(' ')})  ${middle.seen}`)
       check('the same place every time', middle.seen !== '' && new Set(runs.map(({ seen }) => seen)).size === 1, runs.map(({ seen }) => seen).join(' / '))
     }
-    await button('Back to the list').tap()
+    await backToList()
     await settle()
   }
 })

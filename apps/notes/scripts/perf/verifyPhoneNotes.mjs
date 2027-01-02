@@ -8,7 +8,7 @@
 //   node apps/notes/scripts/perf/verifyPhoneNotes.mjs [--shots=<directory>]
 import { runPhoneNotesCheck } from './phoneNotesHarness.mjs'
 
-await runPhoneNotesCheck(5391, async ({ page, check, settle, shot, button, start, drag, scroller, topText, same, both, openFromList, setSize, addFolder }) => {
+await runPhoneNotesCheck(5391, async ({ page, check, settle, shot, button, start, drag, scroller, topText, same, both, openFromList, setSize, addFolder, backToList, showSections }) => {
   await addFolder()
   await shot('2-list')
   const titles = (await page.locator('.mobile-tab-content .options-curve-rows:not(.windowed-rows-probe *) .options-music-song-title').allTextContents()).filter((text) => text !== 'Probe')
@@ -49,7 +49,7 @@ await runPhoneNotesCheck(5391, async ({ page, check, settle, shot, button, start
   const place = await topText()
   await shot('5-scrolled')
 
-  await button('Back to the list').tap()
+  await backToList()
   await settle(600)
   await openFromList('long')
   check('it opens again where it was left', same(place, await topText()), both(place, await topText()))
@@ -128,19 +128,20 @@ await runPhoneNotesCheck(5391, async ({ page, check, settle, shot, button, start
   await button('Next note').tap()
   await settle(1000)
   await shot('9-next')
-  check('next opens the next note', (await page.locator('.mobile-reader-name').textContent()) !== 'long')
+  check('next opens the next note', (await page.locator(':is(.mobile-reader-name, .mobile-reader-line)').textContent()) !== 'long')
   await button('Previous note').tap()
   await settle(1000)
   check('previous returns, at its place', await centered('Changed'), JSON.stringify(await halfway()))
+  await showSections()
   await button('User guide').tap()
   await settle()
   await shot('10-help')
-  check('info shows the guide', await page.locator('.divider-entry', { hasText: 'Back to the list' }).count() === 1)
+  check('info shows the guide', await page.locator('.divider-entry', { hasText: 'The title in the section bar' }).count() === 1)
   await button('Close the user guide').tap()
   await settle(1000)
   check('and again the note, at its place', await centered('Changed'), JSON.stringify(await halfway()))
 
-  await button('Back to the list').tap()
+  await backToList()
   await settle(600)
   await openFromList('short')
   await shot('11-beside')
@@ -162,9 +163,9 @@ await runPhoneNotesCheck(5391, async ({ page, check, settle, shot, button, start
   await page.locator('.mobile-reader-dock [role=alert]').tap()
   await page.locator('.mobile-reader a', { hasText: 'The middle of the long note' }).tap()
   await settle(1800)
-  check('a link opens the note beside it, at the place it names', (await page.locator('.mobile-reader-name').textContent()) === 'Changed here' && (await halfway()).text.startsWith('Changed') && (await halfway()).at >= 0 && (await halfway()).at < 1, JSON.stringify(await halfway()))
+  check('a link opens the note beside it, at the place it names', (await page.locator(':is(.mobile-reader-name, .mobile-reader-line)').textContent()) === 'Changed here' && (await halfway()).text.startsWith('Changed') && (await halfway()).at >= 0 && (await halfway()).at < 1, JSON.stringify(await halfway()))
 
-  await button('Back to the list').tap()
+  await backToList()
   await settle(700)
   const remove = await button('Remove My notes').boundingBox()
   await page.touchscreen.tap(remove.x + 20, remove.y + 20)

@@ -250,7 +250,7 @@ describe('a note', () => {
     await app.worker()
     expect(app.store.readNotes().open).toBeNull()
     expect(await app.stored(id)).toBe('one two')
-    app.store.openLastNote()
+    app.store.openLast()
     // Nothing was asked of the worker, which has not been let work.
     expect(app.store.readNotes().open).toMatchObject({ id, status: 'ready' })
     expect(app.store.readNotes().kept).toBeNull()
@@ -276,9 +276,37 @@ describe('a note', () => {
     type(await app.open(id), 'text')
     app.store.closeNote()
     await app.worker(undefined, 'full')
-    app.store.openLastNote()
+    app.store.openLast()
     await app.worker()
     expect(await app.stored(id)).toBe('text')
+  })
+
+  it('kept behind the list takes an edit that lands late, a paste, with its title', async () => {
+    const app = await startApp()
+    const id = await app.make('one')
+    const view = await app.open(id)
+    app.store.closeNote()
+    await app.worker()
+    type(view, '# Pasted\n', 0)
+    vi.advanceTimersByTime(600)
+    await app.worker()
+    expect(app.store.readNotes().kept).toMatchObject({ id, title: 'Pasted', chapters: [{ label: 'Pasted' }] })
+    expect(await app.stored(id)).toBe('# Pasted\none')
+  })
+
+  it('on its way to the Trash is not returned to, unless it could not be put there', async () => {
+    const app = await startApp()
+    const id = await app.make('text')
+    await app.open(id)
+    app.store.closeNote()
+    await app.worker()
+    void app.store.setNoteTrashed(id, true)
+    app.store.openLast()
+    expect(app.store.readNotes().open).toBeNull()
+    await app.worker(undefined, 'full')
+    app.store.openLast()
+    await app.worker()
+    expect(app.store.readNotes().open).toMatchObject({ id, status: 'ready' })
   })
 
   it('is kept behind the list only until another text is open, or it is in the Trash', async () => {
@@ -296,14 +324,14 @@ describe('a note', () => {
     app.store.showShelf('library')
     expect(app.store.readNotes().kept).toBeNull()
     app.store.showShelf('notes')
-    app.store.openLastNote()
+    app.store.openLast()
     await app.worker()
     expect(app.store.readNoteText()).toBe('second')
     app.store.closeNote()
     void app.store.setNoteTrashed(ids[1], true)
     expect(app.store.readNotes().kept).toBeNull()
     await app.worker()
-    app.store.openLastNote()
+    app.store.openLast()
     expect(app.store.readNotes().open).toBeNull()
   })
 
@@ -335,10 +363,10 @@ describe('a note', () => {
           else if (kind < 17) { await app.worker(1 + below(2), refused(3)); trace.push('work') }
           else if (kind < 18) { app.store.saveUnsaved(); await settle(); HeldWorker.current.work(1, refused(2)); trace.push('leave app') }
           else if (kind < 19) { at = below(2); view = await app.open(ids[at]); note(`open ${at}`) }
-          else if (kind < 20) { app.store.closeNote(); await app.worker(below(3), refused(3)); app.store.openLastNote(); note('list and back') }
+          else if (kind < 20) { app.store.closeNote(); await app.worker(below(3), refused(3)); app.store.openLast(); note('list and back') }
           else if (kind < 22) {
             folder.allow = refusals && below(2) === 0 ? below(4) : Infinity
-            void app.store.sendOpenNote()
+            void app.store.sendToLibrary(ids[at])
             for (let turn = below(4); turn > 0; turn -= 1) await app.worker()
             trace.push('send')
           } else if (kind < 24) {

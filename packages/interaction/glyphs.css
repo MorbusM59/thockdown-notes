@@ -16,3 +16,9 @@
   --glyph-scale: 1.2;
   --glyph-src: url('./assets/glyphs/soundkeeper.svg');
 }
+
+/* Six boxes in a row: the few words at a time speed reading shows in the Editor's grid. */
+.td-glyph-word-boxes {
+  --glyph-scale: 1.6;
+  --glyph-src: url('./assets/glyphs/word-boxes.svg');
+}

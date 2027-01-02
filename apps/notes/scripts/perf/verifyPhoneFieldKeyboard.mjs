@@ -96,7 +96,7 @@ await runPhoneNotesCheck(5431, async ({ page, keyboardSwitch, check, settle, sho
   check('and the button it was on has acted', await page.locator('.mobile-notes-months').count() === 0)
   await tab('Notes').tap()
   await settle(300)
-  check('the dock the keys stood in is whole again', await page.locator('.mobile-notes-dock .mobile-notes-new').evaluate((button) => {
+  check('the dock the keys stood in is whole again', await page.locator('.mobile-notes-dock .mobile-notes-years button >> nth=5').evaluate((button) => {
     const { left, top, width, height } = button.getBoundingClientRect()
     return button.contains(document.elementFromPoint(left + width / 2, top + height / 2))
   }))

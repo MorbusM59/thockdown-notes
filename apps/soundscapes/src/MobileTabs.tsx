@@ -9,7 +9,7 @@ import { MusicDiagnostics } from './MusicDiagnostics'
 import { AboutPanel } from '@thockdown/interaction/AboutPanel'
 import { AccordionGroup, AccordionSection } from '@thockdown/interaction/AccordionSection'
 import { ABOUT_LINKS, APP_VERSION, CREDITS, openAboutLink } from './about'
-import { Fragment, type ReactNode } from 'react'
+import { Fragment, useEffect, useState, type ReactNode } from 'react'
 import { ButtonGroup } from '@thockdown/interaction/ButtonGroup'
 import { FontControls, type FontControlsProps } from '@thockdown/interaction/FontControls'
 import { TapHoldButton } from '@thockdown/interaction/TapHoldButton'
@@ -17,6 +17,7 @@ import { SectionRow, SectionSelector } from '@thockdown/interaction/SectionSelec
 import type { UiFontKey } from '@thockdown/look/uiTypography'
 import { ChoiceChip, type DockChoice } from '@thockdown/visualizer/soundkeeper/dockPieces'
 import { homeOf, primaryTabOf, sectionsOf, type MobileTab, type PrimaryTab, type TabEntry } from './mobileTabList'
+import { LIBRARY_SECTIONS, type LibrarySection } from './librarySections'
 import { NOTE_SECTIONS, type NoteSection } from './noteSections'
 
 const PRIMARY_TABS: readonly TabEntry<PrimaryTab | 'visualizer'>[] = [
@@ -32,11 +33,14 @@ const SPLIT_TABS: readonly TabEntry<PrimaryTab>[] = [
 ]
 const LAST_TAB: TabEntry<PrimaryTab> = { tab: 'options', label: 'Options', icon: 'fa-solid fa-gear' }
 
-/** The tab bar. The visualizer has no page here: its button starts it, over everything. */
-export function MobileTabSelector({ tab, onChange, onVisualizer }: { tab: MobileTab; onChange: (tab: MobileTab) => void; onVisualizer: () => void }) {
+const NEW_NOTE: TabEntry<PrimaryTab> = { tab: 'notes', label: 'New note', icon: 'fa-solid fa-plus' }
+
+/** The tab bar. The visualizer has no page here: its button starts it, over everything. While Notes is shown its button makes a new note. */
+export function MobileTabSelector({ tab, onChange, onVisualizer, onNewNote }: { tab: MobileTab; onChange: (tab: MobileTab) => void; onVisualizer: () => void; onNewNote: () => void }) {
   const shown = primaryTabOf(tab)
-  const cell = (entry: TabEntry<PrimaryTab | 'visualizer'>, className = '') => {
-    const active = entry.tab === shown
+  const cell = (given: TabEntry<PrimaryTab | 'visualizer'>, className = '') => {
+    const active = given.tab === shown
+    const entry = active && given.tab === 'notes' ? NEW_NOTE : given
     return (
       <button
         key={entry.tab}
@@ -45,7 +49,7 @@ export function MobileTabSelector({ tab, onChange, onVisualizer }: { tab: Mobile
         aria-selected={active}
         aria-label={entry.label}
         className={`toggle-btn notes-mode-button icon-btn btn-glyph${className}${active ? ' is-active' : ''}`}
-        onClick={() => { if (entry.tab === 'visualizer') onVisualizer(); else onChange(homeOf(entry.tab)) }}
+        onClick={() => { if (entry.tab === 'visualizer') onVisualizer(); else if (entry === NEW_NOTE) onNewNote(); else onChange(homeOf(entry.tab)) }}
       >
         <span className={`view-toggle-glyph ${entry.icon}`} aria-hidden="true" />
       </button>
@@ -95,6 +99,57 @@ export function NoteSections({ shown, onSection, onNote, editing, onModeSwitch, 
         <Fragment key="trailing">{trailing}</Fragment>,
       ]}
     />
+  )
+}
+
+interface LibrarySectionsProps {
+  /** What is shown, the one button lit: a list, the open book, or neither while the guide is. */
+  shown: LibrarySection | 'book' | null
+  onSection: (section: LibrarySection) => void
+  /** To the open book, or else the one last open. */
+  onBook: () => void
+  trailing: ReactNode
+}
+
+/** The Library's section bar: its lists, then the book. */
+export function LibrarySections({ shown, onSection, onBook, trailing }: LibrarySectionsProps) {
+  const isUp = shown === 'book'
+  return (
+    <SectionSelector
+      sections={LIBRARY_SECTIONS}
+      selected={shown === 'book' ? null : shown}
+      onSelect={onSection}
+      ariaLabel="Library"
+      trailing={[
+        <button key="book" type="button" className={`btn-icon options-chip options-loadout-btn mobile-book-button${isUp ? ' is-active' : ''}`} aria-label="Open book" aria-pressed={isUp} onClick={onBook}>
+          <span className="fa-solid fa-tablet-screen-button" aria-hidden="true" />
+        </button>,
+        <Fragment key="trailing">{trailing}</Fragment>,
+      ]}
+    />
+  )
+}
+
+/**
+ * The section bar over an open text: its title. A tap puts the buttons there
+ * (`children`, given what puts the title back), until a press anywhere else,
+ * which still does what it does.
+ */
+export function OpenTitle({ title, children }: { title: string; children: (showTitle: () => void) => ReactNode }) {
+  const [buttonsShown, setButtonsShown] = useState(false)
+  useEffect(() => {
+    if (!buttonsShown) return undefined
+    const onPress = (event: PointerEvent) => {
+      if (!(event.target as Element).closest('.notes-sidebar > .sidebar-section-row')) setButtonsShown(false)
+    }
+    window.addEventListener('pointerdown', onPress, true)
+    return () => window.removeEventListener('pointerdown', onPress, true)
+  }, [buttonsShown])
+  if (buttonsShown) return children(() => setButtonsShown(false))
+  return (
+    <div role="button" className="mobile-open-title ui-btn" aria-label={`${title}: show the sections`} onClick={() => setButtonsShown(true)}>
+      <span>{title || '\u00a0'}</span>
+    </div>
   )
 }
 

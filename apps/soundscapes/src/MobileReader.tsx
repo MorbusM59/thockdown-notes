@@ -39,7 +39,7 @@ import '@thockdown/notes/reader/readerFonts.css'
 import '@thockdown/notes/reader/readerProgress.css'
 import { installFingerHold, installPageSwipe, installTextTaps } from './pageTouch'
 import { PageScrollbar } from './PageScrollbar'
-import { followNoteLink, installNotePage, notePictures, notePlace, readNoteText, setNotePlace, setPageEdges, stepChapter, turnPage, useNotes, type OpenNote } from './noteStore'
+import { followNoteLink, installNotePage, notePictures, notePlace, readNotes, readNoteText, setNotePlace, setPageEdges, stepChapter, turnPage, useNotes, type OpenNote } from './noteStore'
 import { watchSpeedReading } from './speedReadingWatch'
 
 /** How long the page has stood still before the place is remembered. */
@@ -141,7 +141,8 @@ export default function MobileReader({ note, isShown, dock, onTapMiddle }: { not
   useEffect(() => () => landingRef.current?.abort(), [])
 
   const rememberPlace = useCallback((scroller: HTMLElement) => {
-    if (!landedRef.current) return
+    // Of a page kept behind the list the place was remembered as it was left.
+    if (!landedRef.current || readNotes().open?.id !== note.id) return
     // A page is found again by where it starts.
     const page = shownPage.read()
     const place = page ? page.from ?? START_OF_NOTE : captureReaderPlace(scroller)

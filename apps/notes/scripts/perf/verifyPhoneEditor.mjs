@@ -8,7 +8,7 @@
 //   node apps/notes/scripts/perf/verifyPhoneEditor.mjs [--shots=<directory>]
 import { runPhoneNotesCheck } from './phoneNotesHarness.mjs'
 
-await runPhoneNotesCheck(5394, async ({ page, check, settle, shot, button, start, drag, hold, scroller, topText, addNotes, putNote, toMode }) => {
+await runPhoneNotesCheck(5394, async ({ page, check, settle, shot, button, start, drag, hold, scroller, topText, addNotes, putNote, toMode, backToList }) => {
   const text = page.locator('.mobile-reader .editor-text')
   const toEditor = async () => { await toMode('Editor'); await text.waitFor(); await settle(700) }
   const toReader = async () => { await toMode('Reader'); await scroller.waitFor(); await settle(900) }
@@ -72,8 +72,8 @@ await runPhoneNotesCheck(5394, async ({ page, check, settle, shot, button, start
   check('a swipe goes on after the lift, and ends on the grid', lifted > slow && at.top > lifted && at.offGrid < 0.5, `${slow}, ${lifted}, ${JSON.stringify(at)}`)
 
   const pane = await page.locator('.mobile-reader .cm-scroller').boundingBox()
-  // On a row of text: an empty one has the caret at its start wherever it is tapped.
-  const tapRow = await page.evaluate(({ x, y, row }) => [6, 7, 8].find((n) => document.elementFromPoint(x, y + n * row)?.closest('.cm-line')?.textContent.length > 20), { x: pane.x + 40, y: pane.y, row: at.row })
+  // On a row filled with text, so one its paragraph goes on after: another has the caret at its end wherever beyond it is tapped.
+  const tapRow = await page.evaluate(({ x, y, row }) => [6, 7, 8, 9, 10].find((n) => { const lineAt = (at) => document.elementFromPoint(x, y + at * row)?.closest('.cm-line'); return lineAt(n) && lineAt(n) === lineAt(n + 1) }), { x: pane.x + 40, y: pane.y, row: at.row })
   const tapAt = { x: pane.x + at.cell * 8.9, y: pane.y + at.row * tapRow }
   await page.touchscreen.tap(tapAt.x, tapAt.y)
   await settle(400)
@@ -170,9 +170,9 @@ await runPhoneNotesCheck(5394, async ({ page, check, settle, shot, button, start
   await settle(900)
   await shot('9-next')
   check('a tap opens the next note, in the Editor', (await text.textContent()).startsWith('# Short'), (await text.textContent()).slice(0, 20))
-  await button('Back to the list').tap()
+  await backToList()
   await settle(500)
-  check('and the list is there again', await button('New note').isVisible())
+  check('and the list is there again', await page.locator('.mobile-notes-months').isVisible())
   await toMode('Editor')
   await settle(300)
   await page.locator(':is(.options-music-song-title, .mobile-note-title)', { hasText: 'book' }).last().tap()
@@ -181,7 +181,7 @@ await runPhoneNotesCheck(5394, async ({ page, check, settle, shot, button, start
 
   // A list without an empty line in it, one item inside another now and then: item N is on line N.
   await putNote('short', ['# A short list', ...Array.from({ length: 150 }, (_, i) => `${i % 5 === 4 ? '  ' : ''}- Item ${i + 1} of the list`)].join('\n'))
-  await button('Back to the list').tap()
+  await backToList()
   await page.locator(':is(.options-music-song-title, .mobile-note-title)', { hasText: 'short' }).last().tap()
   await toReader()
   const item = (line) => Number(/Item (\d+)/.exec(line)?.[1] ?? NaN)
@@ -206,7 +206,7 @@ await runPhoneNotesCheck(5394, async ({ page, check, settle, shot, button, start
 
   await toEditor()
   await swipe()
-  await button('Back to the list').tap()
+  await backToList()
   await settle(500)
   await toMode('Editor')
   await page.locator(':is(.options-music-song-title, .mobile-note-title)', { hasText: 'short' }).last().tap()

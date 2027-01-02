@@ -6,7 +6,7 @@
 //   node apps/notes/scripts/perf/verifyPhoneBackup.mjs [--shots=<directory>]
 import { runPhoneNotesCheck } from './phoneNotesHarness.mjs'
 
-await runPhoneNotesCheck(5390, async ({ page, check, settle, shot, button, tab, start, addNotes, noteTexts, reinstall }) => {
+await runPhoneNotesCheck(5390, async ({ page, check, settle, shot, button, tab, start, addNotes, noteTexts, reinstall, newNote }) => {
   const text = () => page.locator('.mobile-library-folder').textContent()
   const backups = () => page.evaluate(() => window.__backups ?? 0)
   const options = async () => {
@@ -16,7 +16,7 @@ await runPhoneNotesCheck(5390, async ({ page, check, settle, shot, button, tab, 
   }
   const write = async (line) => {
     await tab('Notes').tap()
-    await button('New note').tap()
+    await newNote()
     await page.locator('.mobile-reader .editor-text').waitFor()
     await settle(600)
     await page.keyboard.type(line)

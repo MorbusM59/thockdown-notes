@@ -116,6 +116,9 @@ export default function MobileEditor({ note, isShown, dock, caretSizeDeviationPx
     },
   }), [id, rememberPlace])
 
+  // What still moves as the list takes its place stops where it was left.
+  useLayoutEffect(() => (isShown ? () => adapterRef.current?.stopScrolling() : undefined), [isShown])
+
   const takeKeyboard = useKeysOnText(paneRef, adapterRef, readNoteText, isShown)
 
   // A taller dock takes the text's lower rows (the keyboard, controls folded
