@@ -68,11 +68,6 @@ export function poolSourcesText(facts: PoolSourceFacts): string {
   return parts.join(POOL_SOURCE_SEPARATOR)
 }
 
-/** Whether anything beyond the sets narrows the pool: what the play order button marks. */
-export function poolIsNarrowed(facts: { choice?: LibraryChoice | null; tags?: readonly unknown[] }): boolean {
-  return Boolean(facts.choice) || (facts.tags?.length ?? 0) > 0
-}
-
 export function sameLibraryChoice(a: LibraryChoice | null | undefined, b: LibraryChoice | null | undefined): boolean {
   if (!a || !b) return !a && !b
   return a.length === b.length && a.every((value, index) => value === b[index])

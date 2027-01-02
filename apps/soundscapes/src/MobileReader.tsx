@@ -290,10 +290,13 @@ export default function MobileReader({ note, dock, onTapMiddle }: { note: OpenNo
     const holds = (page: OutlineSpan | null) => page !== null && at >= page.from && at < page.to
     const shown = readPage()
     if (!text || !shown) return
-    if (holds(shown)) return
-    const beside = at >= shown.to ? 1 : -1
-    const away = beside === 1 ? at - shown.to : shown.from - at
-    if (away < shown.to - shown.from && pagesRef.current?.turn(beside) && holds(readPage())) return
+    // While another spot is still on its way, this one takes its place.
+    if (landedRef.current) {
+      if (holds(shown)) return
+      const beside = at >= shown.to ? 1 : -1
+      const away = beside === 1 ? at - shown.to : shown.from - at
+      if (away < shown.to - shown.from && pagesRef.current?.turn(beside) && holds(readPage())) return
+    }
     land(() => {}, { place: text.placeOf(at), ends: true })
   }, [land, shownPage])
 

@@ -45,18 +45,15 @@ function Build-KeySounds([string]$Sdk) {
     }
 }
 
-# Brings this checkout to the tip of a branch on origin. Answers whether the packages changed on the way.
+# Brings this checkout to the tip of a branch on origin.
 function Update-Checkout([string]$Branch) {
     # Line endings alone make a file "modified" without a difference in content, so the content decides.
     if (& git -c core.safecrlf=false diff HEAD --numstat) { throw 'This checkout has changes of its own. Nothing was built.' }
-    $before = & git rev-parse HEAD
     & git fetch --quiet origin $Branch
     if ($LASTEXITCODE) { throw "Could not fetch $Branch." }
     & git checkout --quiet --force --detach FETCH_HEAD
     if ($LASTEXITCODE) { throw "Could not check out $Branch." }
     Write-Host ('Building {0}' -f (& git log -1 '--format=%h %s'))
-    & git diff --quiet $before HEAD -- ':(top)package-lock.json'
-    return [bool]$LASTEXITCODE
 }
 
 # What adb has in one state, as it names them, but for emulators.
@@ -101,8 +98,12 @@ Push-Location $PSScriptRoot
 try {
     $clock = [Diagnostics.Stopwatch]::StartNew()
     $webScript = 'build'
+    # The packages the last whole build here had, so that one cut short does not count.
+    $packagesMark = '.dev/packages'
     if ($From) {
-        if (Update-Checkout $From) {
+        Update-Checkout $From
+        $packages = & git rev-parse 'HEAD:package-lock.json'
+        if (!(Test-Path $packagesMark) -or (Get-Content $packagesMark) -ne $packages) {
             # New packages can be native plugins too, so this build is the whole one.
             & npm.cmd install --no-audit --no-fund --prefix ../../..
             if ($LASTEXITCODE) { throw 'npm install failed.' }
@@ -129,6 +130,10 @@ try {
             & npm.cmd run --silent $webScript
             if ($LASTEXITCODE) { throw 'Web build or Capacitor sync failed.' }
         } finally { Pop-Location }
+        if ($From -and $webScript -eq 'build') {
+            New-Item -ItemType Directory -Force -Path (Split-Path $packagesMark) | Out-Null
+            Set-Content $packagesMark $packages
+        }
     }
     Write-Host ('Web assets ready in {0:N1}s' -f $clock.Elapsed.TotalSeconds)
     & .\gradlew.bat '-PsoundkeeperDev=true' ':app:assembleDev' --console=plain --quiet

@@ -151,7 +151,10 @@ later. It is one class, `is-landscape`, and one block of `mobile.css`: the note
 between two side docks, each as wide as half the upright screen and out to the
 screen's edge: a camera in it is ignored on purpose, or one dock would be the
 narrower (`MainActivity.layOutUnderCamera`). The section bar is
-split over their tops and the dock over their feet. The keyboard is laid out as
+split over their tops and the dock over their feet. What stands in a corner of the
+screen is rounded as the screen is (`--screen-corner`, `screenCorners.ts`): the
+reader sets how round, for the phone and not for a keyboard, since Android reports
+far less than the eye sees; until then it is 35, or Android's radius where that is more. The keyboard is laid out as
 upright and its halves moved into the corners (`keyboardLayout.ts`'s `split` and
 `inCorners`), as large as upright unless it is too tall. The visualizer, the
 keyboard's settings and every other tab are upright. Check:
@@ -369,7 +372,11 @@ it. A tab without sections has a section bar of blanks and the info button.
   opens the user guide, "Help" below; a hold opens ThockQuest). The dashboard dock's
   schedule button leads to the schedules, a page of Soundkeeper without a place in
   the section bar, and a hold on its soundstage button to Soundstages. The Dashboard's
-  context bar says how the pool was built; in the other sections it explains the control touched last.
+  context bar says how the pool was built, and a tap puts the two fields narrowing it there, the
+  filter and the tags; in the other sections it explains the control touched last, and holds the
+  field a name in the dock is typed in (`packages/interaction/barField.ts`). The audio outputs
+  are behind a hold of play, the play presets behind a button of their own; the dock's places
+  are `packages/visualizer/soundkeeper/dockGrid.ts`'s.
   The dock's blanks are places kept free.
 - **Visualizer** starts the visualizer; it has no page. Its settings are
   Soundkeeper's Visualization section.
@@ -513,11 +520,10 @@ music's: Android keeps at most 512 for an app, and a folder counts as one.
   `ThumbKeyboard.tsx` draws the keys and types as the thumb lands. It knows
   nothing of what it types into: `Keys.tsx` gives it the reader's settings and
   the text, a field's or the Editor's. `KeyboardDock.tsx` puts it under the
-  Editor, below a context bar of eight buttons (`KeyboardButtonRow.tsx`; three are
-  placeholders); a button of the Editor's dock puts it there, and one in the keyboard's own bar takes it away. The bar's first is
-  the "123", which turns the letters to the numbers and back (`keyPage.ts`), as it is
-  in the other bars above the keys: a text field's, which has nothing else, and the Keyboard
-  tab's presets. Its last one puts the text formats in the others' place, in two
+  Editor, below a context bar of eight buttons (`KeyboardButtonRow.tsx`; one is
+  a placeholder); a button of the Editor's dock puts it there, and one in the keyboard's own bar takes it away. The bar's first is
+  the "123", which turns the letters to the numbers and back (`keyPage.ts`); a text field has it
+  in its key bar, and the Keyboard tab only where the reader gave it a section. Its last one puts the text formats in the others' place, in two
   rows, the keys staying where they are; every other text field gets it from `FieldKeyboard.tsx` ("The
   keyboard for text fields", below). No touch size of the keys takes those away, since they lead to the settings. The letters' keys are turned to run along their
   lines, and what is drawn on them turns too unless the reader wants it
@@ -531,6 +537,7 @@ music's: Android keeps at most 512 for an app, and a folder counts as one.
   amendment is one undo step with its letter (`EditorAdapter.amendTyping`).
   Android's back gesture is kept off the letters at the screen's sides
   (`ThumbBoard.slidesAtTheSides`), of which it heeds the lowest 200 dp a side.
+  A key with two small characters of its own (`.` and `,`) types them by a slide up and down.
   THE KEY BAR at the foot has eight sections, each with a key the
   reader gave it: one to type with, a character, or something that is done to the
   Editor's text (idle in a text field). Neighbors with the same key are one. A
@@ -550,7 +557,8 @@ music's: Android keeps at most 512 for an app, and a folder counts as one.
   to type in above it. They are PRESETS (`keyboardPresets.ts`), each the whole of them:
   sound, shape, letters, key bar, tap marks and haptics; only the mute is apart. The factory ones are the desktop's
   keystroke sounds on the keyboard as it ships. What was set before there were
-  presets became part of every one (`keyboardPresetsFrom`). `readKeyboard` and
+  presets became part of every one (`keyboardPresetsFrom`). What a keyboard ships with is
+  `KEYBOARD_MEASURES` and `DEFAULT_KEY_BAR`, for the presets, their reset and the sliders alike. `readKeyboard` and
   `editKeyboard` in `noteStore.ts` are the active one's. The keyboard's own row leads
   there, the back gesture or the Notes tab back to the note, which is found as it was left (`KeyboardSettings.tsx`, shown by `MobileSoundscapeApp.tsx`). A page to be
   tried by typing puts the TYPING STRIP (`TypingStrip.tsx`) into its dock above
@@ -664,7 +672,8 @@ contents lead to their sections. ThockQuest keeps a help page of its own.
 **The context bar's explanation** (`packages/visualizer/soundkeeper/InfoBar.tsx`) stands in
 every section of Soundkeeper but the Dashboard, whose context bar says how the pool
 was built. It says what the control touched last is, from the tooltip the
-control carries, without its name and value; it holds text only, over its whole width. It has two
+control carries, without its name and value; it holds text only, over its whole width, but for
+a name being typed. It has two
 lines: a control whose desktop tooltip is longer gets a `description`
 (`tooltipContent.ts`).
 
@@ -677,10 +686,12 @@ phone the context bar), and is an ordinary text field where nothing does (the
 desktop).
 
 **The keyboard for text fields** (a filter, a name, a tag, a search) is the app's own
-thumb keyboard, the lowest thing on the screen, under the dock or over the foot
-of the visualizer (`src/thumbKeyboard/FieldKeyboard.tsx`). ANDROID'S KEYBOARD
+thumb keyboard (`src/thumbKeyboard/FieldKeyboard.tsx`). In the dock it takes the
+place of what is below the field, which stays where it is; over the visualizer it lies on its foot.
+Its shape and key bar are its own (`FIELD_SETUP`), made to fit there, and not the reader's to set;
+sound, feel and colors are theirs. ANDROID'S KEYBOARD
 NEVER COMES UP: `src/typedField.ts` sets `inputMode` to `none` on every field as it
-takes the focus. Its bar above the keys holds the "123"; in a visualizer turned on its side, which has no height to spare, that button is beside the keys. It finds the field by the focus alone, so a new field needs
+takes the focus. It has no bar above the keys: the "123" is in its key bar. It finds the field by the focus alone, so a new field needs
 nothing. A key is offered to the field as a `keydown` first, so what the field does
 with Enter stands; an Enter it has no use for leaves it, as the back gesture does (from a name
 that is already taken, the second one, giving the change up).
